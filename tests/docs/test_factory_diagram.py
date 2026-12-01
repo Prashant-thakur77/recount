@@ -50,7 +50,10 @@ _INLINE_SHAPE = re.compile(
     r'|\{"[^"]*"\}|\[[^\]"]*\]|\([^)"]*\)|\{[^}"]*\})'
 )
 _CLOSERS = {"[": "]", "(": ")", "{": "}", ">": "]"}
-_NOT_NODES = ("%%", "classDef", "class ", "style", "linkStyle", "click", "flowchart")
+# Statement keywords count only as whole words followed by a space, so a node id such as
+# `stylist` or `endpoint` is never mistaken for one.
+_NOT_NODES = re.compile(r"^\s*(?:%%|(?:classDef|class|style|linkStyle|click|flowchart|graph)\s)")
+_NOT_EDGES = re.compile(r"^\s*(?:%%|(?:subgraph|flowchart|graph)\s|end\s*$)")
 _REF = re.compile(r"^\s*%%\s*ref\s+([A-Za-z_]\w*):\s*(.+?)\s*$")
 _EDGE_ARROW = re.compile(r"\s*(?:-->|-\.->|==>|--\s*\"[^\"]*\"\s*-->|-\.\s*\"[^\"]*\"\s*\.->)\s*")
 
@@ -63,7 +66,7 @@ def nodes(source: str | None = None) -> dict[str, str]:
     """Every node and subgraph id with its label, quoted or not."""
     found: dict[str, str] = {}
     for line in (text() if source is None else source).splitlines():
-        if line.strip().startswith(_NOT_NODES):
+        if _NOT_NODES.match(line):
             continue
         for match in _NODE_OR_STRING.finditer(line):
             node = match.group(1)
@@ -92,7 +95,7 @@ def edges(source: str | None = None) -> set[tuple[str, str]]:
     found: set[tuple[str, str]] = set()
     for line in (text() if source is None else source).splitlines():
         stripped = line.strip()
-        if not stripped or stripped.startswith(("%%", "subgraph", "end", "flowchart")):
+        if not stripped or _NOT_EDGES.match(stripped):
             continue
         # An endpoint may define its node inline (`a["A"] --> b(B)`): keep only the id.
         stripped = _INLINE_SHAPE.sub(r"\1", stripped)
@@ -146,6 +149,9 @@ def test_the_parser_sees_unquoted_nodes_and_ignores_label_text() -> None:
     found = nodes(sample)
     assert set(found) == {"a", "b", "c", "d"}
     assert edges(sample) == {("a", "b"), ("c", "d")}
+    keywords = 'stylist["S"] --> endpoint\n  style stylist fill:#fff\nend\nclickhouse[C]'
+    assert set(nodes(keywords)) == {"stylist", "clickhouse"}
+    assert edges(keywords) == {("stylist", "endpoint")}
     assert found["a"] == "Plain box" and found["c"] == "calls f(x) inside"
 
 
