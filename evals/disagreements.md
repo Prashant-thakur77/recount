@@ -4,7 +4,7 @@ Every number here is copied from `evals/results/e2.json`, produced by `make e2` 
 
 - **Oracle:** `policyengine-us` 2.157.1 (on `policyengine-core` 3.39.0), installed only in the `oracle` dependency group. Nothing under `engine/`, `api/` or `lookback/` imports it (a test checks).
 - **Month simulated:** January 2027 (FY2027). **States:** the 48 States and D.C. are simulated as Florida, whose options in the oracle match Recount's federal defaults (checked on every run: no standard medical deduction, child support as a deduction, no mandatory standard utility allowance, homeless deduction available, no State formula). Alaska, Hawaii, Guam and the Virgin Islands are simulated as themselves, with the SNAP region (including the Alaska tier) set from Recount's area.
-- **Agreement test:** the same status (ELIGIBLE or INELIGIBLE) and the same monthly allotment, to the cent.
+- **Agreement test:** for the oracle pairs, the same status (ELIGIBLE or INELIGIBLE) and the same monthly allotment, to the cent. Engine = reference is held to the stricter test the CI comparison uses: status, allotment and net income.
 - **Mapping assumptions:** listed in full in `e2.json` under `assumptions`.
 
 These disagreements go to a human. None of them was fixed in this ticket.

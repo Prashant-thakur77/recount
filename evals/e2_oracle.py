@@ -824,6 +824,7 @@ def evaluate(seed: int, count: int) -> dict[str, Any]:
             theirs = {
                 k: reference[key][k] for k in ("status", "allotment_cents", "net_income_cents")
             }
+            # Stricter than `agrees`: net income must match too (the SPEC's engine = reference).
             pairs["engine_reference"].add(mine == theirs, key)
             row = oracle_rows.get(key)
             oracle = oracle_outcome(row) if row is not None else None
@@ -863,7 +864,12 @@ def evaluate(seed: int, count: int) -> dict[str, Any]:
     return {
         "eval": "E2",
         "question": "Do the engine, the TypeScript reference and an open-source oracle agree?",
-        "agreement_test": "same status and the same monthly allotment, to the cent",
+        "agreement_test": {
+            "engine_reference": "same status, allotment and net income (as tools.compare_engines "
+            "and the CI engine-vs-reference job), so this pair is held to the stricter test",
+            "engine_oracle": "same status and the same monthly allotment, to the cent",
+            "reference_oracle": "same status and the same monthly allotment, to the cent",
+        },
         "oracle": oracle_version(),
         "month": MONTH,
         "fiscal_year": FISCAL_YEAR,

@@ -1,7 +1,11 @@
 {
   "eval": "E2",
   "question": "Do the engine, the TypeScript reference and an open-source oracle agree?",
-  "agreement_test": "same status and the same monthly allotment, to the cent",
+  "agreement_test": {
+    "engine_reference": "same status, allotment and net income (as tools.compare_engines and the CI engine-vs-reference job), so this pair is held to the stricter test",
+    "engine_oracle": "same status and the same monthly allotment, to the cent",
+    "reference_oracle": "same status and the same monthly allotment, to the cent"
+  },
   "oracle": {
     "package": "policyengine-us",
     "version": "2.157.1",
