@@ -84,9 +84,23 @@ def checks(base: str) -> list[tuple[str, bool, str]]:
         ok = script_status == 200 and renders
         return ok, f"HTTP {status}, script {scripts[0]} HTTP {script_status}, calculator={renders}"
 
+    def lookbacks() -> tuple[bool, str]:
+        status, body = get(f"{base}/api/lookbacks")
+        appeals = [run["appeal"] for run in json.loads(body)]
+        if status != 200 or not appeals:
+            return False, f"HTTP {status}, appeals={appeals}"
+        failed = []
+        for appeal in appeals:
+            run_status, run = get(f"{base}/api/lookbacks/{appeal}")
+            run_checks = json.loads(run).get("checks", {})
+            if run_status != 200 or not run_checks or not all(run_checks.values()):
+                failed.append(f"{appeal}: HTTP {run_status} {run_checks}")
+        return not failed, f"{len(appeals)} published, failed={failed}"
+
     check("demo allotment is exactly $673.00", allotment)
     check("health is ok", health)
     check("UI is served", ui)
+    check("published lookbacks match their hashes and totals", lookbacks)
     return results
 
 

@@ -6,7 +6,12 @@ web/dist
 .mypy_cache
 .pytest_cache
 .ruff_cache
-evidence
+evidence/**
+# The published lookback runs the "Who else" page reads (not the ledgers or archived history).
+!evidence/runs/*/lookback.json
+!evidence/runs/*/remedies-*.csv
+!evidence/runs/*/caseworker-queue.json
+!evidence/runs/*/inconclusive.json
 docs
 data/qc
 data/sources
