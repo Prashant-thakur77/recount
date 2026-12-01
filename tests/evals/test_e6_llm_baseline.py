@@ -215,6 +215,7 @@ def _records(texts: dict[str, str | None], messages: dict[str, str]) -> dict[str
             "message_sha256": hashlib.sha256(messages[k].encode()).hexdigest(),
             "response_sha256": None if text is None else "0" * 64,
             "answer_text": text,
+            "answer_model": "model-x",
             "model_output_tokens": {"model-x": 10},
             "problems": [] if text is not None else ["timed out"],
         }
@@ -268,7 +269,8 @@ def test_answers_from_another_prompt_are_refused() -> None:
 def _raw(**overrides: Any) -> dict[str, Any]:
     raw = {
         "is_error": False, "subtype": "success", "num_turns": 1, "permission_denials": [],
-        "usage": {"server_tool_use": {"web_search_requests": 0, "web_fetch_requests": 0}},
+        "usage": {"output_tokens": 50,
+                  "server_tool_use": {"web_search_requests": 0, "web_fetch_requests": 0}},
         "modelUsage": {"model-x": {"outputTokens": 50}}, "result": "ALLOTMENT: $1.00",
     }  # fmt: skip
     return {**raw, **overrides}
@@ -279,7 +281,7 @@ def test_response_checks_reject_tools_errors_and_another_model() -> None:
     assert e6.response_problems(_raw(num_turns=3), "model-x")
     assert e6.response_problems(_raw(is_error=True), "model-x")
     assert e6.response_problems(_raw(permission_denials=[{"tool": "Bash"}]), "model-x")
-    used = _raw(usage={"server_tool_use": {"web_search_requests": 1}})
+    used = _raw(usage={"output_tokens": 50, "server_tool_use": {"web_search_requests": 1}})
     assert e6.response_problems(used, "model-x")
     assert e6.response_problems(_raw(), "model-y")
 
@@ -327,6 +329,7 @@ def test_answer_records_hash_the_raw_response() -> None:
     assert record["message_sha256"] == hashlib.sha256(b"msg").hexdigest()
     assert record["answer_text"] == "ALLOTMENT: $1.00"
     assert record["model_output_tokens"] == {"model-x": 50}
+    assert record["answer_model"] == "model-x"
 
 
 def test_misses_list_every_unit_the_llm_got_wrong_with_its_size() -> None:
@@ -343,3 +346,36 @@ def test_misses_list_every_unit_the_llm_got_wrong_with_its_size() -> None:
     assert m["by_size"] == {"$1 or less": 1, "over $1 to $5": 1, "over $5": 1, "unparseable": 1}
     assert m["llm_pays_nothing_where_fsben_pays"] == 1
     assert m["llm_pays_where_fsben_pays_nothing"] == 0
+
+
+def test_the_answer_model_is_the_one_that_wrote_the_answer_turn() -> None:
+    side = _raw(modelUsage={"model-x": {"outputTokens": 50}, "side": {"outputTokens": 20}})
+    assert e6.answer_model(side) == "model-x"
+    assert e6.response_problems(side, "model-x") == []
+    swapped = _raw(modelUsage={"model-x": {"outputTokens": 20}, "side": {"outputTokens": 50}})
+    assert e6.answer_model(swapped) == "side"
+    assert any("answer turn" in p for p in e6.response_problems(swapped, "model-x"))
+    assert e6.answer_model(None) is None
+    assert e6.answer_model(_raw(usage={"output_tokens": 0})) is None
+
+
+def test_answers_from_another_model_are_refused_when_scoring() -> None:
+    units = [_unit("1", 21700, 21700)]
+    messages = {"1": "m1"}
+    records = _records({"1": "ALLOTMENT: $217.00"}, messages)
+    records["1"]["answer_model"] = "model-y"
+    sample = {"method": "m", "seed": 1, "size": 1, "frame_units": 9, "sample_sha256": "s",
+              "data_sha256": "d"}  # fmt: skip
+    meta = {"prompt_sha256": "p", "model_requested": "model-x"}
+    with pytest.raises(ValueError, match="not written by model-x"):
+        e6.evaluate(sample, units, records, meta, "p", messages)
+
+
+def test_a_resumed_run_cannot_mix_models() -> None:
+    records = _records({"1": "ALLOTMENT: $1.00"}, {"1": "m"})
+    e6.refuse_another_model(records, {"model_requested": "model-x"}, "model-x")
+    e6.refuse_another_model({}, {}, "model-y")
+    with pytest.raises(ValueError, match="move"):
+        e6.refuse_another_model(records, {"model_requested": "model-x"}, "model-y")
+    with pytest.raises(ValueError, match="move"):
+        e6.refuse_another_model({}, {"model_requested": "model-x"}, "model-y")

@@ -256,7 +256,21 @@ def response_problems(raw: Mapping[str, Any], model: str) -> list[str]:
     usage = raw.get("modelUsage") or {}
     if model not in usage or not usage[model].get("outputTokens"):
         problems.append(f"no output from {model} in modelUsage ({sorted(usage)})")
+    elif answer_model(raw) != model:
+        problems.append(f"the answer turn is not from {model} (it is {answer_model(raw)})")
     return problems
+
+
+def answer_model(raw: Mapping[str, Any] | None) -> str | None:
+    """The model that wrote the answer: the one model whose output tokens equal the answer
+    turn's (`usage.output_tokens`). The CLI can also list side requests of its own in
+    `modelUsage`; those are not the answer turn. None when no single model matches."""
+    if not raw:
+        return None
+    turn = (raw.get("usage") or {}).get("output_tokens")
+    usage = raw.get("modelUsage") or {}
+    matches = [name for name, u in usage.items() if turn and u.get("outputTokens") == turn]
+    return matches[0] if len(matches) == 1 else None
 
 
 Runner = Callable[[list[str], str, Path], subprocess.CompletedProcess[bytes]]
@@ -328,10 +342,23 @@ def answer_record(
         "response_sha256": sha256(raw_bytes) if raw_bytes is not None else None,
         "answer_text": (raw or {}).get("result"),
         "num_turns": (raw or {}).get("num_turns"),
+        "answer_model": answer_model(raw),
         "model_output_tokens": {m: u.get("outputTokens") for m, u in sorted(usage.items())},
         "attempts": attempts,
         "problems": problems,
     }
+
+
+def refuse_another_model(
+    records: Mapping[str, Mapping[str, Any]], meta: Mapping[str, Any], model: str
+) -> None:
+    """A resumed run may only add answers from the model that wrote the existing ones."""
+    others = {r.get("answer_model") for r in records.values() if r.get("response_sha256")}
+    if (others - {model}) or meta.get("model_requested", model) != model:
+        raise ValueError(
+            f"evals/e6 holds answers from {sorted(map(str, others))}, not {model}: move "
+            "answers.jsonl and run.json aside before running another model"
+        )
 
 
 def run(cli: str, model: str, concurrency: int = 2, csv_path: Path = e1.CSV) -> int:
@@ -341,9 +368,10 @@ def run(cli: str, model: str, concurrency: int = 2, csv_path: Path = e1.CSV) -> 
     system, template = load_prompt()
     command = cli_command(cli, model, system)
     records = read_answers()
+    meta = json.loads(RUN.read_text("utf-8")) if RUN.exists() else {}
+    refuse_another_model(records, meta, model)
     todo = [u for u in units if records.get(u.unit_id, {}).get("response_sha256") is None]
     RESPONSES.mkdir(parents=True, exist_ok=True)
-    meta = json.loads(RUN.read_text("utf-8")) if RUN.exists() else {}
     meta.update(
         {
             "cli_version": cli_version(cli),
@@ -567,6 +595,10 @@ def evaluate(
     ]
     if stale:
         problems.append(f"{len(stale)} answers were asked with a different message")
+    answered = [r for r in records.values() if r.get("response_sha256")]
+    foreign = [r["id"] for r in answered if r.get("answer_model") != meta.get("model_requested")]
+    if foreign:
+        problems.append(f"{len(foreign)} answers were not written by {meta.get('model_requested')}")
     if problems:
         raise ValueError("; ".join(problems))
     truth = {u.unit_id: u.fsben_cents for u in units}
@@ -611,6 +643,15 @@ def evaluate(
         },
         "prompt": {"file": "evals/e6/prompt.md", "sha256": prompt_sha256},
         "model_id": model,
+        "answers_by_model": dict(
+            Counter(str(r.get("answer_model")) for r in records.values()).most_common()
+        ),
+        "output_tokens_note": (
+            "answers_by_model counts, per answer, the model whose output tokens equal the "
+            "answer turn's; the runner rejects any answer not written by model_id. "
+            "output_tokens_by_model also lists side requests the CLI makes on its own in each "
+            "session; they are not the answer turn."
+        ),
         "output_tokens_by_model": {
             name: {"calls": sessions[name], "output_tokens": tokens[name]}
             for name, _ in tokens.most_common()

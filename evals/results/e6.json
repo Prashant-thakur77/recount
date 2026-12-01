@@ -23,6 +23,10 @@
     "sha256": "80a193923388d14e3ef7440e9e99009eb0b087a526c37b6b694dde82db4a5e44"
   },
   "model_id": "claude-opus-5-5",
+  "answers_by_model": {
+    "claude-opus-5-5": 200
+  },
+  "output_tokens_note": "answers_by_model counts, per answer, the model whose output tokens equal the answer turn's; the runner rejects any answer not written by model_id. output_tokens_by_model also lists side requests the CLI makes on its own in each session; they are not the answer turn.",
   "output_tokens_by_model": {
     "claude-opus-5-5": {
       "calls": 200,
