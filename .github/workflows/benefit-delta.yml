@@ -60,7 +60,7 @@ jobs:
             echo "Gate code: base $BASE_SHA"
           else
             echo "::warning::The base has no factory/ yet; this run bootstraps with the PR's gate code."
-            git archive "$HEAD_SHA" factory | tar -x
+            git archive "$HEAD_SHA" factory | tar -x --skip-old-files
           fi
       - name: Install the base tree
         run: uv sync --frozen
