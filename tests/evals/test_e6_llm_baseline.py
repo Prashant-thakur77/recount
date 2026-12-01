@@ -377,5 +377,5 @@ def test_a_resumed_run_cannot_mix_models() -> None:
     e6.refuse_another_model({}, {}, "model-y")
     with pytest.raises(ValueError, match="move"):
         e6.refuse_another_model(records, {"model_requested": "model-x"}, "model-y")
-    with pytest.raises(ValueError, match="move"):
+    with pytest.raises(ValueError, match=r"run\.json records a run of model-x"):
         e6.refuse_another_model({}, {"model_requested": "model-x"}, "model-y")

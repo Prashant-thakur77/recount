@@ -354,9 +354,14 @@ def refuse_another_model(
 ) -> None:
     """A resumed run may only add answers from the model that wrote the existing ones."""
     others = {r.get("answer_model") for r in records.values() if r.get("response_sha256")}
-    if (others - {model}) or meta.get("model_requested", model) != model:
+    if others - {model}:
         raise ValueError(
-            f"evals/e6 holds answers from {sorted(map(str, others))}, not {model}: move "
+            f"answers.jsonl holds answers from {sorted(map(str, others))}, not {model}: move "
+            "answers.jsonl and run.json aside before running another model"
+        )
+    if meta.get("model_requested", model) != model:
+        raise ValueError(
+            f"run.json records a run of {meta['model_requested']}, not {model}: move "
             "answers.jsonl and run.json aside before running another model"
         )
 
