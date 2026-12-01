@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import importlib
+import json
+from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from recount_engine import Household, Options, calculate
+from recount_engine.params import PARAMS_DIR, load
 
 from api.fixtures import golden_cases
 from api.main import app
+from api.routes import health
 
 client = TestClient(app)
 
@@ -20,6 +25,28 @@ def test_health_reports_loaded_data() -> None:
     assert 2027 in body["fiscal_years"]
     assert body["registry_entries"] >= 50
     assert body["engine_version"]
+
+
+def test_health_lists_only_fiscal_years_the_engine_can_use(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A parameter file that is malformed or declares another year is not a usable fiscal year."""
+    good = json.loads((PARAMS_DIR / "fy2027.json").read_text(encoding="utf-8"))
+    (tmp_path / "fy2027.json").write_text(json.dumps(good), encoding="utf-8")
+    (tmp_path / "fy2030.json").write_text(json.dumps(good), encoding="utf-8")  # declares 2027
+    (tmp_path / "fy2031.json").write_text("{", encoding="utf-8")  # not JSON
+    missing_table = {key: value for key, value in good.items() if key != "max_allotment"}
+    missing_table["fiscal_year"] = 2032
+    (tmp_path / "fy2032.json").write_text(json.dumps(missing_table), encoding="utf-8")
+    monkeypatch.setattr(health, "PARAMS_DIR", tmp_path)
+    # recount_engine exports the calculate function under the module's name, so import it by path.
+    calculate_module = importlib.import_module("recount_engine.calculate")
+    monkeypatch.setattr(calculate_module, "load", lambda year: load(year, tmp_path))
+
+    body = client.get("/api/health").json()
+    assert body["fiscal_years"] == [2027]
+    assert body["unusable_fiscal_years"] == [2030, 2031, 2032]
+    assert body["status"] == "degraded"
 
 
 def test_demo_fixture_returns_exact_cents() -> None:
