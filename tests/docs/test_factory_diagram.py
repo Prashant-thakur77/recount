@@ -42,8 +42,15 @@ REQUIRED_JOBS = {
     "repro-first",
 }
 
-_NODE = re.compile(r'^\s*([A-Za-z_][\w]*)\s*(?:\["|\{"|\("|\[\(")(.+?)(?:"\]|"\}|"\)|"\)\])\s*$')
-_SUBGRAPH = re.compile(r'^\s*subgraph\s+([A-Za-z_]\w*)\s*\["(.+)"\]\s*$')
+# A node is an id followed directly by any Mermaid shape opener, outside a quoted string. The
+# quoted-string branch consumes labels first, so text inside a label is never taken for a node.
+_NODE_OR_STRING = re.compile(r'"[^"]*"|\b([A-Za-z_]\w*)(\[\[|\[\(|\(\(|\{\{|\[/|\[\\|[\[({>])')
+_INLINE_SHAPE = re.compile(
+    r'\b([A-Za-z_]\w*)(?:\[\[.*?\]\]|\[\(.*?\)\]|\(\(.*?\)\)|\{\{.*?\}\}|\["[^"]*"\]|\("[^"]*"\)'
+    r'|\{"[^"]*"\}|\[[^\]"]*\]|\([^)"]*\)|\{[^}"]*\})'
+)
+_CLOSERS = {"[": "]", "(": ")", "{": "}", ">": "]"}
+_NOT_NODES = ("%%", "classDef", "class ", "style", "linkStyle", "click", "flowchart")
 _REF = re.compile(r"^\s*%%\s*ref\s+([A-Za-z_]\w*):\s*(.+?)\s*$")
 _EDGE_ARROW = re.compile(r"\s*(?:-->|-\.->|==>|--\s*\"[^\"]*\"\s*-->|-\.\s*\"[^\"]*\"\s*\.->)\s*")
 
@@ -52,14 +59,22 @@ def text() -> str:
     return DIAGRAM.read_text(encoding="utf-8")
 
 
-def nodes() -> dict[str, str]:
+def nodes(source: str | None = None) -> dict[str, str]:
+    """Every node and subgraph id with its label, quoted or not."""
     found: dict[str, str] = {}
-    for line in text().splitlines():
-        if line.strip().startswith("%%"):
+    for line in (text() if source is None else source).splitlines():
+        if line.strip().startswith(_NOT_NODES):
             continue
-        match = _NODE.match(line) or _SUBGRAPH.match(line)
-        if match:
-            found[match.group(1)] = match.group(2)
+        for match in _NODE_OR_STRING.finditer(line):
+            node = match.group(1)
+            if node is None:
+                continue
+            rest = line[match.end() :]
+            if rest.lstrip().startswith('"'):
+                label = rest.lstrip().split('"')[1]
+            else:
+                label = rest.split(_CLOSERS[match.group(2)[0]])[0]
+            found.setdefault(node, label)
     return found
 
 
@@ -73,12 +88,14 @@ def refs() -> dict[str, str]:
     return found
 
 
-def edges() -> set[tuple[str, str]]:
+def edges(source: str | None = None) -> set[tuple[str, str]]:
     found: set[tuple[str, str]] = set()
-    for line in text().splitlines():
+    for line in (text() if source is None else source).splitlines():
         stripped = line.strip()
         if not stripped or stripped.startswith(("%%", "subgraph", "end", "flowchart")):
             continue
+        # An endpoint may define its node inline (`a["A"] --> b(B)`): keep only the id.
+        stripped = _INLINE_SHAPE.sub(r"\1", stripped)
         parts = _EDGE_ARROW.split(stripped)
         if len(parts) < 2 or any(not re.fullmatch(r"[A-Za-z_]\w*", p) for p in parts):
             continue
@@ -117,6 +134,21 @@ def test_every_file_a_node_names_exists() -> None:
         assert (ROOT / ref).is_file(), f"{node}: {ref} does not exist"
 
 
+def test_every_file_path_written_in_a_label_exists() -> None:
+    """Labels may name files too (for example docs or workflow paths); those must exist."""
+    for node, label in nodes().items():
+        for path in re.findall(r"(?<![\w/.])((?:[\w.-]+/)+[\w.-]+\.[A-Za-z]{1,5})\b", label):
+            assert (ROOT / path).exists(), f"{node}: label names {path}, which does not exist"
+
+
+def test_the_parser_sees_unquoted_nodes_and_ignores_label_text() -> None:
+    sample = 'a[Plain box] --> b(Round) \n c["calls f(x) inside"] -.-> d{{"hex"}}'
+    found = nodes(sample)
+    assert set(found) == {"a", "b", "c", "d"}
+    assert edges(sample) == {("a", "b"), ("c", "d")}
+    assert found["a"] == "Plain box" and found["c"] == "calls f(x) inside"
+
+
 def test_every_ci_job_in_the_diagram_exists_or_is_marked_planned() -> None:
     real = workflow_jobs()
     labels = nodes()
@@ -142,7 +174,7 @@ def test_the_diagram_names_every_job_the_ticket_requires() -> None:
     assert named >= REQUIRED_JOBS, sorted(REQUIRED_JOBS - named)
 
 
-def test_every_job_ci_runs_on_a_pull_request_is_in_the_diagram() -> None:
+def test_every_job_in_ci_yml_is_in_the_diagram() -> None:
     ci = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
     named = {m.group(1) for ref in refs().values() if (m := re.search(r"\bjob ([\w-]+)$", ref))}
     missing = set(ci["jobs"]) - named
