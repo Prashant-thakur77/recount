@@ -49,8 +49,8 @@ eval: ## Regenerate evals/results/*.json
 qc-download: ## Download the USDA QC FY2024 file and check its checksum
 	@echo "make qc-download: not implemented yet (T-010)" >&2; exit 2
 
-serve: ## Run the API and UI locally
-	@echo "make serve: not implemented yet (T-007, T-008)" >&2; exit 2
+serve: ## Run the API (and the built UI, if web/dist exists) on http://127.0.0.1:8000
+	$(PY) uvicorn api.main:app --reload
 
 ledger-verify: ## Re-hash the remedy ledger chain
 	@echo "make ledger-verify: not implemented yet (T-021)" >&2; exit 2
