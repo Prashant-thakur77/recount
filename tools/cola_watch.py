@@ -8,7 +8,8 @@ The job reads the COLA page, finds every memo link that names a fiscal year, and
 memo with the `sources` recorded in `engine/params/fy*.json`:
 
 - **new:** no parameter file for that fiscal year, and the year is not older than the newest
-  parameter file (older years are history Recount never needed, so they are listed as skipped);
+  parameter file (older years are history Recount does not model, so they are listed as
+  skipped; `--since YEAR` moves that floor when the maintainer wants an older year);
 - **changed:** the year's parameter file cites a COLA memo, and this memo's SHA-256 differs;
 - **known:** the SHA-256 matches a recorded memo, or the year's parameters cite another source
   (FY2024 comes from the QC technical documentation, not a COLA memo).
@@ -210,25 +211,32 @@ class Finding:
     known: KnownYear | None = None
 
 
-def needs_memo(link: MemoLink, known: dict[int, KnownYear]) -> bool:
+def floor_year(known: dict[int, KnownYear], since: int | None = None) -> int:
+    """The oldest fiscal year whose missing parameter file counts as new (default: the newest)."""
+    return max(known) if since is None else since
+
+
+def needs_memo(link: MemoLink, known: dict[int, KnownYear], since: int | None = None) -> bool:
     """Whether the memo's SHA-256 is needed to classify it.
 
     It is needed for every year whose parameter file cites a COLA memo (to detect a changed
-    memo) and for a year with no file that is not older than the newest file (a new memo). It is
+    memo) and for a year with no file that is not older than the floor year (a new memo). It is
     not needed for a year cited to another source, or for an older year that is skipped.
     """
     year = known.get(link.fiscal_year)
     if year is not None:
         return bool(year.memos)
-    return link.fiscal_year >= max(known)
+    return link.fiscal_year >= floor_year(known, since)
 
 
-def classify(link: MemoLink, sha256: str | None, known: dict[int, KnownYear]) -> Finding:
-    newest = max(known)
+def classify(
+    link: MemoLink, sha256: str | None, known: dict[int, KnownYear], since: int | None = None
+) -> Finding:
+    floor = floor_year(known, since)
     year = known.get(link.fiscal_year)
     if year is None:
-        if link.fiscal_year < newest:
-            return Finding(link, "skipped", f"older than the newest parameter file (FY{newest})")
+        if link.fiscal_year < floor:
+            return Finding(link, "skipped", f"older than FY{floor}, the oldest year watched")
         if sha256 is None:
             raise WatchError(f"FY{link.fiscal_year} memo has no SHA-256")
         return Finding(link, "new", f"no parameter file for FY{link.fiscal_year}", sha256)
@@ -472,6 +480,7 @@ def run(
     base_url: str | None = None,
     page_label: str | None = None,
     title_prefix: str = "",
+    since: int | None = None,
 ) -> Report:
     """Check the page; with `github`, open each new ticket that is not already open."""
     raw = fetch(page_url, MAX_PAGE_BYTES)
@@ -488,12 +497,12 @@ def run(
     findings: list[Finding] = []
     for link in links:
         digest = None
-        if needs_memo(link, known):
+        if needs_memo(link, known, since):
             memo = fetch(link.url, MAX_MEMO_BYTES)
             if not memo.startswith(b"%PDF-"):
                 raise WatchError(f"{link.url}: response is not a PDF (blocked or moved?)")
             digest = hashlib.sha256(memo).hexdigest()
-        findings.append(classify(link, digest, known))
+        findings.append(classify(link, digest, known, since))
 
     issues: list[Issue] = []
     for finding in findings:
@@ -556,6 +565,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", help="OWNER/REPO to open issues in (needed unless --dry-run)")
     parser.add_argument("--dry-run", action="store_true", help="print the issues; open none")
     parser.add_argument("--title-prefix", default="", help="prefix for issue titles (proof runs)")
+    parser.add_argument(
+        "--since", type=int, help="oldest fiscal year to open a new-memo ticket for "
+        "(default: the newest parameter file's year)"
+    )  # fmt: skip
     parser.add_argument("--params-dir", type=Path, default=PARAMS_DIR)
     args = parser.parse_args(argv)
     if not args.dry_run and not args.repo:
@@ -575,6 +588,7 @@ def main(argv: list[str] | None = None) -> int:
         report = run(
             page_url, fetch, known, github, dt.datetime.now(dt.UTC).date(),
             base_url=args.page, page_label=page_label, title_prefix=args.title_prefix,
+            since=args.since,
         )  # fmt: skip
     except WatchError as exc:
         print(f"cola-watch failed: {exc}", file=sys.stderr)

@@ -238,6 +238,20 @@ def test_a_changed_memo_for_an_older_cited_year_is_still_reported(tmp_path: Path
     assert [(i.title.split(":")[0]) for i in report.issues] == ["COLA FY2027"]
 
 
+def test_since_opens_tickets_for_older_years_without_a_file(tmp_path: Path) -> None:
+    fy2026 = tmp_path / "snap-cola-fy26memo.pdf"
+    fy2026.write_bytes(b"%PDF-1.4\n% CONSTRUCTED stand-in FY2026 memo for a test\n")
+    fetch = cw.local_fetch(KNOWN_PAGE, [MEMO_2027, fy2026])
+    report = cw.run(
+        KNOWN_PAGE.as_uri(), fetch, cw.load_known(), None, TODAY, base_url=cw.PAGE_URL, since=2026
+    )
+    assert [(f.link.fiscal_year, f.status) for f in report.findings] == [
+        (2027, "known"),
+        (2026, "new"),
+    ]
+    assert [issue.title.split(":")[0] for issue in report.issues] == ["COLA FY2026"]
+
+
 def test_a_year_cited_to_another_source_needs_no_download() -> None:
     known = cw.load_known()
     link = cw.MemoLink(2024, "https://www.fns.usda.gov/x/fna.snap-cola2024.pdf", "")
