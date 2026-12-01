@@ -535,3 +535,24 @@ def test_a_second_runner_on_the_same_host_is_refused(tmp_path: Path) -> None:
         runner.single_runner(lock),
     ):
         pass
+
+
+def test_the_blocker_is_commented_before_the_issue_is_labelled(tmp_path: Path) -> None:
+    shell = FakeShell([gh_issue(7, "T-007 API")], agent=[(1, ""), (1, "")])
+    run, _ = make_runner(shell, tmp_path)
+    run.poll()
+    lines = [" ".join(c) for c in shell.calls]
+    comment = next(i for i, line in enumerate(lines) if line.startswith("gh issue comment 7"))
+    label = next(i for i, line in enumerate(lines) if NEEDS_HUMAN in line)
+    assert comment < label
+
+
+def test_a_failed_comment_still_labels_the_issue_and_logs_the_blocker(tmp_path: Path) -> None:
+    shell = FakeShell([gh_issue(7, "T-007 API")], agent=[(1, ""), (1, "")], fail="gh issue comment")
+    run, lines = make_runner(shell, tmp_path)
+    run.poll()
+    assert len(shell.commands("gh issue comment 7")) == 2
+    assert [c for c in shell.commands("gh issue edit 7") if NEEDS_HUMAN in c]
+    log = (tmp_path / ".factory-runner-blockers.log").read_text(encoding="utf-8")
+    assert f"{REPO}#7: agent exited 1" in log
+    assert any("blocker logged locally" in line for line in lines)
