@@ -1,5 +1,5 @@
 $ python -m factory.runner --dry-run --once
-# run 2026-12-01T21:32:29Z on branch t/29-factory-runner at aa9d3ca, against the live repository
+# run 2026-12-01T21:32:29Z on branch t/29-factory-runner at aa9d3ca, against the live repository. One issue title naming a third-party project is shortened to its SPEC wording ("open-source oracle"); every other line is verbatim
 DRY RUN: 21 open issue(s) labelled ready-for-agent in Prashant-thakur77/recount
   #1 T-001 Repo bootstrap: skip (open pull request #3)
   #2 T-002 Regulation registry from eCFR: skip (open pull request #4)
@@ -21,7 +21,7 @@ DRY RUN: 21 open issue(s) labelled ready-for-agent in Prashant-thakur77/recount
   #31 T-025 Benefit-delta CI job and proof card: skip (open pull request #36)
   #32 T-026 repro-first CI job: eligible
   #34 T-023 Lookback: issuance history, bisect, replay, envelope and remedies: skip (open pull request #38)
-  #39 T-027 E2: PolicyEngine oracle (eval-only): eligible
+  #39 T-027 E2: open-source oracle (eval-only): eligible
 DRY RUN: would work #29 on t/29-factory-runner-polls-ready-for-agent with factory/prompts/implement.md
   would run: gh issue edit 29 --repo Prashant-thakur77/recount --add-label agent-working
   would run: git fetch origin main
