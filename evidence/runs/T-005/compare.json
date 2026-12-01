@@ -1,0 +1,15 @@
+{
+  "seed": 20270,
+  "corpus_count": 10000,
+  "corpus_sha256": "8d4afde06036c543bdd4a0bc9d3fb80d5cce17291de96119c62e365881b95b31",
+  "golden_count": 18,
+  "compared": 10018,
+  "agree": 10018,
+  "disagree": 0,
+  "engine_status_counts": {
+    "ELIGIBLE": 5808,
+    "INCONCLUSIVE": 2405,
+    "INELIGIBLE": 1787
+  },
+  "first_disagreements": []
+}

@@ -4,21 +4,28 @@ SHELL := /bin/bash
 UV ?= uv
 PY := $(UV) run --frozen
 
-.PHONY: help setup lint test verify registry regs-fetch params eval qc-download serve ledger-verify controls
+.PHONY: help setup lint test verify compare registry regs-fetch params eval qc-download serve ledger-verify controls
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
 
-setup: ## Install Python tooling (Node parts arrive with T-005 and T-008)
+setup: ## Install Python and the Node reference engine
 	$(UV) sync --frozen
+	cd reference && npm ci
 
 lint: ## Ruff and mypy
 	$(PY) ruff check .
 	$(PY) ruff format --check .
 	$(PY) mypy
 
-test: ## All unit tests
+test: ## All unit tests (Python and the TypeScript reference)
 	$(PY) pytest
+	cd reference && npx tsc --noEmit && npx vitest run
+
+SEED ?= 20270
+COUNT ?= 10000
+compare: ## Engine vs reference on golden + a seeded corpus (SEED, COUNT)
+	$(PY) python -m tools.compare_engines --seed $(SEED) --count $(COUNT)
 
 verify: ## Repository invariants
 	$(PY) python -m tools.verify
