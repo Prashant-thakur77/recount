@@ -164,14 +164,20 @@ export function Calculator() {
   const [form, setForm] = useState<Form>(EMPTY);
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Kept apart from `error`, which belongs to the inputs: editing a household must not hide that
+  // the demo households failed to load.
+  const [fixturesError, setFixturesError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const latest = useRef(0);
 
-  useEffect(() => {
+  function loadFixtures() {
+    setFixturesError(null);
     fetchFixtures()
       .then(setFixtures)
-      .catch((e: Error) => setError(`Could not load demo households: ${e.message}`));
-  }, []);
+      .catch((e: Error) => setFixturesError(`Could not load demo households: ${e.message}`));
+  }
+
+  useEffect(loadFixtures, []);
 
   async function run(next: Form) {
     // Each run gets a number; only the newest one may show its outcome, so a slow earlier
@@ -248,6 +254,14 @@ export function Calculator() {
             ))}
           </select>
         </Field>
+        {fixturesError ? (
+          <div className="error" role="alert">
+            <p>{fixturesError}</p>
+            <button type="button" onClick={loadFixtures}>
+              Load demo households again
+            </button>
+          </div>
+        ) : null}
 
         <form onSubmit={submit} noValidate>
           <fieldset>
