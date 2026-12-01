@@ -51,6 +51,14 @@ ANSWER_KEYS = "evals/answer_keys/"
 WORKFLOWS = ".github/workflows/"
 HANDS_OFF_DIRS = ("docs/", "web/", "tests/")
 TEST_DIR_NAMES = frozenset({"tests", "test", "__tests__"})
+# The gates' own code. A change here only takes effect for later pull requests (CI runs the base
+# branch's copy), so a person must review it as a change to the rules, not to the product.
+GATE_PATHS = (
+    "factory/",
+    ".github/workflows/benefit-delta.yml",
+    ".github/workflows/repro-first.yml",
+    ".github/workflows/ci.yml",
+)
 AGENT_LABELS = frozenset({"ready-for-agent", "agent-working"})
 MAX_PATHS_SHOWN = 25
 
@@ -106,6 +114,11 @@ def is_hands_off(path: str) -> bool:
 
 def check_paths(assessment: Assessment, changed: Iterable[str]) -> None:
     for path in changed:
+        if path.startswith(GATE_PATHS):
+            assessment.raise_to(
+                Level.SUPERVISED,
+                f"changes the gates that judge pull requests (`{path}`): review the gate itself",
+            )
         if is_guarded(path):
             area = next(g for g in GUARDED if path.startswith(g))
             assessment.raise_to(Level.SUPERVISED, f"touches `{path}` (guarded path `{area}**`)")
@@ -315,6 +328,9 @@ def check_evidence(
     golden = (delta or {}).get("golden")
     if golden and golden["passed"] != golden["total"]:
         assessment.raise_to(Level.SUPERVISED, f"golden {golden['passed']}/{golden['total']}")
+    if golden and golden.get("answers_changed"):
+        changed = ", ".join(golden["answers_changed"])
+        assessment.raise_to(Level.SUPERVISED, f"changes hand-worked golden answers: {changed}")
     if compare is None and expected.get("compare"):
         assessment.raise_to(Level.SUPERVISED, "no engine-vs-reference report (the run failed)")
     if e1 is None and expected.get("e1"):
@@ -324,7 +340,7 @@ def check_evidence(
             Level.SUPERVISED, f"engine vs reference: {compare['disagree']} disagreements"
         )
     if e1 and baseline:
-        rate, floor = e1["unweighted"]["exact_match_rate"], baseline["exact_match_rate"]
+        rate, floor = e1["exact_match_rate"], baseline["exact_match_rate"]
         if rate < floor:
             assessment.raise_to(
                 Level.SUPERVISED, f"QC fidelity {rate:.2%} is below the baseline {floor:.2%}"
@@ -398,7 +414,7 @@ def _checks_line(context: Context) -> str:
         parts.append("Engine vs reference: n/a")
     if context.e1 and context.baseline:
         parts.append(
-            f"QC fidelity: {context.e1['unweighted']['exact_match_rate']:.2%} "
+            f"QC fidelity: {context.e1['exact_match_rate']:.2%} "
             f"(baseline {context.baseline['exact_match_rate']:.2%})"
         )
     else:
@@ -446,13 +462,14 @@ def _git(*args: str) -> str:
 
 def changed_paths(base: str, head: str) -> list[str]:
     """Every path added, modified or deleted; a rename counts as a delete plus an add."""
-    out = _git("diff", "--no-renames", "--name-only", base, head)
-    return [line for line in out.splitlines() if line]
+    # -z: names are NUL-separated and never quoted, so a non-ASCII path is matched as itself.
+    out = _git("diff", "-z", "--no-renames", "--name-only", base, head)
+    return [name for name in out.split("\0") if name]
 
 
 def workflow_texts(base: str, head: str) -> tuple[dict[str, str], dict[str, str | None]]:
-    listing = _git("ls-tree", "-r", "--name-only", base, "--", WORKFLOWS)
-    base_texts = {p: _git("show", f"{base}:{p}") for p in listing.splitlines() if p}
+    listing = _git("ls-tree", "-z", "-r", "--name-only", base, "--", WORKFLOWS)
+    base_texts = {p: _git("show", f"{base}:{p}") for p in listing.split("\0") if p}
     head_texts: dict[str, str | None] = {}
     for path in base_texts:
         try:
@@ -460,6 +477,20 @@ def workflow_texts(base: str, head: str) -> tuple[dict[str, str], dict[str, str 
         except subprocess.CalledProcessError:
             head_texts[path] = None
     return base_texts, head_texts
+
+
+def evidence_from(delta: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Engine-vs-reference and QC fidelity as the trusted delta job computed them. A section the
+    job attempted but could not produce comes back None and `expected`, so the card says so."""
+    if not delta or "totals" not in delta:
+        return {"compare": None, "e1": None, "expected": {}}
+    evr = delta.get("engine_vs_reference")
+    qc = delta.get("qc_fidelity")
+    return {
+        "compare": None if evr is None or "error" in evr else evr,
+        "e1": None if qc is None else qc["head"],
+        "expected": {"compare": evr is not None, "e1": True},
+    }
 
 
 def _read_json(path: Path | None) -> dict[str, Any] | None:
@@ -474,8 +505,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base", required=True, help="the PR's merge-base commit")
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--delta", type=Path, help="factory.delta_report JSON")
-    parser.add_argument("--compare", type=Path, help="tools.compare_engines --out JSON")
-    parser.add_argument("--e1", type=Path, help="evals.e1_qc_fidelity --out JSON")
+    parser.add_argument(
+        "--gate-source",
+        choices=["base", "pr"],
+        default="base",
+        help="where the gate code came from; 'pr' is the one-time bootstrap",
+    )
     parser.add_argument("--baseline", type=Path, default=BASELINE)
     parser.add_argument(
         "--pr-context", type=Path, help="factory.github context JSON (PR, author, linked issues)"
@@ -487,23 +522,29 @@ def main(argv: list[str] | None = None) -> int:
     pr = read_context(args.pr_context) or {}
     labels = issue_labels(pr)
     author_is_bot = bool(pr.get("author", {}).get("is_bot"))
+    delta = _read_json(args.delta)
     context = Context(
         pr=pr.get("pr"),
         tickets=tuple(labels),
         changed=tuple(changed_paths(args.base, args.head)),
-        delta=_read_json(args.delta),
-        compare=_read_json(args.compare),
-        e1=_read_json(args.e1),
-        expected={"compare": args.compare is not None, "e1": args.e1 is not None},
+        delta=delta,
+        **evidence_from(delta),
         baseline=_read_json(args.baseline),
     )
+    at_least = Level[args.at_least]
     assessment = assess(
         context,
         workflow_weakenings(*workflow_texts(args.base, args.head)),
         # Without the PR context or its labels the author is unknown: assume an agent (stricter).
         agent=is_agent(author_is_bot, labels) if pr.get("labels_known", bool(pr)) else True,
-        at_least=Level[args.at_least],
+        at_least=at_least,
     )
+    if args.gate_source == "pr":
+        assessment.raise_to(
+            Level.SUPERVISED,
+            "bootstrap: the base has no gate yet, so this card was made by the PR's own gate "
+            "code and is not independent evidence",
+        )
     card = render_card(context, assessment)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
