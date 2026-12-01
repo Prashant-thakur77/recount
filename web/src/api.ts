@@ -205,3 +205,42 @@ export const fetchEvals = (): Promise<EvalsBody> => fetch("/api/evals").then((r)
 
 export const fetchNegativeResults = (): Promise<{ file: string; markdown: string }> =>
   fetch("/api/evals/negative-results").then((r) => json<{ file: string; markdown: string }>(r));
+
+// Ask Recount: an LLM explains the calculator's cited lines; the server checks the answer.
+
+export interface Citation {
+  line_id: string;
+  excerpt_id: string;
+  label: string;
+  amount_cents: number;
+  rule: string;
+  excerpt: string;
+}
+
+export interface AskAnswer {
+  status: "answered" | "declined";
+  answer: string;
+  reason: string | null;
+  citations: Citation[];
+  tool_calls: number;
+  notice: string;
+}
+
+export type AskOutcome =
+  | { kind: "answer"; body: AskAnswer }
+  | { kind: "not_configured"; message: string }
+  | { kind: "error"; message: string };
+
+export async function askRecount(question: string, household: Household, options: Options): Promise<AskOutcome> {
+  const response = await fetch("/api/ask", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question, household, options }),
+  });
+  if (response.status === 503 || response.status === 429) {
+    const body = (await response.json().catch(() => ({}))) as { status?: string; message?: string };
+    const message = body.message ?? `${response.status}: Ask Recount is not available.`;
+    return body.status === "not_configured" ? { kind: "not_configured", message } : { kind: "error", message };
+  }
+  return { kind: "answer", body: await json<AskAnswer>(response) };
+}

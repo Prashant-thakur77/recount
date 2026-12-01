@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { Ask } from "./Ask";
 import { calculate, fetchFixtures, type Fixture, type Household, type Line, type Options, type Result } from "./api";
 import { centsToInput, formatCents, parseDollars } from "./money";
 
@@ -415,6 +416,8 @@ export function Calculator() {
         ) : null}
         {result ? <ResultView result={result} /> : <p className="empty">Choose a demo household or enter one, then Calculate.</p>}
       </section>
+
+      <Ask request={toRequest(form)} />
     </div>
   );
 }

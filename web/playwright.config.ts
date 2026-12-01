@@ -15,6 +15,8 @@ export default defineConfig({
     cwd: "..",
     url: `http://127.0.0.1:${PORT}/api/health`,
     reuseExistingServer: false,
+    // No LLM key in tests: Ask Recount must answer 503 "not configured", never a made-up answer.
+    env: { ANTHROPIC_API_KEY: "" },
     timeout: 60_000,
   },
 });
