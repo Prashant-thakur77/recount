@@ -14,6 +14,8 @@ export interface Household {
   medical_expenses_cents: number;
   shelter_costs_cents: number;
   homeless_shelter_deduction: boolean;
+  /** 7 CFR 273.9(d)(6)(i): a homeless household may claim higher actual costs once verified. */
+  shelter_costs_verified?: boolean | null;
   assets_cents: number | null;
   categorically_eligible: boolean | null;
   program: "regular" | "mfip" | "ssi_cap";
@@ -49,6 +51,8 @@ export interface Result {
   lines: Line[];
   inconclusive_reasons: string[];
   ineligible_reasons: string[];
+  /** The higher allotment a homeless household would get if its shelter costs were verified. */
+  if_costs_verified_allotment_cents: number | null;
 }
 
 export interface Fixture {
