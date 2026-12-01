@@ -40,8 +40,9 @@ import urllib.request
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from html.parser import HTMLParser
+from http.client import HTTPMessage
 from pathlib import Path, PurePosixPath
-from typing import Literal, Protocol
+from typing import IO, Literal, Protocol
 from urllib.parse import unquote, urljoin, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -136,13 +137,20 @@ def memo_year(url: str, text: str) -> int | None:
     return None
 
 
+def usda_url(url: str) -> bool:
+    """Only HTTPS URLs on usda.gov are fetched: a link or redirect elsewhere is never followed."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    return parts.scheme == "https" and (host == "usda.gov" or host.endswith(".usda.gov"))
+
+
 def find_memo_links(html: str, base_url: str) -> list[MemoLink]:
-    """Every distinct COLA memo PDF linked from the page, in page order."""
+    """Every distinct COLA memo PDF on usda.gov linked from the page, in page order."""
     links: list[MemoLink] = []
     seen: set[str] = set()
     for href, text in anchors(html):
         url = urljoin(base_url, href.strip()).split("#", 1)[0]
-        if urlsplit(url).scheme not in ("http", "https") or url in seen:
+        if not usda_url(url) or url in seen:
             continue
         year = memo_year(url, text)
         if year is not None:
@@ -203,7 +211,15 @@ class Finding:
 
 
 def needs_memo(link: MemoLink, known: dict[int, KnownYear]) -> bool:
-    """Whether the memo's bytes are needed to classify it (years older than every file are not)."""
+    """Whether the memo's SHA-256 is needed to classify it.
+
+    It is needed for every year whose parameter file cites a COLA memo (to detect a changed
+    memo) and for a year with no file that is not older than the newest file (a new memo). It is
+    not needed for a year cited to another source, or for an older year that is skipped.
+    """
+    year = known.get(link.fiscal_year)
+    if year is not None:
+        return bool(year.memos)
     return link.fiscal_year >= max(known)
 
 
@@ -336,10 +352,30 @@ def already_open(
 Fetch = Callable[[str, int], bytes]
 
 
+class _UsdaOnlyRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        if not usda_url(newurl):
+            raise WatchError(f"GET {req.full_url}: redirected off usda.gov to {newurl}; refusing")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_OPENER = urllib.request.build_opener(_UsdaOnlyRedirects)
+
+
 def fetch_url(url: str, limit: int) -> bytes:
+    if not usda_url(url):
+        raise WatchError(f"GET {url}: not an HTTPS usda.gov URL; refusing to fetch it")
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        with _OPENER.open(request, timeout=TIMEOUT_SECONDS) as response:
             data: bytes = response.read(limit + 1)
     except urllib.error.HTTPError as exc:
         hint = " (the site refused this client; it may block automated requests)" * (

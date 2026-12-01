@@ -8,9 +8,13 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import io
 import json
 import re
 import shutil
+import urllib.error
+import urllib.request
+from http.client import HTTPMessage
 from pathlib import Path
 from typing import Any
 
@@ -205,6 +209,42 @@ def test_a_changed_memo_for_a_known_year_opens_a_changed_memo_ticket(tmp_path: P
     assert len(_criteria(issue.body)) >= 4
 
 
+def _params_with_fy2028(tmp_path: Path) -> Path:
+    """A params directory where FY2028 exists too, citing the constructed FY2028 memo."""
+    params = tmp_path / "params"
+    shutil.copytree(ROOT / "engine" / "params", params)
+    data = json.loads((params / "fy2027.json").read_text(encoding="utf-8"))
+    data["fiscal_year"] = 2028
+    data["sources"] = {"USDA-COLA-FY2028": {"url": URL_2028, "sha256": SHA_2028}}
+    (params / "fy2028.json").write_text(json.dumps(data), encoding="utf-8")
+    return params
+
+
+def test_once_a_newer_year_has_a_file_older_cited_memos_are_still_checked(tmp_path: Path) -> None:
+    known = cw.load_known(_params_with_fy2028(tmp_path))
+    fetch = cw.local_fetch(NEW_PAGE, [MEMO_2028, MEMO_2027])
+    report = cw.run(NEW_PAGE.as_uri(), fetch, known, None, TODAY, base_url=cw.PAGE_URL)
+    status = {f.link.fiscal_year: f.status for f in report.findings}
+    assert status == {2028: "known", 2027: "known", 2026: "skipped", 2025: "skipped"}
+    assert report.issues == []
+
+
+def test_a_changed_memo_for_an_older_cited_year_is_still_reported(tmp_path: Path) -> None:
+    known = cw.load_known(_params_with_fy2028(tmp_path))
+    changed = tmp_path / "fna.snap-cola2027.pdf"
+    changed.write_bytes(MEMO_2027.read_bytes() + b"\n% revised\n")
+    fetch = cw.local_fetch(NEW_PAGE, [MEMO_2028, changed])
+    report = cw.run(NEW_PAGE.as_uri(), fetch, known, None, TODAY, base_url=cw.PAGE_URL)
+    assert [(i.title.split(":")[0]) for i in report.issues] == ["COLA FY2027"]
+
+
+def test_a_year_cited_to_another_source_needs_no_download() -> None:
+    known = cw.load_known()
+    link = cw.MemoLink(2024, "https://www.fns.usda.gov/x/fna.snap-cola2024.pdf", "")
+    assert not cw.needs_memo(link, known)
+    assert cw.classify(link, None, known).status == "known"
+
+
 def test_a_title_prefix_marks_a_proof_run() -> None:
     report = cw.run(
         NEW_PAGE.as_uri(),
@@ -251,16 +291,51 @@ def test_an_offline_run_never_reaches_the_network() -> None:
 
 
 def test_an_http_error_names_the_status_and_the_block(monkeypatch: pytest.MonkeyPatch) -> None:
-    import urllib.error
-    import urllib.request
-
     def refuse(request: urllib.request.Request, timeout: float) -> Any:
         assert request.get_header("User-agent") == "recount-cola-watch"
         raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, None)  # type: ignore[arg-type]
 
-    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    monkeypatch.setattr(cw._OPENER, "open", refuse)
     with pytest.raises(cw.WatchError, match=r"HTTP 403 Forbidden \(the site refused this client"):
         cw.fetch_url(cw.PAGE_URL, 100)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://www.fns.usda.gov/x/fna.snap-cola2028.pdf",
+        "https://169.254.169.254/latest/fna.snap-cola2028.pdf",
+        "https://usda.gov.example.com/fna.snap-cola2028.pdf",
+        "https://notusda.gov/fna.snap-cola2028.pdf",
+    ],
+)
+def test_links_and_fetches_off_usda_gov_are_refused(url: str) -> None:
+    assert cw.find_memo_links(f'<a href="{url}">FY 2028 COLA</a>', cw.PAGE_URL) == []
+    with pytest.raises(cw.WatchError, match=re.escape("not an HTTPS usda.gov URL")):
+        cw.fetch_url(url, 100)
+
+
+def test_a_redirect_off_usda_gov_is_refused() -> None:
+    handler = cw._UsdaOnlyRedirects()
+    request = urllib.request.Request(cw.PAGE_URL)
+    with pytest.raises(cw.WatchError, match=re.escape("redirected off usda.gov")):
+        handler.redirect_request(
+            request,
+            io.BytesIO(),
+            302,
+            "Found",
+            HTTPMessage(),
+            "http://169.254.169.254/",
+        )
+    followed = handler.redirect_request(
+        request,
+        io.BytesIO(),
+        302,
+        "Found",
+        HTTPMessage(),
+        "https://www.usda.gov/x",
+    )
+    assert followed is not None and followed.full_url == "https://www.usda.gov/x"
 
 
 def test_main_exits_non_zero_with_the_reason(
