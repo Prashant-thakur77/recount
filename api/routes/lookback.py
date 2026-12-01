@@ -13,7 +13,7 @@ import csv
 import hashlib
 import io
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path as FsPath
 from typing import Annotated, Any
@@ -39,6 +39,7 @@ class Published:
     inconclusive: list[dict[str, Any]]
     error: str | None = None
     queue_error: str | None = None
+    disagreements: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _folder(appeal: str) -> FsPath:
@@ -119,6 +120,14 @@ def _aggregate(rows: list[dict[str, str]], appeal: str) -> list[dict[str, Any]]:
     return households
 
 
+def _section(summary: dict[str, Any], name: str) -> dict[str, Any]:
+    value = summary.get(name)
+    return value if isinstance(value, dict) else {}
+
+
+REVIEW_FILES = ("caseworker-queue.json", "inconclusive.json", "disagreements.json")
+
+
 def _checked(
     summary: dict[str, Any],
     households: list[dict[str, Any]],
@@ -126,14 +135,16 @@ def _checked(
     folder: FsPath,
     error: str | None,
 ) -> Published:
+    """Compare everything read with what the run recorded; a malformed summary fails, never
+    crashes."""
     own = [u for u in households if u["appellant"]]
     others = [u for u in households if not u["appellant"]]
 
     def totals(units: list[dict[str, Any]]) -> tuple[int, int]:
         return sum(len(u["months"]) for u in units), sum(u["remedy_cents"] for u in units)
 
-    expected_others = summary.get("other_households", {})
-    expected_own = summary.get("appellant", {})
+    expected_others = _section(summary, "other_households")
+    expected_own = _section(summary, "appellant")
     totals_ok = (
         len(households) == summary.get("households_underpaid")
         and totals(households) == (summary.get("remedy_rows"), summary.get("remedy_total_cents"))
@@ -148,16 +159,24 @@ def _checked(
         "totals_equal_summary": bool(totals_ok) and error is None,
     }
 
+    # The human-review files must be byte for byte what the run hashed into its ledger.
     queue_errors: list[str] = []
+    recorded = _section(summary, "review_files_sha256")
+    if not recorded:
+        queue_errors.append("the run does not record hashes for its review files")
 
     def listed(name: str) -> list[dict[str, Any]]:
-        """A missing or damaged queue file is an error, never an empty queue."""
+        """A missing, damaged or changed review file is an error, never an empty queue."""
         path = folder / name
         try:
-            items = json.loads(path.read_text("utf-8"))
+            raw = path.read_bytes()
         except FileNotFoundError:
             queue_errors.append(f"{name} is missing")
             return []
+        if recorded and hashlib.sha256(raw).hexdigest() != recorded.get(name):
+            queue_errors.append(f"{name} does not match the sha256 the run recorded")
+        try:
+            items = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, ValueError):
             queue_errors.append(f"{name} is damaged")
             return []
@@ -166,16 +185,16 @@ def _checked(
             return []
         return items
 
-    overpaid = listed("caseworker-queue.json")
-    inconclusive = listed("inconclusive.json")
-    if not queue_errors:
-        classes = summary.get("classes", {})
-        if len(overpaid) != summary.get("caseworker_queue_rows"):
-            queue_errors.append("over-paid cases do not match the run's count")
-        if len(inconclusive) != (
-            classes.get("INCONCLUSIVE", 0) if isinstance(classes, dict) else -1
-        ):
-            queue_errors.append("inconclusive cases do not match the run's count")
+    overpaid, inconclusive, disagreements = (listed(name) for name in REVIEW_FILES)
+    classes = _section(summary, "classes")
+    counts = {
+        "over-paid": (len(overpaid), summary.get("caseworker_queue_rows")),
+        "inconclusive": (len(inconclusive), classes.get("INCONCLUSIVE", 0)),
+        "disagreement": (len(disagreements), summary.get("disagreement_rows")),
+    }
+    for label, (found, expected) in counts.items():
+        if found != expected:
+            queue_errors.append(f"{label} cases do not match the run's count")
     return Published(
         summary,
         households,
@@ -183,7 +202,8 @@ def _checked(
         overpaid,
         inconclusive,
         error,
-        "; ".join(queue_errors) or None,
+        "; ".join(dict.fromkeys(queue_errors)) or None,
+        disagreements,
     )
 
 
@@ -192,7 +212,13 @@ def list_lookbacks() -> list[dict[str, Any]]:
     if not RUNS.is_dir():
         return []
     appeals = sorted(p.parent.name for p in RUNS.glob("A-[0-9][0-9][0-9]/lookback.json"))
-    return [published(appeal).summary for appeal in appeals]
+    runs: list[dict[str, Any]] = []
+    for appeal in appeals:
+        try:
+            runs.append({**published(appeal).summary, "appeal": appeal})  # the folder decides
+        except HTTPException as exc:  # one damaged run must not hide the others
+            runs.append({"appeal": appeal, "error": str(exc.detail)})
+    return runs
 
 
 @router.get("/api/lookbacks/{appeal}", summary="One lookback: its summary and integrity checks")
@@ -223,13 +249,14 @@ def get_households(
 
 @router.get(
     "/api/lookbacks/{appeal}/queue",
-    summary="Caseworker queue: over-paid and inconclusive cases, listed with no action",
+    summary="Caseworker queue: over-paid, inconclusive and disputed cases, listed with no action",
 )
 def get_queue(appeal: APPEAL) -> dict[str, Any]:
     run = published(appeal)
     return {
         "overpaid": run.overpaid,
         "inconclusive": run.inconclusive,
+        "disagreements": run.disagreements,
         "action": QUEUE_ACTION,
         "error": run.queue_error,
     }

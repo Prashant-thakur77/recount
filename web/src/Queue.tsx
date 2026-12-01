@@ -1,10 +1,15 @@
 import { useEffect, useId, useState } from "react";
 
-import { fetchQueue, type Queue as QueueBody } from "./api";
+import { fetchQueue, type Outcome, type Queue as QueueBody } from "./api";
 import { formatCents } from "./money";
 import { AppealPicker, useAppeals } from "./WhoElse";
 
-/** Over-paid and inconclusive cases. Listed only: there is deliberately no control to act on them. */
+function outcome(o: Outcome): string {
+  if (o.allotment_cents == null) return o.status ?? "—";
+  return o.status === "ELIGIBLE" ? formatCents(o.allotment_cents) : `${o.status} ${formatCents(o.allotment_cents)}`;
+}
+
+/** Over-paid, disputed and inconclusive cases. Listed only: there is deliberately no control to act on them. */
 export function Queue() {
   const { appeals, appeal, setAppeal, error: listError } = useAppeals();
   const [queue, setQueue] = useState<QueueBody | null>(null);
@@ -12,6 +17,7 @@ export function Queue() {
   const heading = useId();
   const overpaid = useId();
   const inconclusive = useId();
+  const disputed = useId();
 
   useEffect(() => {
     if (!appeal) return;
@@ -75,6 +81,44 @@ export function Queue() {
                       <th scope="row">{c.record}</th>
                       <td className="num">{c.issued_cents == null ? "—" : formatCents(c.issued_cents)}</td>
                       <td className="num">{c.correct_cents == null ? "—" : formatCents(c.correct_cents)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <h2 id={disputed}>Engines disagree ({queue.disagreements.length})</h2>
+          <p className="hint">
+            The fixed engine and the independent reference give different answers, so Recount proposes nothing. A
+            person works out which is right.
+          </p>
+          {queue.disagreements.length === 0 ? (
+            queue.error ? null : <p className="empty">None: the two engines agreed on every month.</p>
+          ) : (
+            <div className="table-wrap">
+              <table aria-labelledby={disputed}>
+                <thead>
+                  <tr>
+                    <th scope="col">Determination</th>
+                    <th scope="col" className="num">
+                      Issued
+                    </th>
+                    <th scope="col" className="num">
+                      Fixed engine
+                    </th>
+                    <th scope="col" className="num">
+                      Reference
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {queue.disagreements.map((c) => (
+                    <tr key={c.record}>
+                      <th scope="row">{c.record}</th>
+                      <td className="num">{formatCents(c.issued_cents)}</td>
+                      <td className="num">{outcome(c.fixed)}</td>
+                      <td className="num">{outcome(c.reference)}</td>
                     </tr>
                   ))}
                 </tbody>

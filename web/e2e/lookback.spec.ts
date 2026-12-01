@@ -41,6 +41,8 @@ test("Caseworker queue: cases are listed with no action button", async ({ page }
   await expect(queue.getByRole("heading", { name: /^Over-paid \(\d+\)$/ })).toBeVisible();
   const inconclusive = summary.classes.INCONCLUSIVE ?? 0;
   await expect(queue.getByRole("heading", { name: `Inconclusive (${inconclusive})` })).toBeVisible();
+  await expect(queue.getByRole("heading", { name: `Engines disagree (${summary.disagreement_rows})` })).toBeVisible();
+  await expect(page.getByTestId("queue-error")).toHaveCount(0);
   await expect(queue.getByRole("button")).toHaveCount(0);
   await expect(queue.locator("form, input")).toHaveCount(0);
 });

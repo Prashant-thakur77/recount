@@ -82,6 +82,7 @@ export function WhoElse() {
   const [page, setPage] = useState<HouseholdPage | null>(null);
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState("");
+  const [pageError, setPageError] = useState("");
   const heading = useId();
 
   // Each request applies its answer only while its appeal (and page) is still the one selected,
@@ -108,8 +109,12 @@ export function WhoElse() {
     if (!appeal) return;
     let current = true;
     fetchHouseholds(appeal, offset, PAGE)
-      .then((body) => current && setPage(body))
-      .catch((e: unknown) => current && setError(String(e)));
+      .then((body) => {
+        if (!current) return;
+        setPage(body);
+        setPageError("");
+      })
+      .catch((e: unknown) => current && setPageError(String(e)));
     return () => {
       current = false;
     };
@@ -121,7 +126,17 @@ export function WhoElse() {
     setAppeal(next);
   };
 
-  const failure = error || listError;
+  const failure = error || listError || pageError;
+  // The table is trusted only if both answers passed their checks: the summary's and the
+  // household page's own (the files could change between the two requests).
+  const combined: Checks | null =
+    checks && page
+      ? {
+          remedies_csv_sha256: checks.remedies_csv_sha256 && page.checks.remedies_csv_sha256,
+          totals_equal_summary:
+            checks.totals_equal_summary && page.checks.totals_equal_summary && !page.error,
+        }
+      : checks;
   return (
     <section className="panel page" aria-labelledby={heading}>
       <h1 id={heading}>Who else did the same bug under-pay?</h1>
@@ -132,7 +147,7 @@ export function WhoElse() {
         </p>
       ) : null}
       {!summary && !failure ? <p className="empty">Loading the published lookback…</p> : null}
-      {summary && checks ? <Overview summary={summary} checks={checks} /> : null}
+      {summary && combined ? <Overview summary={summary} checks={combined} /> : null}
       {page ? <HouseholdTable page={page} onPage={setOffset} /> : null}
     </section>
   );
@@ -149,8 +164,9 @@ function Overview({ summary, checks }: { summary: LookbackSummary; checks: Check
       <p className="lede">
         Appeal {summary.appeal} showed that release <code>{summary.buggy_release}</code> paid too little. After the fix (
         <code>{summary.fixed_release}</code>) Recount replayed {count(summary.determinations)} monthly determinations
-        for {count(summary.units)} households in the restoration window, {monthName(firstMonth)} to {monthName(lastMonth)} (7 CFR 273.17(b)), with the fixed engine and with the independent
-        reference engine. A month counts as under-paid only when both agree.
+        for {count(summary.units)} households, each inside its own restoration window (7 CFR 273.17): for the
+        households this run found, {monthName(firstMonth)} to {monthName(lastMonth)}. Every month was recomputed with
+        the fixed engine and with the independent reference engine, and counts as under-paid only when both agree.
       </p>
       <p className="notice" role="note">
         This run's timeline is {summary.timeline}. The households come from USDA's public QC FY2024 sample; the appeal
@@ -191,11 +207,11 @@ function Overview({ summary, checks }: { summary: LookbackSummary; checks: Check
         </div>
       </dl>
       <p className="ledger">
-        Every remedy points to its issuance entry in a hash-chained ledger of {count(summary.ledger_head.seq)} entries.
-        Its head hash is the anchor; check the chain with{" "}
+        Every remedy points to its issuance entry in a hash-chained ledger of {count(summary.ledger_head.seq)} entries,
+        committed compressed. Its head hash is the anchor; from a checkout, check the chain with{" "}
         <code className="wrap">
-          python -m lookback.cli ledger verify evidence/runs/{summary.appeal}/ledger.jsonl --anchor{" "}
-          {summary.ledger_head.hash}
+          gunzip -k evidence/runs/{summary.appeal}/ledger.jsonl.gz && python -m lookback.cli ledger verify
+          evidence/runs/{summary.appeal}/ledger.jsonl --anchor {summary.ledger_head.hash}
         </code>
       </p>
     </>

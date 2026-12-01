@@ -88,6 +88,7 @@ def _write_head(path: Path, seq: int, digest: str) -> None:
     fd, temp = tempfile.mkstemp(prefix=f".{head.name}.", dir=head.parent)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(json.dumps({"seq": seq, "hash": digest}) + "\n")
+    os.chmod(temp, 0o644)  # mkstemp makes the file private; the head is published evidence
     os.replace(temp, head)
 
 
@@ -99,18 +100,57 @@ def _read_head(path: Path) -> dict[str, Any] | None:
         recorded = json.loads(head.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise LedgerError(f"head file is not valid JSON: {exc}") from exc
-    if not isinstance(recorded, dict) or not isinstance(recorded.get("seq"), int):
-        raise LedgerError("head file does not record a seq and hash")
+    seq = recorded.get("seq") if isinstance(recorded, dict) else None
+    if (
+        not isinstance(recorded, dict)
+        or not isinstance(seq, int)
+        or isinstance(seq, bool)
+        or not isinstance(recorded.get("hash"), str)
+    ):
+        raise LedgerError("head file does not record an integer seq and a hash")
     return recorded
+
+
+def _lock_path(path: Path) -> Path:
+    return path.with_name(path.name + ".lock")
 
 
 @contextmanager
 def _locked(path: Path) -> Iterator[None]:
     """One writer at a time for this ledger, across processes."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.with_name(path.name + ".lock").open("a") as lock:
+    with _lock_path(path).open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield
+
+
+@contextmanager
+def _reading(path: Path) -> Iterator[None]:
+    """A shared lock while auditing, so the ledger and its head are read as one state.
+
+    Creates nothing: a ledger that has never had a writer has no lock file to wait on.
+    """
+    try:
+        lock = _lock_path(path).open("r")
+    except FileNotFoundError:
+        yield
+        return
+    with lock:
+        fcntl.flock(lock, fcntl.LOCK_SH)
+        yield
+
+
+def _lines(path: Path) -> Iterator[tuple[int, bytes]]:
+    """(line number, bytes) for each non-blank line, streamed and split on "\n" only.
+
+    Canonical entries may hold U+2028, U+2029 or U+0085 inside strings; those are not line
+    breaks here, as they would be for str.splitlines().
+    """
+    with path.open("rb") as handle:
+        for number, raw in enumerate(handle, start=1):
+            line = raw[:-1] if raw.endswith(b"\n") else raw
+            if line.strip():
+                yield number, line
 
 
 def repair_head(path: Path, anchor: str | None = None) -> dict[str, Any]:
@@ -121,7 +161,7 @@ def repair_head(path: Path, anchor: str | None = None) -> dict[str, Any]:
     must still be in the chain. A chain whose end was cut can therefore never be re-anchored.
     """
     with _locked(path):
-        broken = verify(path, check_head=False)
+        broken = audit(path, check_head=False, lock=False).broken
         if broken is not None:
             raise LedgerError(f"chain is broken at line {broken.line}: {broken.reason}")
         entries = _entries(path)
@@ -144,8 +184,7 @@ def repair_head(path: Path, anchor: str | None = None) -> dict[str, Any]:
 def _entries(path: Path) -> list[dict[str, Any]]:
     if not path.exists():
         return []
-    lines = path.read_text(encoding="utf-8").splitlines()
-    return [json.loads(line) for line in lines if line.strip()]
+    return [json.loads(line.decode("utf-8")) for _, line in _lines(path)]
 
 
 @dataclass(frozen=True)
@@ -160,7 +199,9 @@ class Ledger:
 
     def __init__(self, path: Path) -> None:
         self.path = path
-        self._tail: tuple[int, str] | None = None  # (seq, hash) of the last entry, cached
+        # (seq, hash) of the last entry and the file size right after this instance wrote it.
+        self._tail: tuple[int, str] | None = None
+        self._size: int | None = None
 
     def entries(self) -> list[dict[str, Any]]:
         return _entries(self.path)
@@ -175,11 +216,13 @@ class Ledger:
         recorded = _read_head(self.path)
         head = (recorded["seq"], recorded.get("hash")) if recorded else None
         cached = self._tail
+        size = self.path.stat().st_size if self.path.exists() else 0
         if (
             cached is not None
             and head is not None
             and head[0] == cached[0]
             and head[1] == cached[1]
+            and size == self._size  # the file still ends where this instance left it
         ):
             return cached
         entries = self.entries()
@@ -191,7 +234,7 @@ class Ledger:
                 f"the head records seq {head[0]} but the chain ends at seq {tail[0]}: "
                 "run ledger verify (and repair-head only if an append was interrupted)"
             )
-        self._tail = tail
+        self._tail, self._size = tail, size
         return tail
 
     def append(
@@ -217,6 +260,7 @@ class Ledger:
         with self.path.open("a", encoding="utf-8") as handle:
             handle.write(canonical(entry).decode() + "\n")
         self._tail = (entry["seq"], entry["hash"])
+        self._size = self.path.stat().st_size
         _write_head(self.path, entry["seq"], entry["hash"])
         return entry
 
@@ -242,67 +286,93 @@ def _shape_error(entry: object) -> str | None:
     return f"unexpected fields {sorted(extra)}" if extra else None
 
 
+@dataclass(frozen=True)
+class Audit:
+    broken: Break | None
+    entries: int
+    head_hash: str | None
+
+
 def verify(path: Path, *, check_head: bool = True, anchor: str | None = None) -> Break | None:
-    """The first broken link in the chain, or None when the whole chain is intact.
+    """The first broken link in the chain, or None when the whole chain is intact."""
+    return audit(path, check_head=check_head, anchor=anchor).broken
+
+
+def audit(
+    path: Path, *, check_head: bool = True, anchor: str | None = None, lock: bool = True
+) -> Audit:
+    """Re-hash the whole chain, streaming, under a shared lock so a writer cannot interleave.
 
     With `check_head` the head file must exist and name the chain's last entry. With `anchor`,
     a hash kept outside the ledger (for example the `ledger_head` a lookback run published) must
     be the hash of some entry in the chain.
     """
     if not path.exists():
-        return Break(0, None, "ledger file is missing")
-    try:
-        text = path.read_text(encoding="utf-8")
-    except UnicodeDecodeError as exc:
-        return Break(0, None, f"not valid UTF-8: {exc}")
+        return Audit(Break(0, None, "ledger file is missing"), 0, None)
+    if not lock:
+        return _audit(path, check_head, anchor)
+    with _reading(path):
+        return _audit(path, check_head, anchor)
+
+
+def _audit(path: Path, check_head: bool, anchor: str | None) -> Audit:
     previous, expected_seq, last_line = GENESIS, 1, 0
-    hashes: set[str] = set()
-    for number, line in enumerate(text.splitlines(), start=1):
-        if not line.strip():
-            continue
+    anchor_found = False
+
+    def broken(line: int, seq: int | None, reason: str) -> Audit:
+        return Audit(Break(line, seq, reason), expected_seq - 1, None)
+
+    for number, raw in _lines(path):
         last_line = number
+        try:
+            line = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            return broken(number, None, f"not valid UTF-8: {exc}")
         try:
             entry = _strict_loads(line)
         except (ValueError, RecursionError) as exc:  # JSONDecodeError is a ValueError
-            return Break(number, None, f"not valid ledger JSON: {str(exc)[:200]}")
+            return broken(number, None, f"not valid ledger JSON: {str(exc)[:200]}")
         problem = _shape_error(entry)
         if problem:
             seq = entry.get("seq") if isinstance(entry, dict) else None
-            return Break(number, seq if isinstance(seq, int) else None, problem)
+            return broken(number, seq if isinstance(seq, int) else None, problem)
         seq = entry["seq"]
         try:
+            # UnicodeEncodeError (a lone surrogate) is a ValueError and lands here too.
             if line != canonical(entry).decode():
-                return Break(number, seq, "line is not the canonical JSON of its entry")
+                return broken(number, seq, "line is not the canonical JSON of its entry")
         except (ValueError, RecursionError) as exc:
-            return Break(number, seq, f"entry cannot be canonicalised: {str(exc)[:200]}")
+            return broken(number, seq, f"entry cannot be canonicalised: {str(exc)[:200]}")
         if seq != expected_seq:
-            return Break(number, seq, f"sequence {seq} where {expected_seq} was expected")
+            return broken(number, seq, f"sequence {seq} where {expected_seq} was expected")
         if entry["prev_hash"] != previous:
-            return Break(number, seq, "prev_hash does not match the previous entry's hash")
+            return broken(number, seq, "prev_hash does not match the previous entry's hash")
         if entry["payload_hash"] != sha256(canonical(entry["payload"])):
-            return Break(number, seq, "payload does not match payload_hash")
+            return broken(number, seq, "payload does not match payload_hash")
         if entry["hash"] != entry_hash(entry):
-            return Break(number, seq, "entry hash does not match its contents")
-        hashes.add(entry["hash"])
+            return broken(number, seq, "entry hash does not match its contents")
+        anchor_found = anchor_found or entry["hash"] == anchor
         previous = entry["hash"]
         expected_seq += 1
 
-    if anchor is not None and anchor not in hashes:
-        return Break(last_line, None, "the anchor hash is not in the chain: entries were removed")
+    count = expected_seq - 1
+    head_hash = previous if count else None
+    if anchor is not None and not anchor_found:
+        reason = "the anchor hash is not in the chain: entries were removed"
+        return Audit(Break(last_line, None, reason), count, head_hash)
     if not check_head:
-        return None
+        return Audit(None, count, head_hash)
     try:
         recorded = _read_head(path)
     except LedgerError as exc:
-        return Break(last_line, None, str(exc))
+        return Audit(Break(last_line, None, str(exc)), count, head_hash)
     if recorded is None:
-        return Break(last_line, None, "head file is missing: the end of the chain is unanchored")
-    if recorded.get("seq") != expected_seq - 1 or recorded.get("hash") != previous:
-        cut = isinstance(recorded.get("seq"), int) and recorded["seq"] > expected_seq - 1
-        return Break(
-            last_line,
-            expected_seq - 1,
-            f"chain ends at seq {expected_seq - 1} but the head records {recorded.get('seq')}: "
-            + ("entries were removed from the end" if cut else "the head does not match"),
+        reason = "head file is missing: the end of the chain is unanchored"
+        return Audit(Break(last_line, None, reason), count, head_hash)
+    if recorded["seq"] != count or recorded["hash"] != previous:
+        cut = recorded["seq"] > count
+        reason = f"chain ends at seq {count} but the head records {recorded['seq']}: " + (
+            "entries were removed from the end" if cut else "the head does not match"
         )
-    return None
+        return Audit(Break(last_line, count, reason), count, head_hash)
+    return Audit(None, count, head_hash)

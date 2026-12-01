@@ -130,6 +130,7 @@ export interface HouseholdPage {
   limit: number;
   items: UnderpaidHousehold[];
   checks: Checks;
+  error: string | null;
 }
 
 export interface QueueCase {
@@ -145,8 +146,21 @@ export interface QueueCase {
 export interface Queue {
   overpaid: QueueCase[];
   inconclusive: QueueCase[];
+  disagreements: Disagreement[];
   action: string;
   error: string | null;
+}
+
+export interface Outcome {
+  status: string | null;
+  allotment_cents: number | null;
+}
+
+export interface Disagreement {
+  record: string;
+  issued_cents: number;
+  fixed: Outcome;
+  reference: Outcome;
 }
 
 export const fetchLookbacks = (): Promise<LookbackSummary[]> =>

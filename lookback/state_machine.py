@@ -42,6 +42,14 @@ TRANSITIONS: dict[str, frozenset[str]] = {
 
 # Moves only a person may make: the merge and the remedy approval never come from an agent.
 HUMAN_ONLY = frozenset({"merged", "closed"})
+# What a person's move must point to: the merged pull request, and who merged it.
+HUMAN_EVIDENCE = {"merged": ("pr", "merged_by"), "closed": ("approved_by",)}
+
+
+def is_agent_name(actor: str) -> bool:
+    """Names agents and automation use; none of them can ever be on the people list."""
+    lowered = actor.lower()
+    return lowered.startswith(("agent", "bot", "factory", "lookback")) or lowered.endswith("[bot]")
 
 
 class IllegalTransition(ValueError):
@@ -49,11 +57,23 @@ class IllegalTransition(ValueError):
 
 
 class Appeal:
-    """One appeal's state, rebuilt from the ledger, which is the only source of truth."""
+    """One appeal's state, rebuilt from the ledger, which is the only source of truth.
 
-    def __init__(self, appeal_id: str, ledger: Ledger) -> None:
+    `people` are the accounts allowed to make the human-only moves (the repository's owners).
+    Authority comes from who the actor is, never from a flag the caller sets; the move must also
+    name the pull request and the person who merged it, and that person must be the actor.
+    The merge itself is enforced by branch protection on GitHub; this records and refuses.
+    """
+
+    def __init__(
+        self, appeal_id: str, ledger: Ledger, people: frozenset[str] = frozenset()
+    ) -> None:
+        agents = sorted(p for p in people if is_agent_name(p))
+        if agents:
+            raise ValueError(f"agent accounts cannot be people: {agents}")
         self.appeal_id = appeal_id
         self.ledger = ledger
+        self.people = people
 
     @property
     def state(self) -> str | None:
@@ -78,15 +98,22 @@ class Appeal:
             },
         )
 
-    def move(self, actor: str, to: str, *, human: bool, evidence: dict[str, Any]) -> None:
+    def move(self, actor: str, to: str, *, evidence: dict[str, Any]) -> None:
         current = self.state
         if current is None:
             self._refuse(actor, to, "appeal does not exist")
         assert current is not None
         if to not in TRANSITIONS.get(current, frozenset()):
             self._refuse(actor, to, f"{current} -> {to} is not an allowed move")
-        if to in HUMAN_ONLY and not human:
-            self._refuse(actor, to, f"only a person may move an appeal to {to}")
+        if to in HUMAN_ONLY:
+            if actor not in self.people or is_agent_name(actor):
+                self._refuse(actor, to, f"only a person may move an appeal to {to}")
+            missing = [k for k in HUMAN_EVIDENCE[to] if not evidence.get(k)]
+            if missing:
+                self._refuse(actor, to, f"a move to {to} must name {', '.join(missing)}")
+            signer = evidence.get("merged_by") or evidence.get("approved_by")
+            if signer != actor:
+                self._refuse(actor, to, f"{signer!r} made that decision, not {actor!r}")
         self.ledger.append(actor, "appeal-transition", {
             "appeal": self.appeal_id, "from": current, "to": to, "evidence": evidence,
         })  # fmt: skip
