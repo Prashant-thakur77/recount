@@ -88,6 +88,7 @@ def _write_head(path: Path, seq: int, digest: str) -> None:
     fd, temp = tempfile.mkstemp(prefix=f".{head.name}.", dir=head.parent)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(json.dumps({"seq": seq, "hash": digest}) + "\n")
+    os.chmod(temp, 0o644)  # mkstemp makes the file private; the head is published evidence
     os.replace(temp, head)
 
 

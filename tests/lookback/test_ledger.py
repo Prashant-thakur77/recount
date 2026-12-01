@@ -317,3 +317,7 @@ def test_verification_streams_without_reading_the_whole_file(
     monkeypatch.setattr(Path, "read_text", guarded(whole_file_reads[0]))
     monkeypatch.setattr(Path, "read_bytes", guarded(whole_file_reads[1]))
     assert audit(ledger.path).broken is None
+
+
+def test_the_head_file_is_readable_by_others(ledger: Ledger) -> None:
+    assert head_path(ledger.path).stat().st_mode & 0o777 == 0o644
