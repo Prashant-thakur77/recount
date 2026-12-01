@@ -143,3 +143,17 @@ def test_stale_registry_fails(repo_copy: Path) -> None:
     data["entries"][0]["title"] = "Renamed title"
     sources.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     assert any("out of date" in v.message for v in check_registry(repo_copy))
+
+
+def test_malformed_xml_is_reported_not_raised(repo_copy: Path) -> None:
+    path = repo_copy / "regs" / "ecfr" / "273.17.xml"
+    path.write_text("<DIV8 N='273.17'><P>(a) unclosed", encoding="utf-8")
+    messages = [v.message for v in check_registry(repo_copy)]
+    assert any("malformed XML" in m for m in messages)
+
+
+def test_links_point_at_the_saved_date() -> None:
+    for entry in _registry():
+        assert entry["url"].startswith(f"https://www.ecfr.gov/on/{entry['ecfr_date']}/"), entry[
+            "id"
+        ]

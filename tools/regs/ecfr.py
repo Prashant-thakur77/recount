@@ -19,8 +19,9 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 from xml.etree.ElementTree import Element
+from xml.etree.ElementTree import ParseError as XmlParseError
 
-from defusedxml import ElementTree
+from defusedxml import DefusedXmlException, ElementTree
 
 # A designation may be italic outside or inside its parentheses: "<I>(1)</I>" or "(<I>1</I>)".
 _MARKER = re.compile(r"\s*(?:<I>)?\((?:<I>)?([a-zA-Z0-9]{1,6})(?:</I>)?\)(?:</I>)?\s*")
@@ -121,7 +122,10 @@ def paragraph_text(element: Element) -> str:
 
 def parse_section(xml_path: Path) -> tuple[str, str, list[Paragraph]]:
     """Return (section number, section heading, paragraphs) for one eCFR section file."""
-    root = ElementTree.parse(xml_path).getroot()
+    try:
+        root = ElementTree.parse(xml_path).getroot()
+    except (XmlParseError, DefusedXmlException) as exc:
+        raise ParseError(f"{xml_path}: malformed XML: {exc}") from exc
     if root is None:
         raise ParseError(f"{xml_path}: empty document")
     section = root.attrib.get("N", "")

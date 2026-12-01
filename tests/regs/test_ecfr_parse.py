@@ -70,3 +70,10 @@ def test_unplaceable_designation_raises(tmp_path: Path) -> None:
     )
     with pytest.raises(ParseError):
         parse_section(path)
+
+
+def test_malformed_xml_raises_parse_error(tmp_path: Path) -> None:
+    path = tmp_path / "broken.xml"
+    path.write_text("<DIV8 N='273.1'><P>(a) unclosed", encoding="utf-8")
+    with pytest.raises(ParseError, match="malformed XML"):
+        parse_section(path)

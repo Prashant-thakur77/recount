@@ -8,7 +8,7 @@ entries:
   text: (i) The income eligibility standards for the 48 contiguous States and the District of Columbia,
     Guam and the Virgin Islands shall be 130 percent of the Federal income poverty levels for the 48 contiguous
     States and the District of Columbia.
-  url: https://www.ecfr.gov/current/title-7/section-273.9#p-273.9(a)(1)(i)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.9#p-273.9(a)(1)(i)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.9.xml
@@ -19,7 +19,7 @@ entries:
   text: (i) The income eligibility standards for the 48 contiguous States and the District of Columbia,
     Guam and the Virgin Islands shall be the Federal income poverty levels for the 48 contiguous States
     and the District of Columbia.
-  url: https://www.ecfr.gov/current/title-7/section-273.9#p-273.9(a)(2)(i)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.9#p-273.9(a)(2)(i)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.9.xml
@@ -31,7 +31,7 @@ entries:
     monthly gross income standards, rounding the results upwards as necessary. For households greater
     than eight persons, the increment in the Federal income poverty guidelines is multiplied by 130 percent,
     divided by 12, and the results rounded upward if necessary.
-  url: https://www.ecfr.gov/current/title-7/section-273.9#p-273.9(a)(3)(i)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.9#p-273.9(a)(3)(i)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.9.xml
@@ -43,7 +43,7 @@ entries:
     income eligibility standards, rounding the results upward as necessary. For households greater than
     eight persons, the increment in the Federal income poverty guidelines is divided by 12, and the results
     rounded upward if necessary.
-  url: https://www.ecfr.gov/current/title-7/section-273.9#p-273.9(a)(3)(ii)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.9#p-273.9(a)(3)(ii)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.9.xml
@@ -52,7 +52,7 @@ entries:
   citation: 7 CFR 273.9(b)(1)
   title: Earned income
   text: '(1) Earned income shall include: (i) All wages and salaries of an employee.'
-  url: https://www.ecfr.gov/current/title-7/section-273.9#p-273.9(b)(1)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.9#p-273.9(b)(1)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.9.xml
@@ -61,7 +61,7 @@ entries:
   citation: 7 CFR 273.9(b)(2)
   title: Unearned income
   text: '(2) Unearned income shall include, but not be limited to:'
-  url: https://www.ecfr.gov/current/title-7/section-273.9#p-273.9(b)(2)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.9#p-273.9(b)(2)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.9.xml
@@ -70,7 +70,7 @@ entries:
   citation: 7 CFR 273.9(d)
   title: Income deductions
   text: '(d) Income deductions. Deductions shall be allowed only for the following household expenses:'
-  url: https://www.ecfr.gov/current/title-7/section-273.9#p-273.9(d)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.9#p-273.9(d)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.9.xml
@@ -84,7 +84,7 @@ entries:
     percent of the monthly net income eligibility standard for each household size established under paragraph
     (a)(2) of this section rounded up to the nearest whole dollar. For household sizes greater than six,
     the standard deduction shall be equal to the standard deduction for a six-person household.
-  url: https://www.ecfr.gov/current/title-7/section-273.9#p-273.9(d)(1)(i)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.9#p-273.9(d)(1)(i)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.9.xml
@@ -97,7 +97,7 @@ entries:
     earned income for purposes of computing the earned income deduction, except that the State agency
     must count any earnings used to pay child support that were excluded from the household's income in
     accordance with the child support exclusion in paragraph (c)(17) of this section.
-  url: https://www.ecfr.gov/current/title-7/section-273.9#p-273.9(d)(2)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.9#p-273.9(d)(2)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.9.xml
@@ -110,7 +110,7 @@ entries:
     Spouses or other persons receiving benefits as a dependent of the SSI or disability and blindness
     recipient are not eligible to receive this deduction but persons receiving emergency SSI benefits
     based on presumptive eligibility are eligible for this deduction. Allowable medical costs are:'
-  url: https://www.ecfr.gov/current/title-7/section-273.9#p-273.9(d)(3)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.9#p-273.9(d)(3)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.9.xml
@@ -130,7 +130,7 @@ entries:
     incurs attendant care costs that could qualify under both the medical deduction of § 273.9(d)(3)(x)
     and dependent care deduction of § 273.9(d)(4), the costs may be deducted as a medical expense or a
     dependent care expense, but not both. Allowable dependent care costs include:'
-  url: https://www.ecfr.gov/current/title-7/section-273.9#p-273.9(d)(4)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.9#p-273.9(d)(4)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.9.xml
@@ -146,7 +146,7 @@ entries:
     in the child support deduction. A State agency that chooses to provide a child support deduction rather
     than an exclusion in accordance with this paragraph (d)(5) must specify in its State plan of operation
     that it has chosen to provide the deduction rather than the exclusion.
-  url: https://www.ecfr.gov/current/title-7/section-273.9#p-273.9(d)(5)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.9#p-273.9(d)(5)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.9.xml
@@ -164,7 +164,7 @@ entries:
     of this section instead of the homeless shelter deduction if actual costs are higher and verified.
     A State agency that chooses to provide a homeless household shelter deduction must specify in its
     State plan of operation that it has selected this option.
-  url: https://www.ecfr.gov/current/title-7/section-273.9#p-273.9(d)(6)(i)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.9#p-273.9(d)(6)(i)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.9.xml
@@ -184,7 +184,7 @@ entries:
     Price Index for All Urban Consumers for the 12 month period ending the previous November 30. FNS will
     notify State agencies of the amount of the limit. Only the following expenses are allowable shelter
     expenses:'
-  url: https://www.ecfr.gov/current/title-7/section-273.9#p-273.9(d)(6)(ii)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.9#p-273.9(d)(6)(ii)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.9.xml
@@ -199,7 +199,7 @@ entries:
     area, or season. Only utility costs identified in paragraph (d)(6)(ii)(C) of this section may be used
     in developing standards described in paragraphs (d)(6)(iii)(A)(1) through (3) of this section. The
     following standards are allowable:'
-  url: https://www.ecfr.gov/current/title-7/section-273.9#p-273.9(d)(6)(iii)(A)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.9#p-273.9(d)(6)(iii)(A)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.9.xml
@@ -209,7 +209,7 @@ entries:
   title: Net income computation
   text: '(e) Calculating net income and benefit levels—(1) Net monthly income. (i) To determine a household''s
     net monthly income, the State agency shall:'
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(e)(1)(i)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(e)(1)(i)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -221,7 +221,7 @@ entries:
     income of all household members, minus income exclusions, to determine the household's total gross
     income. Net losses from the self-employment income of a farmer shall be offset in accordance with
     § 273.11(a)(2)(iii).
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(e)(1)(i)(A)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(e)(1)(i)(A)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -235,7 +235,7 @@ entries:
     legally obligated child support payments as an income exclusion in accordance with § 273.9(c)(17),
     multiply the excluded earnings used to pay child support by 20 percent and subtract that amount from
     the total gross monthly income.
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(e)(1)(i)(B)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(e)(1)(i)(B)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -244,7 +244,7 @@ entries:
   citation: 7 CFR 273.10(e)(1)(i)(C)
   title: Subtract the standard deduction
   text: (C) Subtract the standard deduction.
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(e)(1)(i)(C)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(e)(1)(i)(C)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -254,7 +254,7 @@ entries:
   title: Subtract excess medical costs
   text: (D) If the household is entitled to an excess medical deduction as provided in § 273.9(d)(3),
     determine if total medical expenses exceed $35. If so, subtract that portion which exceeds $35.
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(e)(1)(i)(D)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(e)(1)(i)(D)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -264,7 +264,7 @@ entries:
   title: Subtract dependent care
   text: (E) Subtract allowable monthly dependent care expenses, if any, as specified under § 273.9(d)(4)
     for each dependent.
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(e)(1)(i)(E)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(e)(1)(i)(E)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -275,7 +275,7 @@ entries:
   text: (F) If the State agency has chosen to treat legally obligated child support payments as a deduction
     rather than an exclusion in accordance with § 273.9(d)(5), subtract allowable monthly child support
     payments in accordance with § 273.9(d)(5).
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(e)(1)(i)(F)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(e)(1)(i)(F)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -284,7 +284,7 @@ entries:
   citation: 7 CFR 273.10(e)(1)(i)(G)
   title: Subtract the homeless shelter deduction
   text: (G) Subtract the homeless shelter deduction, if any, up to the maximum of $143.
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(e)(1)(i)(G)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(e)(1)(i)(G)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -298,7 +298,7 @@ entries:
     The remaining amount, if any, is the excess shelter cost. If there is no excess shelter cost, the
     net monthly income has been determined. If there is excess shelter cost, compute the shelter deduction
     according to paragraph (e)(1)(i)(I) of this section.
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(e)(1)(i)(H)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(e)(1)(i)(H)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -311,7 +311,7 @@ entries:
     income after all other applicable deductions. Households not subject to a capped shelter expense shall
     have the full amount exceeding 50 percent of their net income subtracted. The household's net monthly
     income has been determined.
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(e)(1)(i)(I)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(e)(1)(i)(I)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -321,7 +321,7 @@ entries:
   title: Income rounding option A (whole dollars)
   text: (A) Round down each income and allotment calculation that ends in 1 through 49 cents and round
     up each calculation that ends in 50 through 99 cents; or
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(e)(1)(ii)(A)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(e)(1)(ii)(A)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -336,7 +336,7 @@ entries:
     in the computation of the shelter deduction and round the final shelter deduction amount. Likewise,
     the State agency may elect to include the cents associated with each individual medical cost in the
     computation of the medical deduction and round the final medical deduction amount.
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(e)(1)(ii)(B)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(e)(1)(ii)(B)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -349,7 +349,7 @@ entries:
     (except for households considered destitute in accordance with paragraph (e)(3) of this section),
     compared to the monthly income eligibility standards defined in § 273.9(a)(2) for the appropriate
     household size to determine eligibility for the month.
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(e)(2)(i)(A)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(e)(2)(i)(A)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -361,7 +361,7 @@ entries:
     an elderly or disabled member shall have their gross income, as calculated in accordance with paragraph
     (e)(1)(i)(A) of this section, compared to the gross monthly income standards defined in § 273.9(a)(1)
     for the appropriate household size to determine eligibility for the month.
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(e)(2)(i)(B)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(e)(2)(i)(B)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -374,7 +374,7 @@ entries:
     size reduced by 30 percent of the household''s net monthly income as calculated in paragraph (e)(1)
     of this section. If 30 percent of the household''s net income ends in cents, the State agency shall
     round in one of the following ways:'
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(e)(2)(ii)(A)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(e)(2)(ii)(A)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -384,7 +384,7 @@ entries:
   title: Rounding option 1 (round 30 percent of net income up)
   text: (1) The State agency shall round the 30 percent of net income up to the nearest higher dollar;
     or
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(e)(2)(ii)(A)(1)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(e)(2)(ii)(A)(1)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -395,7 +395,7 @@ entries:
   text: (2) The State agency shall not round the 30 percent of net income at all. Instead, after subtracting
     the 30 percent of net income from the appropriate Thrifty Food Plan, the State agency shall round
     the allotment down to the nearest lower dollar.
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(e)(2)(ii)(A)(2)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(e)(2)(ii)(A)(2)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -406,7 +406,7 @@ entries:
   text: (C) Except during an initial month, all eligible one-person and two-person households shall receive
     minimum monthly allotments equal to the minimum benefit. The minimum benefit is 8 percent of the maximum
     allotment for a household of one, rounded to the nearest whole dollar.
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(e)(2)(ii)(C)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(e)(2)(ii)(C)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -417,7 +417,7 @@ entries:
   text: '(iii) For an eligible household with three or more members which is entitled to no benefits (except
     because of the proration requirements of paragraph (a)(1) and the provision precluding issuances of
     less than $10 in an initial month of paragraph (e)(2)(ii)(B)) of this section:'
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(e)(2)(iii)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(e)(2)(iii)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -428,7 +428,7 @@ entries:
   text: (C) If after using the appropriate formula the result ends in 1 through 99 cents, the State agency
     shall round the product down to the nearest lower whole dollar. If the computation results in an allotment
     of less than $10, then no issuance shall be made for the initial month.
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(a)(1)(iii)(C)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(a)(1)(iii)(C)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -440,7 +440,7 @@ entries:
     of the cost of the TFP as defined in § 271.2 of this chapter for the preceding June, rounded to the
     nearest lower dollar increment, except that on October 1, 1996, the allotments may not fall below
     those in effect on September 30, 1996.
-  url: https://www.ecfr.gov/current/title-7/section-273.10#p-273.10(e)(4)(ii)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.10#p-273.10(e)(4)(ii)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.10.xml
@@ -455,7 +455,7 @@ entries:
     to restoration of lost benefits. Furthermore, unless there is a statement elsewhere in the regulations
     that a household is entitled to lost benefits for a longer period, benefits shall be restored for
     not more than twelve months prior to whichever of the following occurred first:'
-  url: https://www.ecfr.gov/current/title-7/section-273.17#p-273.17(a)(1)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.17#p-273.17(a)(1)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.17.xml
@@ -473,7 +473,7 @@ entries:
     amount of benefits to be restored, any offsetting that was done, the method of restoration, and the
     right to appeal through the fair hearing process if the household disagrees with any aspect of the
     proposed lost benefit restoration.
-  url: https://www.ecfr.gov/current/title-7/section-273.17#p-273.17(b)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.17#p-273.17(b)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.17.xml
@@ -485,7 +485,7 @@ entries:
     those months for which benefits may have been lost prior to the 12-month time limits described in
     paragraphs (b) and (c) of this section, the State agency shall calculate the amount to be restored
     as follows:'
-  url: https://www.ecfr.gov/current/title-7/section-273.17#p-273.17(d)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.17#p-273.17(d)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.17.xml
@@ -496,7 +496,7 @@ entries:
   text: (3) For the months the household was eligible, the State agency shall calculate the allotment
     the household should have received. If the household received a smaller allotment than it was eligible
     to receive, the difference between the actual and correct allotments equals the amount to be restored.
-  url: https://www.ecfr.gov/current/title-7/section-273.17#p-273.17(d)(3)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.17#p-273.17(d)(3)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.17.xml
@@ -511,7 +511,7 @@ entries:
     to restore lost benefits in monthly installments if, for example, the household fears the excess coupons
     may be stolen, or that the amount to be restored is more than it can use in a reasonable period of
     time.
-  url: https://www.ecfr.gov/current/title-7/section-273.17#p-273.17(f)
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.17#p-273.17(f)
   ecfr_date: '2026-11-01'
   retrieved: '2026-12-01'
   source_file: ecfr/273.17.xml
