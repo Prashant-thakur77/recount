@@ -2,6 +2,8 @@
 
 Each target is committed before the eval it governs is first run, so the numbers cannot be chosen after seeing them. The git history is the evidence: this file's commit comes before the commit that adds the eval's results.
 
+Dates in this file and the `recorded` date in `evals/baseline.json` are local dates in India Standard Time (UTC+05:30). A date that looks a day ahead in UTC is the same moment: `git log --date=iso` shows each commit's time with its offset.
+
 ## E1: does the engine reproduce USDA's calculated benefits? (QC FY2024)
 
 Population: every unit in the USDA SNAP QC FY2024 public-use file, except MFIP units (`MN_FIP = 1`) and SSI-CAP units with standard benefits (`SSI_CAP` 2 or 3), which follow State formulas.
