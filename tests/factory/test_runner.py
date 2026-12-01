@@ -578,3 +578,40 @@ def test_an_unwritable_blocker_log_never_raises(tmp_path: Path) -> None:
     (tmp_path / ".factory-runner-blockers.log").mkdir()  # opening it for append fails
     assert run.work(Issue.from_gh(gh_issue(7, "T-007 API"))) is False
     assert any("could not write" in line and "agent exited 1" in line for line in lines)
+
+
+# Values that reach the agent's shell commands come from the runner, checked
+
+
+def test_the_prompt_carries_the_checked_ticket_id_and_base() -> None:
+    issue = Issue.from_gh(gh_issue(7, "T-007 API"))
+    prompt = runner.build_prompt(issue, "t/7-api", "main", 1, "")
+    assert "- Ticket id (checked by the runner; use exactly this in commands): `T-007`" in prompt
+    assert "use exactly this in commands): `main`" in prompt
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("T-034 Skills", "T-034"),
+        ("T-012b Reference fix", "T-012b"),
+        ("T-035-runner Factory runner", "T-035-runner"),
+        ("T-007;touch x API", None),
+        ("T-007$(id) API", None),
+        ("Fix the thing", None),
+    ],
+)
+def test_only_a_plain_ticket_id_is_taken_from_the_title(title: str, expected: str | None) -> None:
+    assert runner.ticket_id(Issue.from_gh(gh_issue(7, title))) == expected
+
+
+def test_an_issue_without_a_ticket_id_is_skipped() -> None:
+    issues = [Issue.from_gh(gh_issue(7, "T-007;touch x API"))]
+    (decision,) = runner.decide(issues, [])
+    assert decision.skip_reason == "the title does not start with a ticket id (T-...)"
+
+
+@pytest.mark.parametrize("base", ["-main", "main;id", "a b", "$(id)"])
+def test_an_unsafe_base_is_refused(tmp_path: Path, base: str) -> None:
+    with pytest.raises(SystemExit):
+        runner.main(["--repo", REPO, "--root", str(tmp_path), "--base", base, "--dry-run"])
