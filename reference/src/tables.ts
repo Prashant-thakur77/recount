@@ -10,8 +10,9 @@ export const PARAMS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", ".
 
 type SizeTable = { by_size: number[]; each_additional: number };
 type AllotmentTable = SizeTable & {
-  each_additional_through_size: number;
-  size_18_and_over: number;
+  /** null when the year's table prints no large-household cap (FY2024). */
+  each_additional_through_size: number | null;
+  size_18_and_over: number | null;
 };
 
 export interface Tables {
@@ -54,7 +55,10 @@ function tablesFrom(p: any): Tables {
     netLimit: (area, size) => sized(p.income_limits.net_100_percent.areas[INCOME_AREA[area]!], size),
     maxAllotment: (area, size) => {
       const t: AllotmentTable = p.max_allotment[area];
-      return size > t.each_additional_through_size ? BigInt(t.size_18_and_over) : sized(t, size);
+      // Explicit null check: in JavaScript `size > null` is true, which would read a cap that
+      // does not exist.
+      const capped = t.each_additional_through_size !== null && size > t.each_additional_through_size;
+      return capped && t.size_18_and_over !== null ? BigInt(t.size_18_and_over) : sized(t, size);
     },
     minimum: (area) => ({
       cents: BigInt(p.minimum_benefit.areas[area]),
