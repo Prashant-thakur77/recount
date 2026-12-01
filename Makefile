@@ -31,8 +31,9 @@ regs-fetch: ## Re-download 7 CFR 273.8, 273.9, 273.10, 273.17 and rebuild the re
 	$(PY) python -m tools.regs.fetch_ecfr --date $(ECFR_DATE)
 	$(PY) python -m tools.regs.build_registry
 
-params: ## Rebuild engine/params/fy2027.json from the stored USDA memo
+params: ## Rebuild engine/params/fy2027.json from the stored USDA memo, then validate it
 	$(PY) python -m tools.params.cola_memo build
+	$(PY) python -m tools.params.validate engine/params/fy2027.json
 
 # Targets below belong to later tickets. They fail loudly until those tickets land.
 eval: ## Regenerate evals/results/*.json

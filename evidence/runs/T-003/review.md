@@ -51,3 +51,14 @@ Gate status: **NOT DONE** until the PR-side Qodo review, which clones the full r
 - `make test`: 94 passed
 - `make verify`: 3/3 invariants passed
 - `python -m tools.params.cola_memo check`: parameters and memo text match the memo
+
+## PR review (Qodo on GitHub, PR #6) and Review Resolver
+
+The PR review of `3ab402d` (full repository, PDF included) completed with CI green. It did not raise the two locally open findings. That confirms the PDF one came from the local snapshot omitting binaries, and the Guam/VI one was stale. It raised two new findings, both fixed:
+
+| Finding | Fix |
+|---|---|
+| Decimal money values pass schema validation | `tools/params/validate.py` adds a no-float check, because JSON Schema accepts `30600.0` as an integer; `make params` runs it; a test shows the schema alone accepts it and `validate_params` rejects it |
+| A wrong fiscal year passes validation | `validate_params` requires `effective_from` = 1 October of the prior year and `effective_to` = 30 September of `fiscal_year`; one test per field |
+
+Local review of these fixes (loop 9): 0 new; only the two artifacts above still listed.

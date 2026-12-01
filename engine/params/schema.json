@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Prashant-thakur77/recount/engine/params/schema.json",
   "title": "Recount SNAP parameters for one fiscal year",
-  "description": "All money is integer cents. Every table names the source document, table and page it was read from.",
+  "description": "All money is integer cents. Every table names the source document, table and page it was read from. JSON Schema accepts 30600.0 as an integer and cannot compare fields, so tools/params/validate.py adds a no-float check and the fiscal-year date check; always validate through it.",
   "type": "object",
   "additionalProperties": false,
   "required": [

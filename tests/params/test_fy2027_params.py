@@ -15,6 +15,7 @@ from pypdf import PdfReader
 
 from tools.params import cola_memo
 from tools.params.money import dollars_to_cents
+from tools.params.validate import validate_params
 
 ROOT = Path(__file__).resolve().parents[2]
 PARAMS = ROOT / "engine" / "params" / "fy2027.json"
@@ -486,3 +487,28 @@ def test_parser_refuses_reordered_alaska_columns() -> None:
         cola_memo.allotment_table(
             [_page(lines)], "Maximum SNAP Allotments for Alaska", cola_memo.ALLOTMENT_TABLES[3][1]
         )
+
+
+def test_full_validation_accepts_the_file(params: dict[str, Any]) -> None:
+    assert validate_params(params) == []
+
+
+def test_full_validation_rejects_a_whole_number_float(params: dict[str, Any]) -> None:
+    bad = copy.deepcopy(params)
+    bad["max_allotment"]["contiguous"]["by_size"][0] = 30600.0
+    assert list(Draft202012Validator(json.loads(SCHEMA.read_text())).iter_errors(bad)) == [], (
+        "JSON Schema alone accepts 30600.0, which is why validate_params exists"
+    )
+    assert any("is a float" in e for e in validate_params(bad))
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("fiscal_year", 2026), ("effective_from", "2027-10-01"), ("effective_to", "2026-09-30")],
+)
+def test_full_validation_rejects_a_mismatched_fiscal_year(
+    params: dict[str, Any], field: str, value: Any
+) -> None:
+    bad = copy.deepcopy(params)
+    bad[field] = value
+    assert any("does not match fiscal year" in e for e in validate_params(bad))
