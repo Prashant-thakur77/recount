@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import csv
 import ctypes
+import dataclasses
 import errno
 import fcntl
 import gzip
@@ -25,6 +26,7 @@ import shutil
 import sys
 import tempfile
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -56,9 +58,14 @@ def load_appeal(appeal_id: str) -> dict[str, Any]:
     return appeal
 
 
-def bisect(releases: list[str], household: dict[str, Any], wrong_cents: int) -> str | None:
+def bisect(
+    releases: list[str],
+    household: dict[str, Any],
+    wrong_cents: int,
+    options: dict[str, Any] | None = None,
+) -> str | None:
     """The first release (in order) whose engine issues the appealed wrong amount."""
-    record = {"id": "appellant", "household": household, "options": {}}
+    record = {"id": "appellant", "household": household, "options": options or {}}
     for release in releases:
         result = engine_at.run(release, [record])["appellant"]
         if result["allotment_cents"] == wrong_cents:
@@ -183,57 +190,46 @@ def appellant_records(appeal: dict[str, Any]) -> list[Determination]:
     ]
 
 
-def _run(args: argparse.Namespace, appeal: dict[str, Any], out: Path) -> int:
-    ledger_path = out / "ledger.jsonl"
-    ledger = Ledger(ledger_path)
+@dataclasses.dataclass
+class Replay:
+    """What one replay found: every classified row and the actions proposed for it."""
 
-    # 1. Bisect: which release introduced the appealed wrong amount?
-    buggy = bisect(args.releases, appeal["household"], appeal["issued_cents"])
-    if buggy is None:
-        print("no release issues the appealed amount: nothing to look back on")
-        return 1
-    fixed_check = engine_at.run(args.fixed, [{"id": "a", "household": appeal["household"]}])["a"]
-    if fixed_check["allotment_cents"] != appeal["correct_cents"]:
-        print("the fixed release does not give the amount the decision ordered: stop")
-        return 1
+    classes: Counter[str] = dataclasses.field(default_factory=Counter)
+    verdicts: dict[str, str] = dataclasses.field(default_factory=dict)
+    remedies: list[Remedy] = dataclasses.field(default_factory=list)
+    queue: list[dict[str, Any]] = dataclasses.field(default_factory=list)
+    refused: list[str] = dataclasses.field(default_factory=list)
+    inconclusive: list[dict[str, Any]] = dataclasses.field(default_factory=list)
+    disagreements: list[dict[str, Any]] = dataclasses.field(default_factory=list)
+    outside_window: int = 0
+    history_rows: list[str] = dataclasses.field(default_factory=list)
 
-    history = generate(args.seed, limit=args.limit)
-    appellant = appellant_records(appeal)
-    months = restoration_months()
-    # 3. Windows, fixed before any row is selected. Every other household's loss is discovered
-    # by this run (no earlier record about this loss exists in the simulated history).
-    others_window = Window(args.as_of, MONTH_RULE, months)
-    own_window = appellant_window(appeal, args.as_of, months)
-    windows = {
-        "appellant": own_window.describe() if own_window else None,
-        "other_households": others_window.describe(),
-    }
-    ledger.append("lookback", "run-start", {
-        "appeal": args.appeal, "seed": args.seed, "as_of": args.as_of,
-        "releases": args.releases, "buggy_release": buggy, "fixed_release": args.fixed,
-        "history_sha256": history_hash(history), "qc_determinations": len(history),
-        "appellant_months": appeal["issued_months"], "windows": windows,
-    })  # fmt: skip
 
-    # 2. Issue the history with the buggy release, then replay it with the fix and the reference.
-    everyone = appellant + history
-    records = [
-        {"id": d.record_id, "household": d.household, "options": d.options} for d in everyone
-    ]
-    issued = engine_at.run(buggy, records)
-    fixed = engine_at.run(args.fixed, records)
-    reference = {o["id"]: o for o in reference_outcomes(records)}
+def replay(
+    everyone: list[Determination],
+    issued: dict[str, dict[str, Any]],
+    fixed: dict[str, dict[str, Any]],
+    reference: dict[str, dict[str, Any]],
+    window_for: Callable[[Determination], Window | None],
+    buggy: str,
+    ledger: Ledger,
+) -> Replay:
+    """Classify every row `buggy` issued inside its household's window; propose favour-only
+    actions.
 
-    window = discovery_window(args.as_of[:7], months)  # the month list shown for others
-    classes: Counter[str] = Counter()
-    remedies: list[Remedy] = []
-    queue: list[dict[str, Any]] = []
-    refused: list[str] = []
+    `window_for` gives each household's restoration window, fixed before any row is selected
+    (None: no usable anchor, so a person decides). Under-paid rows get a remedy that must pass
+    the envelope; over-paid rows go to the caseworker queue and disagreements to a person, both
+    with no action. Each action is written to the ledger after the issuance entry it points to.
+    """
+    out = Replay()
+    classes, remedies, queue, refused = out.classes, out.remedies, out.queue, out.refused
+    inconclusive, disagreements, history_rows = (
+        out.inconclusive,
+        out.disagreements,
+        out.history_rows,
+    )
     by_id: dict[str, Determination] = {d.record_id: d for d in everyone}
-    inconclusive: list[dict[str, Any]] = []
-    disagreements: list[dict[str, Any]] = []
-    outside_window = 0
-    history_rows: list[str] = []
     for record_id, issued_result in issued.items():
         d = by_id[record_id]
         issued_cents = issued_result["allotment_cents"] or 0
@@ -242,9 +238,9 @@ def _run(args: argparse.Namespace, appeal: dict[str, Any], out: Path) -> int:
             "inputs_hash": d.inputs_hash, "engine_version": buggy,
             "status": issued_result["status"], "issued_cents": issued_result["allotment_cents"],
         }, sort_keys=True))  # fmt: skip
-        row_window = own_window if d.unit_id == appeal["appeal_id"] else others_window
+        row_window = window_for(d)
         if row_window is not None and not row_window.admits(d.month, d.issuance_date):
-            outside_window += 1  # not a qualifying row (7 CFR 273.17); never classified
+            out.outside_window += 1  # not a qualifying row (7 CFR 273.17); never classified
             continue
         if row_window is None:
             verdict = "INCONCLUSIVE"  # no usable anchor date: a person decides
@@ -253,6 +249,7 @@ def _run(args: argparse.Namespace, appeal: dict[str, Any], out: Path) -> int:
         else:
             verdict = classify(issued_cents, fixed[record_id], reference[record_id])
         classes[verdict] += 1
+        out.verdicts[record_id] = verdict
         if verdict == "INCONCLUSIVE":
             inconclusive.append({
                 "record": record_id,
@@ -304,6 +301,72 @@ def _run(args: argparse.Namespace, appeal: dict[str, Any], out: Path) -> int:
                 "points_to_issuance_seq": issuance["seq"],
             })  # fmt: skip
 
+    return out
+
+
+def remedies_csv(remedies: list[Remedy]) -> bytes:
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(["record_id", "unit_id", "month", "issued_cents", "correct_cents",
+                     "reference_cents", "remedy_cents", "issuance_ledger_seq"])  # fmt: skip
+    for r in remedies:
+        writer.writerow([r.record_id, r.unit_id, r.month, r.issued_cents, r.correct_cents,
+                         r.reference_cents, r.remedy_cents, r.issuance_ledger_seq])  # fmt: skip
+    return buffer.getvalue().encode()
+
+
+def _run(args: argparse.Namespace, appeal: dict[str, Any], out: Path) -> int:
+    ledger_path = out / "ledger.jsonl"
+    ledger = Ledger(ledger_path)
+
+    # 1. Bisect: which release introduced the appealed wrong amount?
+    buggy = bisect(args.releases, appeal["household"], appeal["issued_cents"])
+    if buggy is None:
+        print("no release issues the appealed amount: nothing to look back on")
+        return 1
+    fixed_check = engine_at.run(args.fixed, [{"id": "a", "household": appeal["household"]}])["a"]
+    if fixed_check["allotment_cents"] != appeal["correct_cents"]:
+        print("the fixed release does not give the amount the decision ordered: stop")
+        return 1
+
+    history = generate(args.seed, limit=args.limit)
+    appellant = appellant_records(appeal)
+    months = restoration_months()
+    # 3. Windows, fixed before any row is selected. Every other household's loss is discovered
+    # by this run (no earlier record about this loss exists in the simulated history).
+    others_window = Window(args.as_of, MONTH_RULE, months)
+    own_window = appellant_window(appeal, args.as_of, months)
+    windows = {
+        "appellant": own_window.describe() if own_window else None,
+        "other_households": others_window.describe(),
+    }
+    ledger.append("lookback", "run-start", {
+        "appeal": args.appeal, "seed": args.seed, "as_of": args.as_of,
+        "releases": args.releases, "buggy_release": buggy, "fixed_release": args.fixed,
+        "history_sha256": history_hash(history), "qc_determinations": len(history),
+        "appellant_months": appeal["issued_months"], "windows": windows,
+    })  # fmt: skip
+
+    # 2. Issue the history with the buggy release, then replay it with the fix and the reference.
+    everyone = appellant + history
+    records = [
+        {"id": d.record_id, "household": d.household, "options": d.options} for d in everyone
+    ]
+    issued = engine_at.run(buggy, records)
+    fixed = engine_at.run(args.fixed, records)
+    reference = {o["id"]: o for o in reference_outcomes(records)}
+
+    window = discovery_window(args.as_of[:7], months)  # the month list shown for others
+    appeal_id = appeal["appeal_id"]
+    replayed = replay(
+        everyone, issued, fixed, reference,
+        lambda d: own_window if d.unit_id == appeal_id else others_window, buggy, ledger,
+    )  # fmt: skip
+    remedies, queue, refused = replayed.remedies, replayed.queue, replayed.refused
+    classes, inconclusive = replayed.classes, replayed.inconclusive
+    disagreements, outside_window = replayed.disagreements, replayed.outside_window
+    history_rows = replayed.history_rows
+
     households = sorted({r.unit_id for r in remedies})
     appellant_id = appeal["appeal_id"]
     others = [r for r in remedies if r.unit_id != appellant_id]
@@ -321,14 +384,7 @@ def _run(args: argparse.Namespace, appeal: dict[str, Any], out: Path) -> int:
     for name, data in review_files.items():
         (out / name).write_bytes(data)
     total = sum(r.remedy_cents for r in remedies)
-    csv_buffer = io.StringIO()
-    writer = csv.writer(csv_buffer)
-    writer.writerow(["record_id", "unit_id", "month", "issued_cents", "correct_cents",
-                     "reference_cents", "remedy_cents", "issuance_ledger_seq"])  # fmt: skip
-    for r in remedies:
-        writer.writerow([r.record_id, r.unit_id, r.month, r.issued_cents, r.correct_cents,
-                         r.reference_cents, r.remedy_cents, r.issuance_ledger_seq])  # fmt: skip
-    csv_bytes = csv_buffer.getvalue().encode()
+    csv_bytes = remedies_csv(remedies)
     (out / f"remedies-{args.appeal}.csv").write_bytes(csv_bytes)
 
     summary = {

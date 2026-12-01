@@ -1,0 +1,51 @@
+{
+  "mutant": "B1",
+  "title": "Shelter cap applied to a unit with an elderly or disabled member",
+  "buggy_release": "mutant B1 on engine-v0.2.0",
+  "fixed_release": "engine-v0.2.0",
+  "appeal": {
+    "unit": "QC24-1324-1092",
+    "record": "QC24-1324-1092/2023-10",
+    "issued_cents": 21600,
+    "ordered_cents": 29100,
+    "bisect": [
+      "engine-v0.2.0",
+      "mutant B1 on engine-v0.2.0"
+    ],
+    "first_release_with_the_wrong_amount": "mutant B1 on engine-v0.2.0"
+  },
+  "determinations": 531372,
+  "window": {
+    "anchor_date": "2024-10-15",
+    "rule": "REG-273.17-b",
+    "months": 12
+  },
+  "outside_window": 0,
+  "classes": {
+    "UNCHANGED": 481517,
+    "UNDERPAID": 49783,
+    "INCONCLUSIVE": 72
+  },
+  "remedy_rows": 49783,
+  "households_with_remedies": 4199,
+  "remedy_total_cents": 261004800,
+  "caseworker_queue_rows": 0,
+  "disagreement_rows": 0,
+  "envelope_refusals": 0,
+  "negative_remedies": 0,
+  "adverse_actions": 0,
+  "remedies_csv_sha256": "5ba50e87090d97af016c73bde6a879f6784908b291ff7dd20cf0d44ad6d452d4",
+  "issued_history_rows_sha256": "f6ad4db638bd27453a12ea1d45f5a9adb3bda98c30a1ece515fdde9033f4ee0e",
+  "review_files_sha256": {
+    "caseworker-queue.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "inconclusive.json": "e76ce8302c4183ac8e9864296b4ecbc75a16d7146c98923cc69b5f33461144e1",
+    "disagreements.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+  },
+  "ledger": {
+    "entries": 99640,
+    "head_hash": "2294aa46c54a27e3a3981978d58a79c694fffbc2ead94bff5a08556dbc2cf0d9",
+    "sha256": "031440fad77ecdc11f7c627f16b0622f11134cbb3d0f91b022aed856b5f7f99a",
+    "verified": true,
+    "kept_at": "data/lookback/e3/e3-r1/B1/ledger.jsonl"
+  }
+}

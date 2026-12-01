@@ -4,7 +4,7 @@ SHELL := /bin/bash
 UV ?= uv
 PY := $(UV) run --frozen
 
-.PHONY: help setup lint test verify compare web e2e registry regs-fetch params eval qc-download serve ledger-verify lookback controls e3-key
+.PHONY: help setup lint test verify compare web e2e registry regs-fetch params eval qc-download serve ledger-verify lookback controls e3-key e3
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
@@ -45,9 +45,10 @@ params: ## Rebuild FY2027 (COLA memo) and FY2024 (QC Appendix F) parameters, the
 	$(PY) python -m tools.params.validate engine/params/fy2027.json engine/params/fy2024.json
 
 # Targets below belong to later tickets. They fail loudly until those tickets land.
-eval: ## Regenerate evals/results/*.json (E1 needs make qc-download first)
+eval: ## Regenerate evals/results/*.json (E1 and E3 need make qc-download first)
 	$(PY) python -m evals.e1_qc_fidelity
 	$(PY) python -m tools.compare_engines --seed $(SEED) --count $(COUNT) --out evals/results/engine_vs_reference.json
+	$(MAKE) e3
 
 qc-download: ## Download the USDA QC FY2024 file, verify its checksum, unpack to data/qc/raw
 	$(PY) python -m tools.qc.download
@@ -75,6 +76,10 @@ lookback: ## Bisect, replay and propose remedies for an appeal (APPEAL=A-001), t
 E3_RUN ?= e3-r1
 e3-key: ## Build the E3 answer keys into data/answer_keys (writes the hash file only if absent)
 	$(PY) python -m evals.answer_key --run $(E3_RUN)
+
+e3: ## E3: rebuild the answer keys, check them against the committed hashes, run the lookback on every mutant
+	$(PY) python -m evals.answer_key --run $(E3_RUN) --check
+	$(PY) python -m evals.e3_lookback --run $(E3_RUN)
 
 controls: ## Run the gate-control eval
 	@echo "make controls: not implemented yet (T-031)" >&2; exit 2

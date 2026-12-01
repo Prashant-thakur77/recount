@@ -6,6 +6,9 @@ Input lines: {"id", "household", "options"}. Output lines: {"id", "status", "all
 The release's engine package, parameters and registry are extracted with `git archive` into a
 cache directory named by the commit, and imported from there in a child process, so two engine
 versions never share a Python process.
+
+`dir:<path>` in place of a tag runs an engine tree already on disk with the same layout (an E3
+mutant sandbox from evals/mutants). Git refs cannot contain ":", so the two never collide.
 """
 
 from __future__ import annotations
@@ -76,9 +79,22 @@ def extract(ref: str) -> Path:
     return target
 
 
+DIR_PREFIX = "dir:"
+
+
+def engine_root(ref: str) -> Path:
+    """The engine tree for `ref`: an extracted release, or the folder named by `dir:<path>`."""
+    if not ref.startswith(DIR_PREFIX):
+        return extract(ref)
+    root = Path(ref.removeprefix(DIR_PREFIX)).resolve()
+    if not (root / "engine" / "recount_engine" / "__init__.py").is_file():
+        raise FileNotFoundError(f"no engine tree at {root}")
+    return root
+
+
 def run(ref: str, records: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """Results by record id from the engine at `ref`."""
-    root = extract(ref)
+    """Results by record id from the engine at `ref` (a tag, a commit or `dir:<path>`)."""
+    root = engine_root(ref)
     payload = "".join(json.dumps(r) + "\n" for r in records)
     completed = subprocess.run(
         [sys.executable, "-I", "-c", _RUNNER, str(root / "engine")],
@@ -95,7 +111,7 @@ def run(ref: str, records: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 def main(argv: list[str] | None = None) -> int:
     args = argv if argv is not None else sys.argv[1:]
     if len(args) != 1:
-        print("usage: python -m lookback.engine_at <tag-or-commit>", file=sys.stderr)
+        print("usage: python -m lookback.engine_at <tag-or-commit|dir:path>", file=sys.stderr)
         return 2
     records = [json.loads(line) for line in sys.stdin if line.strip()]
     for result in run(args[0], records).values():

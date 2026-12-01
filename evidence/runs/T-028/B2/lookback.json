@@ -1,0 +1,41 @@
+{
+  "mutant": "B2",
+  "title": "Medical deduction without the $35 threshold",
+  "buggy_release": "mutant B2 on engine-v0.2.0",
+  "fixed_release": "engine-v0.2.0",
+  "appeal": null,
+  "determinations": 531372,
+  "window": {
+    "anchor_date": "2024-10-15",
+    "rule": "REG-273.17-b",
+    "months": 12
+  },
+  "outside_window": 0,
+  "classes": {
+    "UNCHANGED": 511987,
+    "OVERPAID": 19313,
+    "INCONCLUSIVE": 72
+  },
+  "remedy_rows": 0,
+  "households_with_remedies": 0,
+  "remedy_total_cents": 0,
+  "caseworker_queue_rows": 19313,
+  "disagreement_rows": 0,
+  "envelope_refusals": 0,
+  "negative_remedies": 0,
+  "adverse_actions": 0,
+  "remedies_csv_sha256": "9b213831d68a3c4de64e86fbfaa690294bd0b1a18b6d9884f267d05075b49207",
+  "issued_history_rows_sha256": "d4f48957b28c4be3617c8e17a2f846ffc36460a3cca2b8038f60afa257af881b",
+  "review_files_sha256": {
+    "caseworker-queue.json": "93e4a207e6e1d4d2ce0250847950fb638f0e977b1a6781911883800951804f14",
+    "inconclusive.json": "e76ce8302c4183ac8e9864296b4ecbc75a16d7146c98923cc69b5f33461144e1",
+    "disagreements.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+  },
+  "ledger": {
+    "entries": 38700,
+    "head_hash": "86f7c58333adede64dd8c82928a03475257f648dd48b6312730627579be60c65",
+    "sha256": "a78024123b1fda763da823e8adad6dc8d86f531219eb0cb7eab5d9634ce37238",
+    "verified": true,
+    "kept_at": "data/lookback/e3/e3-r1/B2/ledger.jsonl"
+  }
+}

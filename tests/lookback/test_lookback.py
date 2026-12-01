@@ -303,3 +303,72 @@ def test_a_sample_run_writes_disagreements_and_hashes_its_review_files(tmp_path:
     assert summary["windows"]["appellant"]["rule"] == "REG-273.17-a-1"
     assert summary["appellant"]["remedy_rows"] == 7
     assert verify(run / "ledger.jsonl") is None
+
+
+def test_a_dir_ref_must_hold_an_engine_tree(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="no engine tree"):
+        engine_at.engine_root(f"dir:{tmp_path}")
+
+
+@pytest.mark.skipif(not (ROOT / ".git").exists(), reason="needs the git history and tags")
+def test_a_dir_ref_runs_the_engine_tree_in_that_folder(tmp_path: Path) -> None:
+    import shutil
+
+    try:
+        release = engine_at.extract("engine-v0.2.0")
+    except Exception as exc:
+        pytest.skip(f"release not available: {exc}")
+    copy = tmp_path / "copy"
+    shutil.copytree(release, copy)
+    allotment = copy / "engine" / "recount_engine" / "allotment.py"
+    allotment.write_text(
+        allotment.read_text("utf-8").replace("    return amount\n", "    return amount + 1\n"),
+        encoding="utf-8",
+    )
+    household = {"fiscal_year": 2024, "unit_size": 1, "assets_cents": 0,
+                 "categorically_eligible": True, "unearned_income_cents": 100000}  # fmt: skip
+    record = [{"id": "a", "household": household}]
+    tagged = engine_at.run("engine-v0.2.0", record)["a"]["allotment_cents"]
+    assert engine_at.run(f"dir:{copy}", record)["a"]["allotment_cents"] == tagged + 1
+
+
+def _outcome(status: str, cents: int | None) -> dict[str, Any]:
+    return {"status": status, "allotment_cents": cents, "reasons": []}
+
+
+def test_replay_remedies_underpaid_rows_and_queues_overpaid_rows(tmp_path: Path) -> None:
+    from lookback.envelope import MONTH_RULE, Window
+    from lookback.history import Determination
+    from lookback.ledger import Ledger, verify
+    from lookback.run import replay
+
+    def row(unit: str, month: str) -> Determination:
+        return Determination(f"{unit}/{month}", unit, month, f"{month}-01", {}, {})
+
+    everyone = [row("U1", "2024-01"), row("U2", "2024-01"), row("U3", "2024-01"),
+                row("U4", "2023-09"), row("U5", "2024-02"), row("U6", "2024-03")]  # fmt: skip
+    issued = {"U1/2024-01": _outcome("ELIGIBLE", 21600), "U2/2024-01": _outcome("ELIGIBLE", 300),
+              "U3/2024-01": _outcome("ELIGIBLE", 500), "U4/2023-09": _outcome("ELIGIBLE", 100),
+              "U5/2024-02": _outcome("INCONCLUSIVE", None),
+              "U6/2024-03": _outcome("ELIGIBLE", 500)}  # fmt: skip
+    correct = {"U1/2024-01": _outcome("ELIGIBLE", 21700), "U2/2024-01": _outcome("ELIGIBLE", 200),
+               "U3/2024-01": _outcome("ELIGIBLE", 500), "U4/2023-09": _outcome("ELIGIBLE", 900),
+               "U5/2024-02": _outcome("ELIGIBLE", 100),
+               "U6/2024-03": _outcome("ELIGIBLE", 600)}  # fmt: skip
+    reference = {**correct, "U6/2024-03": _outcome("ELIGIBLE", 700)}
+    ledger_path = tmp_path / "ledger.jsonl"
+    window = Window("2024-10-15", MONTH_RULE, 12)
+    result = replay(
+        everyone, issued, correct, reference, lambda d: window, "r1", Ledger(ledger_path)
+    )
+    assert [(r.record_id, r.remedy_cents) for r in result.remedies] == [("U1/2024-01", 100)]
+    assert [q["record"] for q in result.queue] == ["U2/2024-01"]
+    assert result.verdicts == {"U1/2024-01": "UNDERPAID", "U2/2024-01": "OVERPAID",
+                               "U3/2024-01": "UNCHANGED", "U5/2024-02": "INCONCLUSIVE",
+                               "U6/2024-03": "DISAGREE"}  # fmt: skip
+    assert [r["record"] for r in result.disagreements] == ["U6/2024-03"]
+    assert result.outside_window == 1 and len(result.history_rows) == 6
+
+    nobody = replay(everyone, issued, correct, reference, lambda d: None, "r1", Ledger(ledger_path))
+    assert nobody.remedies == [] and set(nobody.verdicts.values()) == {"INCONCLUSIVE"}
+    assert verify(ledger_path) is None
