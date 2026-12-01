@@ -29,3 +29,21 @@ What the engine does not reproduce, from `evals/results/e1.json` (E1, USDA SNAP 
 ## What this does not show
 
 - E1 compares the engine with USDA's *constructed* benefit, which applies USDA's own conventions (whole dollars, rounding the earned deduction down). It does not show either one is what each State actually issued: `RAWBEN` differs from `FSBEN` in many units, and that is the QC error-rate story, not an engine check.
+
+## E6: an LLM alone did better than expected
+
+From `evals/results/e6.json` (200 QC FY2024 units, seed 302024; the LLM had no tools and no parameter tables). The expectations were declared in `evals/TARGETS.md` in the commit that added the prompt, before any model call.
+
+- **LLM exact-cent match with `FSBEN`: 0.87** (174 of 200). The declared expectation was below 0.80. **Missed: the LLM did better than expected.**
+- LLM within $5: 0.935 (187 of 200). The expectation was below 0.95; it held.
+- The engine on the same units: exact 0.96 (192 of 200), within $5 1.0, mean absolute error 6 cents. The LLM: mean absolute error 425 cents, largest miss 36500 cents. The engine-over-LLM target (exact-match rate higher than the LLM's) is met, by 0.09.
+- No LLM answer was unparseable.
+
+What the 26 LLM misses look like (`llm_misses` in `e6.json`):
+
+- 11 are off by $1 or less, 2 by more than $1 up to $5, 13 by more than $5.
+- 9 answers pay nothing where USDA pays (`llm_pays_nothing_where_fsben_pays`); 7 of those 9 rows have `fsben_cents` 2300, the minimum benefit. These 9 are also the 9 units where the LLM would pay less than the engine.
+- On the 8 sampled units where the engine differs from `FSBEN` (6 earned-deduction rounding, 2 Illinois standard deduction), the LLM matched `FSBEN` on 0.
+- Reading the answers in `evals/e6/answers.jsonl`: unit 14629 used $1,421 as the six-person maximum allotment (FY2024's is $1,386 in `engine/params/fy2024.json`), and unit 42301 used $2,152 as the three-person gross income limit and found the household ineligible where USDA paid $365. The LLM's misses come from wrong figures and eligibility rules, stated with the same confidence as its correct answers, and it cites no source a reader could check.
+
+What this does not show: one model, one prompt, one call per unit and 200 units. The rates carry the sampling error of 200 units, and another model, prompt or a tool that supplies the FY2024 tables could do better or worse.

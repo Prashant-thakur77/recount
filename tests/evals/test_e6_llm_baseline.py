@@ -246,6 +246,8 @@ def test_evaluate_scores_both_answerers_and_computes_the_headline() -> None:
     assert gap["value"] == 0.0 and gap["met"] is False
     assert headline["Model id"] == {"label": "Model id", "value": "model-x", "unit": "text"}
     assert all(h["unit"] in {"rate", "count", "cents", "text"} for h in report["headline"])
+    assert report["llm_misses"]["units"] == 1
+    assert report["output_tokens_by_model"] == {"model-x": {"calls": 2, "output_tokens": 20}}
 
 
 def test_a_missing_response_makes_the_report_incomplete_not_better() -> None:
@@ -325,3 +327,19 @@ def test_answer_records_hash_the_raw_response() -> None:
     assert record["message_sha256"] == hashlib.sha256(b"msg").hexdigest()
     assert record["answer_text"] == "ALLOTMENT: $1.00"
     assert record["model_output_tokens"] == {"model-x": 50}
+
+
+def test_misses_list_every_unit_the_llm_got_wrong_with_its_size() -> None:
+    units = [
+        _unit("1", 21700, 21700),
+        _unit("2", 2300, 2300),
+        _unit("3", 50000, 50000),
+        _unit("4", 10000, 10000),
+        _unit("5", 0, 0),
+    ]
+    llm: dict[str, int | None] = {"1": 21800, "2": 0, "3": 50400, "4": None, "5": 0}
+    m = e6.misses(units, llm)
+    assert m["units"] == 4 and [r["id"] for r in m["rows"]] == ["1", "2", "3", "4"]
+    assert m["by_size"] == {"$1 or less": 1, "over $1 to $5": 1, "over $5": 1, "unparseable": 1}
+    assert m["llm_pays_nothing_where_fsben_pays"] == 1
+    assert m["llm_pays_where_fsben_pays_nothing"] == 0

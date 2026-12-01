@@ -438,6 +438,38 @@ def harm(llm: Mapping[str, int | None], engine: Mapping[str, int]) -> dict[str, 
     }
 
 
+def misses(units: list[SampledUnit], llm: Mapping[str, int | None]) -> dict[str, Any]:
+    """Every unit the LLM did not match to the cent, with the size of each miss."""
+    wrong = [u for u in units if llm.get(u.unit_id) != u.fsben_cents]
+    sizes: Counter[str] = Counter()
+    nothing = spurious = 0
+    for unit in wrong:
+        answer = llm.get(unit.unit_id)
+        if answer is None:
+            sizes["unparseable"] += 1
+            continue
+        gap = abs(answer - unit.fsben_cents)
+        sizes["$1 or less" if gap <= 100 else "over $1 to $5" if gap <= 500 else "over $5"] += 1
+        nothing += answer == 0 and unit.fsben_cents > 0
+        spurious += answer > 0 and unit.fsben_cents == 0
+    return {
+        "units": len(wrong),
+        "by_size": {k: sizes[k] for k in ("$1 or less", "over $1 to $5", "over $5", "unparseable")},
+        "llm_pays_nothing_where_fsben_pays": nothing,
+        "llm_pays_where_fsben_pays_nothing": spurious,
+        "rows": [
+            {
+                "id": u.unit_id,
+                "llm_cents": llm.get(u.unit_id),
+                "fsben_cents": u.fsben_cents,
+                "engine_cents": u.engine_cents,
+                "e1_outcome": u.e1_outcome,
+            }
+            for u in wrong
+        ],
+    }
+
+
 def by_e1_outcome(units: list[SampledUnit], llm: Mapping[str, int | None]) -> dict[str, Any]:
     groups: dict[str, list[SampledUnit]] = {}
     for unit in units:
@@ -548,9 +580,13 @@ def evaluate(
     engine_metrics = metrics(engine, truth)
     direction = harm(llm, engine)
     model = str(meta.get("model_requested"))
-    output_models: Counter[str] = Counter()
+    sessions: Counter[str] = Counter()
+    tokens: Counter[str] = Counter()
     for record in records.values():
-        output_models.update(m for m, n in record.get("model_output_tokens", {}).items() if n)
+        for name, n in record.get("model_output_tokens", {}).items():
+            if n:
+                sessions[name] += 1
+                tokens[name] += n
     return {
         "eval": "E6",
         "question": (
@@ -575,7 +611,10 @@ def evaluate(
         },
         "prompt": {"file": "evals/e6/prompt.md", "sha256": prompt_sha256},
         "model_id": model,
-        "models_reporting_output_tokens": dict(output_models.most_common()),
+        "output_tokens_by_model": {
+            name: {"calls": sessions[name], "output_tokens": tokens[name]}
+            for name, _ in tokens.most_common()
+        },
         "cli_version": meta.get("cli_version"),
         "command": meta.get("command"),
         "run_started_utc": meta.get("started_utc"),
@@ -588,6 +627,7 @@ def evaluate(
         "llm": llm_metrics,
         "engine": engine_metrics,
         "llm_vs_engine": direction,
+        "llm_misses": misses(units, llm),
         "by_e1_outcome": by_e1_outcome(units, llm),
         "headline": headline(llm_metrics, engine_metrics, direction, model),
     }

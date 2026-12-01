@@ -1,0 +1,23 @@
+{
+  "cli_version": "2.1.319 (Claude Code)",
+  "model_requested": "claude-opus-5-5",
+  "command": [
+    "claude",
+    "-p",
+    "--model",
+    "claude-opus-5-5",
+    "--tools",
+    "",
+    "--safe-mode",
+    "--strict-mcp-config",
+    "--no-session-persistence",
+    "--output-format",
+    "json",
+    "--system-prompt",
+    "<system prompt from prompt.md>"
+  ],
+  "prompt_sha256": "80a193923388d14e3ef7440e9e99009eb0b087a526c37b6b694dde82db4a5e44",
+  "concurrency": 3,
+  "started_utc": "2026-12-01T22:30:14+00:00",
+  "finished_utc": "2026-12-01T22:39:32+00:00"
+}
