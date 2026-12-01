@@ -28,3 +28,16 @@ def test_the_qc_unit_gets_usdas_benefit() -> None:
     result = calculate(QC_UNIT)
     assert result.status == Status.ELIGIBLE
     assert result.allotment_cents == 21700
+
+
+def test_rounding_once_never_gives_a_smaller_deduction() -> None:
+    """costs - round(half) <= round(costs - half) for whole-dollar costs and income."""
+    from recount_engine.money import Exact, round_half_up_to_dollar, subtract
+
+    for adjusted in range(0, 400_000, 100):
+        for costs in range(0, 300_000, 3_700):
+            half = Exact.percent(adjusted, 50)
+            twice = max(0, costs - round_half_up_to_dollar(half))
+            over = subtract(Exact(costs), half)
+            once = round_half_up_to_dollar(over) if over.numerator > 0 else 0
+            assert once >= twice, (adjusted, costs)

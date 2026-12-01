@@ -53,11 +53,12 @@ def test_alaska_tier_is_matched_from_benmax() -> None:
     assert to_unit(_row(STATE="2", BENMAX="12345")).excluded
 
 
-def test_the_shelter_example_is_diagnosed_at_its_first_differing_step() -> None:
+def test_the_shelter_example_now_matches_usda_exactly() -> None:
+    """Before T-012 this unit was the first example of the shelter double-rounding cause."""
     unit = to_unit(_row())
     assert unit.household is not None
     result = calculate(unit.household, unit.options)
-    assert cause(unit, result).startswith("excess shelter deduction: engine rounds half")
+    assert result.allotment_cents == dollars(unit.row, "FSBEN") == 21700
 
 
 def test_published_results_explain_every_mismatch() -> None:

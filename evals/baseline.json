@@ -1,8 +1,9 @@
 {
   "description": "E1 floor: later engine changes must not lower the exact-match rate on QC FY2024 (SPEC 8.7, qc-fidelity job).",
-  "recorded": "2026-12-02",
+  "recorded": "2026-12-02 (after T-012)",
   "data_sha256": "e871a8e9caca0be72e2003b09bdf71e1d020984b52289d2b74c4c6b88c4f793b",
   "compared": 44275,
-  "exact_match_rate": 0.917199,
-  "within_5_dollars_rate": 0.999932
+  "exact_match_rate": 0.963704,
+  "within_5_dollars_rate": 0.999932,
+  "previous_exact_match_rate": 0.917199
 }

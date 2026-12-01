@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from recount_engine.explain import Explanation
 from recount_engine.household import Household, Options
-from recount_engine.money import Cents, Exact, round_half_up_to_dollar
+from recount_engine.money import Cents, Exact, round_half_up_to_dollar, subtract
 from recount_engine.params import Params, regulatory
 
 
@@ -93,10 +93,13 @@ def net_income(
         costs = household.shelter_costs_cents
         if costs:
             explanation.add("SNAP.SHELTER_COSTS", costs)
-            half = round_half_up_to_dollar(
-                Exact.percent(adjusted, rules.shelter_income_share_percent)
-            )
-            excess = round_half_up_to_dollar(max(0, costs - half))
+            # The excess shelter deduction is one calculation, rounded once (7 CFR
+            # 273.10(e)(1)(ii)(A)): costs minus the exact half of income, then whole dollars.
+            # Rounding the half first can take up to $1 from the household (T-012, found by E1).
+            half = Exact.percent(adjusted, rules.shelter_income_share_percent)
+            over = subtract(Exact(costs), half)
+            excess = round_half_up_to_dollar(over) if over.numerator > 0 else 0
+            half_cents = half.numerator // half.denominator  # exact: income is whole dollars
             cap = params.area_amount("excess_shelter_cap", area)
             uncapped = household.has_elderly_or_disabled()
             capped = not uncapped and excess > cap.cents
@@ -112,7 +115,7 @@ def net_income(
                 -shelter_deduction,
                 rounding="ROUND.INCOME_WHOLE_DOLLAR",
                 param=cap.path if capped else "regulatory.shelter_income_share_percent",
-                note=f"costs {costs} - half of income {half} = {excess} cents; {outcome}",
+                note=f"costs {costs} - half of income {half_cents} = {excess} cents; {outcome}",
             )
 
     net = round_half_up_to_dollar(max(0, adjusted - shelter_deduction))
