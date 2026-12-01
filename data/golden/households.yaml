@@ -1,0 +1,273 @@
+# Golden households. Every expected value is worked by hand in `working`, from the cited sources,
+# before and independently of the engine. Constructed households are not real people.
+#
+# Defaults unless a case says otherwise: fiscal year 2027, 48 States and D.C. ("contiguous"),
+# income rounding 7 CFR 273.10(e)(1)(ii)(A) (whole dollars, 1-49 cents down, 50-99 up), and
+# 30% of net income rounded up to the dollar, 273.10(e)(2)(ii)(A)(1).
+#
+# FY2027 values used below come from the USDA FY2027 COLA memo (data/sources/usda/):
+#   max allotment 1-8: $306 $562 $808 $1,023 $1,217 $1,463 $1,616 $1,841; +$225 to 17; 18+ $3,887
+#   gross 130%: 1 $1,729, 2 $2,345, 3 $2,960; net 100%: 1 $1,330, 2 $1,804, 3 $2,277
+#   standard deduction: 1-3 $217; shelter cap $769; homeless $205.66; minimum (1-2) $25
+#   assets: $3,000, or $4,750 with an elderly or disabled member
+# Fixed regulatory numbers: earned income deduction 20% (273.9(d)(2)); medical over $35
+# (273.9(d)(3)); shelter over 50% of income after other deductions (273.9(d)(6)(ii)); 30% of
+# net income (273.10(e)(2)(ii)(A)).
+
+sources:
+  cola: &cola
+    document: "USDA FNS memo: SNAP - Fiscal Year 2027 Cost-of-Living Adjustments (21 Aug 2026)"
+    url: https://www.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2027.pdf
+    retrieved: "2026-12-01"
+  ecfr: &ecfr
+    document: "7 CFR 273.8, 273.9, 273.10 (eCFR, as of 2026-11-01)"
+    url: https://www.ecfr.gov/on/2026-11-01/title-7/part-273
+    retrieved: "2026-12-01"
+
+cases:
+  - id: G01-cbpp-three-person-fy2027
+    title: CBPP worked example, family of three with earnings, child care and rent
+    source:
+      kind: published_example
+      document: "CBPP, A Quick Guide to SNAP Eligibility and Benefits (updated 6 Oct 2026), box 'Example: Calculating a Household's Monthly SNAP Benefits'"
+      url: https://www.cbpp.org/research/food-assistance/a-quick-guide-to-snap-eligibility-and-benefits
+      retrieved: "2026-12-01"
+      note: >-
+        CBPP prints a benefit of $674 and says "Calculations are rounded": it shows 30% of $448 as
+        "about $134". Under either federal rounding option the exact benefit is $673
+        (273.10(e)(2)(ii)(A)(1): $134.40 rounds up to $135). The golden value is the exact one.
+    household:
+      fiscal_year: 2027
+      unit_size: 3
+      earned_income_cents: 177900
+      dependent_care_cents: 5200
+      shelter_costs_cents: 128300
+      assets_cents: 0
+    expected:
+      status: ELIGIBLE
+      allotment_cents: 67300
+      net_income_cents: 44800
+    working: |
+      gross $1,779 <= $2,960 (gross test passes)
+      earned deduction 20% x $1,779 = $355.80 -> $356
+      $1,779 - $356 - $217 standard - $52 child care = $1,154
+      half of $1,154 = $577; shelter $1,283 - $577 = $706 (under the $769 cap)
+      net $1,154 - $706 = $448 <= $2,277 (net test passes)
+      30% x $448 = $134.40 -> rounded up $135
+      $808 - $135 = $673
+
+  - id: G02-one-person-no-income
+    title: One person with no income gets the maximum
+    source: {kind: worked_from_rules, <<: *cola}
+    household: {fiscal_year: 2027, unit_size: 1, assets_cents: 0}
+    expected: {status: ELIGIBLE, allotment_cents: 30600, net_income_cents: 0}
+    working: |
+      $0 - $217 standard -> $0 (never below zero); net $0
+      $306 - $0 = $306
+
+  - id: G03-one-person-minimum-benefit
+    title: One person whose computed benefit is below the $25 minimum
+    source: {kind: worked_from_rules, <<: *cola}
+    household: {fiscal_year: 2027, unit_size: 1, unearned_income_cents: 120000, assets_cents: 0}
+    expected: {status: ELIGIBLE, allotment_cents: 2500, net_income_cents: 98300}
+    working: |
+      gross $1,200 <= $1,729; net $1,200 - $217 = $983 <= $1,330
+      30% x $983 = $294.90 -> $295; $306 - $295 = $11
+      $11 is below the $25 minimum for a 1-person unit (273.10(e)(2)(ii)(C)) -> $25
+
+  - id: G04-elderly-uncapped-shelter
+    title: Two people with an elderly member, shelter deduction above the cap
+    source: {kind: worked_from_rules, <<: *cola}
+    household:
+      fiscal_year: 2027
+      unit_size: 2
+      elderly_or_disabled_members: 1
+      unearned_income_cents: 200000
+      shelter_costs_cents: 180000
+      assets_cents: 0
+    expected: {status: ELIGIBLE, allotment_cents: 29900, net_income_cents: 87500}
+    working: |
+      elderly member: no gross test (273.9(a)); assets $0 <= $4,750
+      $2,000 - $217 = $1,783; half = $891.50 -> $892
+      shelter $1,800 - $892 = $908; no cap with an elderly member (273.9(d)(6)(ii))
+      net $1,783 - $908 = $875 <= $1,804
+      30% x $875 = $262.50 -> $263; $562 - $263 = $299
+
+  - id: G05-shelter-cap-applies
+    title: Same household as G04 without an elderly member, so the shelter cap applies
+    source: {kind: worked_from_rules, <<: *cola}
+    household:
+      fiscal_year: 2027
+      unit_size: 2
+      unearned_income_cents: 200000
+      shelter_costs_cents: 180000
+      assets_cents: 0
+    expected: {status: ELIGIBLE, allotment_cents: 25700, net_income_cents: 101400}
+    working: |
+      gross $2,000 <= $2,345; $2,000 - $217 = $1,783; half $892
+      shelter $1,800 - $892 = $908, capped at $769
+      net $1,783 - $769 = $1,014 <= $1,804
+      30% x $1,014 = $304.20 -> $305; $562 - $305 = $257
+
+  - id: G06-homeless-deduction
+    title: One person with earnings taking the homeless shelter deduction
+    source: {kind: worked_from_rules, <<: *cola}
+    household:
+      fiscal_year: 2027
+      unit_size: 1
+      earned_income_cents: 80000
+      homeless_shelter_deduction: true
+      assets_cents: 0
+    expected: {status: ELIGIBLE, allotment_cents: 24000, net_income_cents: 21700}
+    working: |
+      gross $800 <= $1,729; earned deduction 20% = $160
+      $800 - $160 - $217 - $205.66 homeless = $217.34 -> $217 (no excess shelter deduction)
+      net $217; 30% = $65.10 -> $66; $306 - $66 = $240
+
+  - id: G07-categorically-eligible-zero-benefit
+    title: Three people, categorically eligible, income too high for any benefit
+    source: {kind: worked_from_rules, <<: *cola}
+    household:
+      fiscal_year: 2027
+      unit_size: 3
+      earned_income_cents: 450000
+      categorically_eligible: true
+    expected: {status: ELIGIBLE, allotment_cents: 0, net_income_cents: 338300}
+    working: |
+      categorically eligible: no asset test (273.8(a)) and no gross or net test (273.9(a))
+      $4,500 - $900 earned deduction - $217 = $3,383 net
+      30% = $1,014.90 -> $1,015; $808 - $1,015 < 0 -> $0
+      no minimum benefit for 3 or more people (273.10(e)(2)(iii))
+
+  - id: G08-gross-test-fails
+    title: Three people over the gross limit, not categorically eligible
+    source: {kind: worked_from_rules, <<: *cola}
+    household:
+      fiscal_year: 2027
+      unit_size: 3
+      earned_income_cents: 300000
+      categorically_eligible: false
+      assets_cents: 0
+    expected: {status: INELIGIBLE, allotment_cents: 0}
+    working: |
+      gross $3,000 > $2,960 and no categorical eligibility -> ineligible
+
+  - id: G09-gross-test-fails-categorical-unknown
+    title: Same as G08 when categorical eligibility is not known
+    source: {kind: worked_from_rules, <<: *cola}
+    household:
+      fiscal_year: 2027
+      unit_size: 3
+      earned_income_cents: 300000
+      assets_cents: 0
+    expected: {status: INCONCLUSIVE, allotment_cents: null}
+    working: |
+      gross $3,000 > $2,960; the State's broad-based categorical eligibility may still apply,
+      so the federal formula cannot settle it -> INCONCLUSIVE, never a guess
+
+  - id: G10-ten-people
+    title: Ten people with no income (sizes 9 to 17 add $225 each)
+    source: {kind: worked_from_rules, <<: *cola}
+    household: {fiscal_year: 2027, unit_size: 10, assets_cents: 0}
+    expected: {status: ELIGIBLE, allotment_cents: 229100, net_income_cents: 0}
+    working: |
+      $1,841 for 8 + 2 x $225 = $2,291
+
+  - id: G11-twenty-people
+    title: Twenty people with no income (18 or more capped at $3,887)
+    source: {kind: worked_from_rules, <<: *cola}
+    household: {fiscal_year: 2027, unit_size: 20, assets_cents: 0}
+    expected: {status: ELIGIBLE, allotment_cents: 388700, net_income_cents: 0}
+    working: |
+      18 or more people: $3,887 (memo, Section 3(u)(2) of the Act)
+
+  - id: G12-alaska-rural-2
+    title: Four people in Alaska Rural 2 with no income
+    source: {kind: worked_from_rules, <<: *cola}
+    household: {fiscal_year: 2027, unit_size: 4, area: alaska_rural_2, assets_cents: 0}
+    expected: {status: ELIGIBLE, allotment_cents: 202700, net_income_cents: 0}
+    working: |
+      Alaska Rural 2 maximum for 4 = $2,027
+
+  - id: G13-net-test-fails
+    title: One person under the gross limit but over the net limit
+    source: {kind: worked_from_rules, <<: *cola}
+    household:
+      fiscal_year: 2027
+      unit_size: 1
+      unearned_income_cents: 160000
+      categorically_eligible: false
+      assets_cents: 0
+    expected: {status: INELIGIBLE, allotment_cents: 0}
+    working: |
+      gross $1,600 <= $1,729; net $1,600 - $217 = $1,383 > $1,330 -> ineligible
+
+  - id: G14-medical-without-elderly-member
+    title: Medical costs do not count without an elderly or disabled member
+    source: {kind: worked_from_rules, <<: *cola}
+    household:
+      fiscal_year: 2027
+      unit_size: 1
+      unearned_income_cents: 100000
+      medical_expenses_cents: 20000
+      assets_cents: 0
+    expected: {status: ELIGIBLE, allotment_cents: 7100, net_income_cents: 78300}
+    working: |
+      no elderly or disabled member: no medical deduction (273.9(d)(3))
+      $1,000 - $217 = $783; 30% = $234.90 -> $235; $306 - $235 = $71
+
+  - id: G15-medical-with-elderly-member
+    title: Medical costs over $35 for an elderly person
+    source: {kind: worked_from_rules, <<: *cola}
+    household:
+      fiscal_year: 2027
+      unit_size: 1
+      elderly_or_disabled_members: 1
+      unearned_income_cents: 100000
+      medical_expenses_cents: 20000
+      assets_cents: 0
+    expected: {status: ELIGIBLE, allotment_cents: 12000, net_income_cents: 61800}
+    working: |
+      medical $200 - $35 = $165
+      $1,000 - $217 - $165 = $618 net; 30% = $185.40 -> $186; $306 - $186 = $120
+
+  - id: G16-assets-over-limit
+    title: Two people with $3,500 in the bank, not categorically eligible
+    source: {kind: worked_from_rules, <<: *cola}
+    household:
+      fiscal_year: 2027
+      unit_size: 2
+      unearned_income_cents: 50000
+      categorically_eligible: false
+      assets_cents: 350000
+    expected: {status: INELIGIBLE, allotment_cents: 0}
+    working: |
+      assets $3,500 > $3,000 (no elderly or disabled member) -> ineligible (273.8(b))
+
+  - id: G17-child-support-deduction
+    title: Two people paying child support in a State that deducts it
+    source: {kind: worked_from_rules, <<: *cola}
+    household:
+      fiscal_year: 2027
+      unit_size: 2
+      unearned_income_cents: 150000
+      child_support_paid_cents: 30000
+      assets_cents: 0
+    options: {child_support: deduction}
+    expected: {status: ELIGIBLE, allotment_cents: 26700, net_income_cents: 98300}
+    working: |
+      gross $1,500 <= $2,345; $1,500 - $217 - $300 child support = $983 net
+      30% = $294.90 -> $295; $562 - $295 = $267
+
+  - id: G18-child-support-option-unknown
+    title: Same as G17 when the State's child support option is not given
+    source: {kind: worked_from_rules, <<: *ecfr}
+    household:
+      fiscal_year: 2027
+      unit_size: 2
+      unearned_income_cents: 150000
+      child_support_paid_cents: 30000
+      assets_cents: 0
+    expected: {status: INCONCLUSIVE, allotment_cents: null}
+    working: |
+      273.9(d)(5) lets the State deduct or exclude child support; unknown -> INCONCLUSIVE
