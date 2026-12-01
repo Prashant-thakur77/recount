@@ -4,7 +4,7 @@ SHELL := /bin/bash
 UV ?= uv
 PY := $(UV) run --frozen
 
-.PHONY: help setup lint test verify compare golden web e2e registry regs-fetch params eval qc-download serve ledger-verify controls
+.PHONY: help setup lint test verify compare golden skill-tables web e2e registry regs-fetch params eval qc-download serve ledger-verify controls
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
@@ -31,6 +31,9 @@ compare: ## Engine vs reference on golden + a seeded corpus (SEED, COUNT)
 golden: ## golden-household-check skill: verify, both goldens, compare (TICKET=T-xxx)
 	@test -n "$(TICKET)" || { echo "usage: make golden TICKET=T-034" >&2; exit 2; }
 	$(PY) python -m tools.skills.golden_check --ticket $(TICKET)
+
+skill-tables: ## Regenerate the snap-rules skill's FY tables from engine/params
+	$(PY) python -m tools.skills.fy_tables
 
 verify: ## Repository invariants
 	$(PY) python -m tools.verify
