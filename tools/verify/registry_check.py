@@ -19,6 +19,7 @@ from tools.regs.build_registry import (
     snapshot_dir,
 )
 from tools.regs.ecfr import ParseError, index_paragraphs, parse_section
+from tools.regs.sources import snapshot_lock
 from tools.verify.checks import Violation
 
 NAME = "registry"
@@ -45,6 +46,12 @@ def _load(root: Path) -> list[dict[str, Any]] | Violation:
 
 
 def check_registry(root: Path) -> list[Violation]:
+    """Run the registry checks under the shared snapshot lock."""
+    with snapshot_lock(root / "regs" / ECFR_DIR, exclusive=False):
+        return _check_registry(root)
+
+
+def _check_registry(root: Path) -> list[Violation]:
     loaded = _load(root)
     if isinstance(loaded, Violation):
         return [loaded]

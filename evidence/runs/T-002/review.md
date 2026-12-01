@@ -71,3 +71,11 @@ From loop 6 on, the local review stopped re-attributing fixed findings (0 resolv
 Gate status: **NOT DONE** until the PR review of the new head completes with no open findings.
 
 Local checks: `make lint` clean, `make test` 83 passed, `make verify` 4/4, registry up to date (49 entries).
+
+## Adding 7 CFR 273.8 (needed by the engine's asset test)
+
+The engine's asset test must cite 7 CFR 273.8, which was not saved. It is now part of the snapshot (`REG-273.8-a`, `REG-273.8-b`). The official 273.8 text exposed three parser cases, each fixed with a test: a repeated designation (two consecutive "(iv)" in (e)(2)); items run together ("(i) …; (ii) …" then a paragraph "(iii)" in (e)(20)); and roman "(i)" directly after letter "(h)", told apart because lettered paragraphs open with an italic heading. The download validation caught the first two by refusing to publish. Re-fetching left 273.9, 273.10 and 273.17 byte-identical, and no existing excerpt changed.
+
+Local loops on this work: trace for loop 8 found 4 (verbatim test reused the parser; incomplete downloads could publish; cleanup could race a slow reader; wrongly shaped `SOURCE.yaml` crashed verification). Fixed: an independent verbatim test over the raw XML; the fetcher requires every citation in `registry.sources.yaml`; readers hold a shared lock and refresh plus cleanup an exclusive one (a test shows a refresh waits for a reader); metadata shape errors are reported. Loop 9 found 1 more (read-only checkouts cannot take the lock), fixed: readers skip the lock when the lock file cannot be created. Loop 9 listed the four loop-8 findings as still open at their old line numbers; each has a fix and a test, so the local loop stopped and the PR review takes over.
+
+Local checks: `make lint` clean, `make test` 95 passed, `make verify` 4/4, registry up to date (51 entries).

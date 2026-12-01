@@ -16,7 +16,7 @@ from typing import Any
 import yaml
 
 from tools.regs.ecfr import index_paragraphs, parse_section
-from tools.regs.sources import API, READER
+from tools.regs.sources import API, READER, snapshot_lock
 
 REGS_DIR = Path("regs")
 SOURCES_FILE = "registry.sources.yaml"
@@ -79,9 +79,26 @@ def snapshot_dir(regs_dir: Path) -> Path:
     return (regs_dir / ECFR_DIR).resolve()
 
 
+SOURCE_FIELDS = ("file", "api_url", "reader_url", "ecfr_date", "retrieved")
+
+
+def _source_metadata(ecfr_dir: Path) -> dict[str, dict[str, str]]:
+    """SOURCE.yaml's sections, checked for shape so damage is reported, not raised as a crash."""
+    data = yaml.safe_load((ecfr_dir / "SOURCE.yaml").read_text(encoding="utf-8"))
+    sections = data.get("sections") if isinstance(data, dict) else None
+    if not isinstance(sections, dict) or not sections:
+        raise RegistryError("SOURCE.yaml must hold a non-empty 'sections' mapping")
+    for section, info in sections.items():
+        if not isinstance(info, dict) or any(
+            not isinstance(info.get(field), str) or not info[field] for field in SOURCE_FIELDS
+        ):
+            raise RegistryError(f"SOURCE.yaml section {section!r} needs {', '.join(SOURCE_FIELDS)}")
+    return {str(k): v for k, v in sections.items()}
+
+
 def load_sections(regs_dir: Path) -> dict[str, SectionSource]:
     ecfr_dir = snapshot_dir(regs_dir)
-    meta = yaml.safe_load((ecfr_dir / "SOURCE.yaml").read_text(encoding="utf-8"))["sections"]
+    meta = _source_metadata(ecfr_dir)
     sums = read_checksums(ecfr_dir)
     sections: dict[str, SectionSource] = {}
     for section, info in meta.items():
@@ -122,6 +139,12 @@ def paragraph_anchor(citation: str) -> str:
 
 
 def build_entries(regs_dir: Path) -> list[dict[str, Any]]:
+    """Registry entries, read under the shared snapshot lock so a refresh cannot interfere."""
+    with snapshot_lock(regs_dir / ECFR_DIR, exclusive=False):
+        return _build_entries(regs_dir)
+
+
+def _build_entries(regs_dir: Path) -> list[dict[str, Any]]:
     sources = yaml.safe_load((regs_dir / SOURCES_FILE).read_text(encoding="utf-8"))["entries"]
     sections = load_sections(regs_dir)
     entries: list[dict[str, Any]] = []

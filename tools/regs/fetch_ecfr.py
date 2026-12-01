@@ -21,8 +21,8 @@ from pathlib import Path
 
 import yaml
 
-from tools.regs.ecfr import ParseError, parse_section
-from tools.regs.sources import API, READER, SECTIONS
+from tools.regs.ecfr import ParseError, index_paragraphs, parse_section
+from tools.regs.sources import API, READER, SECTIONS, snapshot_lock
 
 USER_AGENT = "recount-registry-builder"
 
@@ -60,10 +60,7 @@ def write_snapshot(out: Path, files: dict[str, bytes]) -> Path:
     snapshots.mkdir(parents=True, exist_ok=True)
     # One refresh at a time: a second refresh waits for the first to finish publishing and
     # cleaning up, so neither can delete the snapshot the other has just made live.
-    import fcntl  # POSIX only; imported here so verification still imports on other systems
-
-    with open(parent / f".{out.name}.lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with snapshot_lock(out, exclusive=True):
         return _publish(out, snapshots, files)
 
 
@@ -101,8 +98,24 @@ def _publish(out: Path, snapshots: Path, files: dict[str, bytes]) -> Path:
     return target
 
 
-def validate_section(section: str, data: bytes) -> str | None:
-    """Return a reason the download is unusable, or None if it parses as the requested section."""
+def required_citations(sources_file: Path) -> dict[str, set[str]]:
+    """The citations the registry needs from each section, by section number."""
+    if not sources_file.is_file():
+        return {}
+    entries = yaml.safe_load(sources_file.read_text(encoding="utf-8")).get("entries") or []
+    needed: dict[str, set[str]] = {}
+    for entry in entries:
+        citation = str(entry["citation"])
+        section = citation.removeprefix("7 CFR ").split("(", 1)[0]
+        needed.setdefault(section, set()).add(citation)
+    return needed
+
+
+def validate_section(section: str, data: bytes, required: set[str] | None = None) -> str | None:
+    """Return a reason the download is unusable, or None if it parses as the requested section.
+
+    `required` lists citations the registry needs; a download missing any of them is refused.
+    """
     if not data.lstrip().startswith(b"<?xml"):
         return "response is not XML"
     with tempfile.NamedTemporaryFile(suffix=".xml") as handle:
@@ -116,6 +129,9 @@ def validate_section(section: str, data: bytes) -> str | None:
         return f"response holds section {number}, not {section}"
     if not paragraphs:
         return "response has no paragraphs"
+    missing = sorted((required or set()) - set(index_paragraphs(paragraphs)))
+    if missing:
+        return f"response lacks citations the registry needs: {', '.join(missing)}"
     return None
 
 
@@ -127,6 +143,7 @@ def main(argv: list[str] | None = None) -> int:
     dt.date.fromisoformat(args.date)
 
     retrieved = dt.datetime.now(dt.UTC).date().isoformat()
+    needed = required_citations(args.out.parent / "registry.sources.yaml")
     files: dict[str, bytes] = {}
     checksums: list[str] = []
     sources: dict[str, dict[str, str]] = {}
@@ -134,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
     for section in SECTIONS:
         url = API.format(date=args.date, section=section)
         data = fetch(url)
-        problem = validate_section(section, data)
+        problem = validate_section(section, data, needed.get(section))
         if problem:
             print(f"{section}: {problem}; snapshot left unchanged", file=sys.stderr)
             return 1

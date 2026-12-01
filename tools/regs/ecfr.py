@@ -48,16 +48,17 @@ class Paragraph:
         return f"7 CFR {self.section}" + "".join(f"({p})" for p in self.path)
 
 
-def _leading_markers(inner_xml: str) -> list[str]:
-    markers: list[str] = []
+def _leading_markers(inner_xml: str) -> list[tuple[str, bool]]:
+    """Designations opening a paragraph, each with whether an italic heading follows it."""
+    markers: list[tuple[str, bool]] = []
     pos = 0
     while True:
         m = _MARKER.match(inner_xml, pos)
         if not m:
             return markers
-        markers.append(m.group(1))
         pos = m.end()
         h = _HEADING.match(inner_xml, pos)
+        markers.append((m.group(1), h is not None))
         if h:
             pos = h.end()
 
@@ -66,10 +67,16 @@ def _next_letter(c: str) -> str:
     return chr(ord(c) + 1)
 
 
-def _level_for(marker: str, path: list[tuple[int, str]]) -> int:
+def _level_for(marker: str, path: list[tuple[int, str]], has_heading: bool = False) -> int:
     """Pick the hierarchy level of a designation given the current open path."""
     levels = {level: value for level, value in path}
     deepest = path[-1][0] if path else 0
+
+    # The published text sometimes repeats a designation, as 7 CFR 273.8(e)(2) does with two
+    # consecutive "(iv)" paragraphs. A repeat of the deepest open designation stays at its level,
+    # and both texts are kept under the same citation.
+    if path and path[-1][1] == marker:
+        return deepest
 
     if marker.isdigit():
         n = int(marker)
@@ -89,12 +96,21 @@ def _level_for(marker: str, path: list[tuple[int, str]]) -> int:
             return 6
         if 3 in levels and roman == _ROMAN.get(levels[3], -1) + 1:
             return 3
-        letter_next = 1 in levels and marker == _next_letter(levels[1])
+        # "(i)" after "(h)" can be the next letter or the first roman item under level 2. In the
+        # CFR a lettered paragraph opens with an italic heading; a roman item does not.
+        letter_next = 1 in levels and marker == _next_letter(levels[1]) and has_heading
         if roman == 1 and deepest >= 2 and not letter_next:
             return 3
     if len(marker) == 1 and (not path or marker == _next_letter(levels.get(1, "`"))):
         return 1
     if roman is not None and roman == 1 and deepest >= 2:
+        return 3
+    # Items are sometimes run together in one paragraph, as in 7 CFR 273.8(e)(20):
+    # "(i) ...; (ii) ..." followed by a paragraph starting "(iii)". A later numeral at an open
+    # roman level therefore stays at that level.
+    if roman is not None and 6 in levels and roman > _ROMAN.get(levels[6], 99):
+        return 6
+    if roman is not None and 3 in levels and roman > _ROMAN.get(levels[3], 99):
         return 3
     # The first item of a list is sometimes run into its parent's sentence, as in
     # "(1) Earned income shall include: (i) All wages ...", so "(ii)" can open a level
@@ -145,8 +161,8 @@ def parse_section(xml_path: Path) -> tuple[str, str, list[Paragraph]]:
             if path:
                 paragraphs.append(Paragraph(section, tuple(v for _, v in path), text))
             continue
-        for marker in markers:
-            level = _level_for(marker, path)
+        for marker, has_heading in markers:
+            level = _level_for(marker, path, has_heading)
             path = [(lv, v) for lv, v in path if lv < level]
             path.append((level, marker))
             paragraphs.append(Paragraph(section, tuple(v for _, v in path), text))

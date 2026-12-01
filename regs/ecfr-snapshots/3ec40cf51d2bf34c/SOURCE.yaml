@@ -11,6 +11,12 @@ sections:
     file: 273.17.xml
     reader_url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.17
     retrieved: '2026-12-01'
+  '273.8':
+    api_url: https://www.ecfr.gov/api/versioner/v1/full/2026-11-01/title-7.xml?part=273&section=273.8
+    ecfr_date: '2026-11-01'
+    file: 273.8.xml
+    reader_url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.8
+    retrieved: '2026-12-01'
   '273.9':
     api_url: https://www.ecfr.gov/api/versioner/v1/full/2026-11-01/title-7.xml?part=273&section=273.9
     ecfr_date: '2026-11-01'

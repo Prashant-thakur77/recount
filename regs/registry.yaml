@@ -2,6 +2,33 @@
 # eCFR files in regs/ecfr/. Do not edit by hand: every `text` is copied verbatim from the
 # official eCFR XML whose SHA-256 is recorded in regs/ecfr/CHECKSUMS.
 entries:
+- id: REG-273.8-a
+  citation: 7 CFR 273.8(a)
+  title: Uniform resource standards; categorically eligible households exempt
+  text: (a) Uniform standards. The State agency shall apply the uniform national resource standards of
+    eligibility to all applicant households, including those households in which members are recipients
+    of federally aided public assistance, general assistance, or supplemental security income. Households
+    which are categorically eligible as defined in § 273.2(j)(2) or 273.2(j)(4) do not have to meet the
+    resource limits or definitions in this section.
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.8#p-273.8(a)
+  ecfr_date: '2026-11-01'
+  retrieved: '2026-12-01'
+  source_file: ecfr/273.8.xml
+  source_sha256: 3ffcd7414c0bec230772393aa497b4ef17c810e5df07e9d3b6d6020d533aa886
+- id: REG-273.8-b
+  citation: 7 CFR 273.8(b)
+  title: Maximum allowable financial resources
+  text: (b) Maximum allowable financial resources. The maximum allowable liquid and non-liquid financial
+    resources of all members of a household without members who are elderly or have a disability shall
+    not exceed $2,000, as adjusted for inflation in accordance with paragraph (b)(1) and (b)(2) of this
+    section. For households including one or more member who is elderly or has a disability, such financial
+    resources shall not exceed $3,000, as adjusted for inflation in accordance with paragraph (b)(1) and
+    (b)(2) of this section.
+  url: https://www.ecfr.gov/on/2026-11-01/title-7/section-273.8#p-273.8(b)
+  ecfr_date: '2026-11-01'
+  retrieved: '2026-12-01'
+  source_file: ecfr/273.8.xml
+  source_sha256: 3ffcd7414c0bec230772393aa497b4ef17c810e5df07e9d3b6d6020d533aa886
 - id: REG-273.9-a-1-i
   citation: 7 CFR 273.9(a)(1)(i)
   title: Gross income standard, 48 States and DC

@@ -123,7 +123,9 @@ def test_unresolvable_citation_fails(repo_copy: Path) -> None:
 
 def test_edited_text_fails(repo_copy: Path) -> None:
     def edit(entries: list[dict[str, Any]]) -> None:
-        entries[0]["text"] = entries[0]["text"].replace("130 percent", "120 percent")
+        entry = next(e for e in entries if e["id"] == "REG-273.9-a-1-i")
+        assert "130 percent" in entry["text"]
+        entry["text"] = entry["text"].replace("130 percent", "120 percent")
 
     _edit_registry(repo_copy, edit)
     assert any("not verbatim" in v.message for v in check_registry(repo_copy))
@@ -178,3 +180,29 @@ def test_area_rules_and_initial_month_rule_are_citable() -> None:
     ids = {entry["id"] for entry in _registry()}
     assert {"REG-273.9-a-1-ii", "REG-273.9-a-1-iii", "REG-273.9-a-2-ii", "REG-273.9-a-2-iii"} <= ids
     assert {"REG-273.9-d-1-ii", "REG-273.9-d-1-iii", "REG-273.10-e-2-ii-B"} <= ids
+
+
+@pytest.mark.parametrize("content", ["sections: null\n", "[]\n", "sections:\n  '273.9': 7\n"])
+def test_wrongly_shaped_source_metadata_is_reported(repo_copy: Path, content: str) -> None:
+    (repo_copy / "regs" / "ecfr" / "SOURCE.yaml").write_text(content, encoding="utf-8")
+    messages = [v.message for v in check_registry(repo_copy)]
+    assert messages and all("cannot rebuild registry" in m for m in messages)
+
+
+def test_every_excerpt_line_is_a_whole_paragraph_of_the_raw_xml() -> None:
+    """Independent of the parser: read the raw XML with the plain XML library and require
+    each line of every excerpt to equal the full text of one <P> element, and the first line to
+    open with the citation's last designation."""
+    from xml.etree import ElementTree as PlainXml
+
+    paragraphs: dict[str, set[str]] = {}
+    for entry in _registry():
+        name = entry["source_file"]
+        if name not in paragraphs:
+            tree = PlainXml.parse(REGS / name)
+            paragraphs[name] = {"".join(p.itertext()).strip() for p in tree.iter("P")}
+        lines = entry["text"].split("\n")
+        for line in lines:
+            assert line in paragraphs[name], (entry["id"], line[:60])
+        last = "(" + entry["citation"].rsplit("(", 1)[1]
+        assert last in lines[0][:300], (entry["id"], last)

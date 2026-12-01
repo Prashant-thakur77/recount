@@ -77,3 +77,41 @@ def test_malformed_xml_raises_parse_error(tmp_path: Path) -> None:
     path.write_text("<DIV8 N='273.1'><P>(a) unclosed", encoding="utf-8")
     with pytest.raises(ParseError, match="malformed XML"):
         parse_section(path)
+
+
+def test_repeated_designation_keeps_both_texts(tmp_path: Path) -> None:
+    path = tmp_path / "273.97.xml"
+    path.write_text(
+        '<DIV8 N="273.97"><HEAD>x</HEAD><P>(e) Head. (1) One.</P><P>(2) Two:</P>'
+        "<P>(i) First.</P><P>(iv) Fourth.</P><P>(iv) Repeated fourth.</P><P>(3) Three.</P></DIV8>",
+        encoding="utf-8",
+    )
+    index = index_paragraphs(parse_section(path)[2])
+    assert index["7 CFR 273.97(e)(2)(iv)"] == "(iv) Fourth.\n(iv) Repeated fourth."
+    assert index["7 CFR 273.97(e)(3)"] == "(3) Three."
+
+
+def test_items_run_together_in_one_paragraph(tmp_path: Path) -> None:
+    path = tmp_path / "273.96.xml"
+    path.write_text(
+        '<DIV8 N="273.96"><HEAD>x</HEAD><P>(e) <I>Head.</I> (20) Accounts:</P>'
+        "<P>(i) First; (ii) second; and</P><P>(iii) Third.</P><P>(f) Next.</P></DIV8>",
+        encoding="utf-8",
+    )
+    index = index_paragraphs(parse_section(path)[2])
+    assert index["7 CFR 273.96(e)(20)(iii)"] == "(iii) Third."
+    assert index["7 CFR 273.96(f)"] == "(f) Next."
+
+
+def test_roman_i_after_letter_h_is_told_apart_by_heading(tmp_path: Path) -> None:
+    path = tmp_path / "273.95.xml"
+    path.write_text(
+        '<DIV8 N="273.95"><HEAD>x</HEAD><P>(h) <I>Transfers.</I> (1) Asked.</P>'
+        "<P>(2) Not affected:</P><P>(i) Excluded items;</P><P>(ii) Fair sales.</P>"
+        "<P>(i) <I>Non-household members.</I> (1) Handled.</P></DIV8>",
+        encoding="utf-8",
+    )
+    index = index_paragraphs(parse_section(path)[2])
+    assert index["7 CFR 273.95(h)(2)(i)"] == "(i) Excluded items;"
+    assert index["7 CFR 273.95(h)(2)(ii)"] == "(ii) Fair sales."
+    assert index["7 CFR 273.95(i)(1)"].startswith("(i) Non-household members.")

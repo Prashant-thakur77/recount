@@ -127,7 +127,7 @@ def test_refreshes_take_an_exclusive_lock(tmp_path: Path, monkeypatch: pytest.Mo
     calls: list[int] = []
     monkeypatch.setattr(fcntl, "flock", lambda fd, op: calls.append(op))
     fetch_ecfr.write_snapshot(tmp_path / "ecfr", {"a.xml": b"a"})
-    assert calls == [fcntl.LOCK_EX]
+    assert calls == [fcntl.LOCK_EX, fcntl.LOCK_UN]
 
 
 def test_verification_modules_do_not_import_posix_only_modules() -> None:
@@ -150,3 +150,73 @@ def test_reader_that_resolved_before_a_switch_keeps_its_snapshot(tmp_path: Path)
     fetch_ecfr.write_snapshot(out, {"a.xml": b"new a", "CHECKSUMS": b"new"})  # ... a refresh runs
     assert (resolved / "a.xml").read_bytes() == b"old a"
     assert (resolved / "CHECKSUMS").read_bytes() == b"old"
+
+
+def test_readers_take_a_shared_lock(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tools.regs.build_registry import REGS_DIR, build_entries
+
+    calls: list[int] = []
+    real = fcntl.flock
+
+    def recording_flock(fd: object, op: int) -> None:
+        calls.append(op)
+        real(fd, op)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(fcntl, "flock", recording_flock)
+    root = Path(__file__).resolve().parents[2]
+    build_entries(root / REGS_DIR)
+    assert calls[0] == fcntl.LOCK_SH
+
+
+def test_refresh_waits_for_a_reader(tmp_path: Path) -> None:
+    import threading
+    import time
+
+    from tools.regs.sources import snapshot_lock
+
+    out = tmp_path / "ecfr"
+    fetch_ecfr.write_snapshot(out, {"a.xml": b"a"})
+    published = threading.Event()
+
+    def refresh() -> None:
+        fetch_ecfr.write_snapshot(out, {"a.xml": b"b"})
+        published.set()
+
+    with snapshot_lock(out, exclusive=False):
+        worker = threading.Thread(target=refresh)
+        worker.start()
+        time.sleep(0.3)
+        assert not published.is_set(), "the refresh must wait while a reader holds the lock"
+        assert (out / "a.xml").read_bytes() == b"a"
+    worker.join(timeout=5)
+    assert published.is_set() and (out / "a.xml").read_bytes() == b"b"
+
+
+def test_download_missing_a_needed_citation_is_rejected() -> None:
+    body = (
+        b"<?xml version='1.0'?><DIV8 N='273.8'><HEAD>x</HEAD><P>(a) <I>Only.</I> Text.</P></DIV8>"
+    )
+    problem = fetch_ecfr.validate_section("273.8", body, {"7 CFR 273.8(a)", "7 CFR 273.8(b)"})
+    assert problem is not None and "7 CFR 273.8(b)" in problem
+
+
+def test_required_citations_come_from_the_registry_sources() -> None:
+    root = Path(__file__).resolve().parents[2]
+    needed = fetch_ecfr.required_citations(root / "regs" / "registry.sources.yaml")
+    assert "7 CFR 273.8(b)" in needed["273.8"]
+    assert "7 CFR 273.10(e)(2)(ii)(A)(1)" in needed["273.10"]
+
+
+def test_reader_on_a_read_only_checkout_needs_no_lock(tmp_path: Path) -> None:
+    from tools.regs.sources import snapshot_lock
+
+    out = tmp_path / "ro" / "ecfr"
+    out.parent.mkdir()
+    out.parent.chmod(0o555)
+    try:
+        with snapshot_lock(out, exclusive=False):
+            pass
+        with pytest.raises(OSError), snapshot_lock(out, exclusive=True):
+            pass
+    finally:
+        out.parent.chmod(0o755)

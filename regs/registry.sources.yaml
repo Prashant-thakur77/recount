@@ -2,6 +2,14 @@
 # regs/registry.yaml by copying each paragraph's text verbatim from the saved eCFR files.
 # To add an excerpt, add an entry here and rebuild; never type regulation text by hand.
 entries:
+  # 7 CFR 273.8: resources
+  - id: REG-273.8-a
+    citation: 7 CFR 273.8(a)
+    title: Uniform resource standards; categorically eligible households exempt
+  - id: REG-273.8-b
+    citation: 7 CFR 273.8(b)
+    title: Maximum allowable financial resources
+
   # 7 CFR 273.9: income standards
   - id: REG-273.9-a-1-i
     citation: 7 CFR 273.9(a)(1)(i)
