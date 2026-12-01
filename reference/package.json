@@ -1,0 +1,24 @@
+{
+  "name": "recount-reference",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Independent reference implementation of the SNAP allotment, used to cross-check the engine.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "calc": "tsx src/cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  }
+}
