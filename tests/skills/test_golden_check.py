@@ -116,7 +116,9 @@ def test_a_clean_run_passes_and_writes_the_documented_shape(
     assert data["skill"] == "golden-household-check" and data["ticket"] == "T-034"
     assert data["git_head"] == "deadbeef"
     assert data["inputs"] == {
-        "fiscal_years": [2024, 2027],
+        "fiscal_years_changed": [2024, 2027],
+        "fiscal_years_checked": [2024, 2027],
+        "base": "origin/main",
         "changed_files": ["README.md", "engine/recount_engine/money.py"],
         "touches_guarded_paths": True,
     }
@@ -153,12 +155,45 @@ def test_a_golden_failure_in_either_engine_fails(
     assert data["ts_golden"]["failures"] == ["golden households g-03"]
 
 
-def test_one_disagreement_fails(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_a_disagreement_fails_and_means_stop_and_ask(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     fake = FakeRun(outputs(compare=(1, COMPARE_BAD)))
     code, data = run_main(monkeypatch, tmp_path, fake)
-    assert code == golden_check.EXIT_FAIL
+    assert code == golden_check.EXIT_STOP and data["pass"] is False
     assert data["engine_vs_reference"]["disagree"] == 1
     assert data["engine_vs_reference"]["first_disagreements"] == [{"record": {"id": "x"}}]
+    assert any("rule 4" in reason for reason in data["stop_and_ask"])
+
+
+def test_without_a_base_the_changed_files_are_unknown_not_empty(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    code, data = run_main(monkeypatch, tmp_path, FakeRun(outputs()), "--fiscal-year", "2027")
+    assert code == golden_check.EXIT_PASS
+    assert data["inputs"]["changed_files"] is None
+    assert data["inputs"]["touches_guarded_paths"] is None
+    assert data["inputs"]["fiscal_years_changed"] == [2027]
+    assert data["inputs"]["fiscal_years_checked"] == [2024, 2027]
+
+
+def test_an_unresolvable_base_is_a_failure_not_an_empty_list(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = FakeRun(outputs())
+
+    def no_base(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[:2] == ["git", "diff"]:
+            return subprocess.CompletedProcess(cmd, 128, "", "fatal: bad revision")
+        return fake(cmd, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", no_base)
+    out = tmp_path / "golden.json"
+    args = ["--ticket", "T-034", "--root", str(tmp_path), "--out", str(out), "--base", "nope"]
+    assert golden_check.main(args) == golden_check.EXIT_FAIL
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["inputs"]["changed_files"] is None
+    assert data["failures"] == ["changed files: base ref 'nope' cannot be resolved"]
 
 
 def test_unreadable_compare_output_is_never_a_pass(
@@ -223,3 +258,14 @@ def test_the_default_output_is_the_ticket_evidence_folder(
 def test_a_malformed_ticket_is_refused(tmp_path: Path) -> None:
     with pytest.raises(SystemExit):
         golden_check.main(["--ticket", "../../etc", "--root", str(tmp_path)])
+
+
+def test_the_local_checkout_path_is_kept_out_of_the_evidence(tmp_path: Path) -> None:
+    def echo(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(cmd, 1, f"{tmp_path}/reference/test/x.ts failed", "")
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(subprocess, "run", echo)
+        result = golden_check.run_step(golden_check.steps()[0], tmp_path)
+    assert str(tmp_path) not in result["stdout"]
+    assert result["stdout"] == "reference/test/x.ts failed"

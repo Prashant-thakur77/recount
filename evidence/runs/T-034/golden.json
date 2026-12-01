@@ -1,0 +1,97 @@
+{
+  "skill": "golden-household-check",
+  "ticket": "T-034",
+  "git_head": "3fb9ecb5f0dbf31d705277fd0a8563e3bcb36c84",
+  "started": "2026-12-01T21:10:18+00:00",
+  "finished": "2026-12-01T21:10:21+00:00",
+  "inputs": {
+    "fiscal_years": [
+      2024,
+      2027
+    ],
+    "changed_files": [
+      ".agents/skills",
+      ".claude/skills/golden-household-check/SKILL.md",
+      ".claude/skills/lookback-audit/SKILL.md",
+      ".claude/skills/qc-fidelity/SKILL.md",
+      ".claude/skills/snap-rules/SKILL.md",
+      ".claude/skills/snap-rules/references/decision-tree.md",
+      ".claude/skills/snap-rules/references/formula.md",
+      ".claude/skills/snap-rules/references/fy-tables.md",
+      ".claude/skills/snap-rules/references/rounding.md",
+      "Makefile",
+      "tests/skills/__init__.py",
+      "tests/skills/test_golden_check.py",
+      "tests/skills/test_skills.py",
+      "tools/skills/__init__.py",
+      "tools/skills/fy_tables.py",
+      "tools/skills/golden_check.py"
+    ],
+    "touches_guarded_paths": false
+  },
+  "steps": [
+    {
+      "name": "verify",
+      "command": "make -s verify",
+      "cwd": ".",
+      "exit_code": 0,
+      "seconds": 0.2,
+      "output_tail": "no-attribution       ok\nconstructed-label    ok\nagent-rules          ok\nregistry             ok\n\n4/4 invariants passed"
+    },
+    {
+      "name": "params_sources",
+      "command": "uv run --frozen python -m tools.params.validate engine/params/fy2027.json engine/params/fy2024.json",
+      "cwd": ".",
+      "exit_code": 0,
+      "seconds": 0.1,
+      "output_tail": "engine/params/fy2027.json: ok\nengine/params/fy2024.json: ok"
+    },
+    {
+      "name": "python_golden",
+      "command": "uv run --frozen pytest engine/tests/test_engine_golden.py -rfE",
+      "cwd": ".",
+      "exit_code": 0,
+      "seconds": 0.4,
+      "output_tail": ".....................................                                    [100%]\n37 passed in 0.16s"
+    },
+    {
+      "name": "ts_golden",
+      "command": "npx vitest run test/golden.test.ts --reporter=json",
+      "cwd": "reference",
+      "exit_code": 0,
+      "seconds": 0.7,
+      "output_tail": "useholds\"],\"fullName\":\"golden households G10-ten-people\",\"status\":\"passed\",\"title\":\"G10-ten-people\",\"duration\":0.11513400000001184,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G11-twenty-people\",\"status\":\"passed\",\"title\":\"G11-twenty-people\",\"duration\":0.07441799999998011,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G12-alaska-rural-2\",\"status\":\"passed\",\"title\":\"G12-alaska-rural-2\",\"duration\":0.09109699999999066,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G13-net-test-fails\",\"status\":\"passed\",\"title\":\"G13-net-test-fails\",\"duration\":0.06390900000002375,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G14-medical-without-elderly-member\",\"status\":\"passed\",\"title\":\"G14-medical-without-elderly-member\",\"duration\":0.07889299999999366,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G15-medical-with-elderly-member\",\"status\":\"passed\",\"title\":\"G15-medical-with-elderly-member\",\"duration\":0.06883499999997866,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G16-assets-over-limit\",\"status\":\"passed\",\"title\":\"G16-assets-over-limit\",\"duration\":0.045672999999965214,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G17-child-support-deduction\",\"status\":\"passed\",\"title\":\"G17-child-support-deduction\",\"duration\":0.07126699999997754,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G18-child-support-option-unknown\",\"status\":\"passed\",\"title\":\"G18-child-support-option-unknown\",\"duration\":0.04949099999998907,\"failureMessages\":[],\"meta\":{}}],\"startTime\":1796159420029,\"endTime\":1796159420033.0713,\"status\":\"passed\",\"message\":\"\",\"name\":\"reference/test/golden.test.ts\"}]}"
+    },
+    {
+      "name": "engine_vs_reference",
+      "command": "make -s compare SEED=20270 COUNT=10000",
+      "cwd": ".",
+      "exit_code": 0,
+      "seconds": 1.3,
+      "output_tail": "{\n  \"seed\": 20270,\n  \"corpus_count\": 10000,\n  \"boundary_count\": 120,\n  \"corpus_sha256\": \"3892d11b4134d794f064647cab44f6371da77f7b581065855749c789da242669\",\n  \"golden_count\": 18,\n  \"compared\": 10138,\n  \"agree\": 10138,\n  \"disagree\": 0,\n  \"engine_status_counts\": {\n    \"ELIGIBLE\": 5868,\n    \"INCONCLUSIVE\": 2405,\n    \"INELIGIBLE\": 1847\n  }\n}"
+    }
+  ],
+  "python_golden": {
+    "passed": 37,
+    "failed": 0,
+    "failures": []
+  },
+  "ts_golden": {
+    "passed": 19,
+    "failed": 0,
+    "failures": []
+  },
+  "engine_vs_reference": {
+    "seed": 20270,
+    "corpus_count": 10000,
+    "corpus_sha256": "3892d11b4134d794f064647cab44f6371da77f7b581065855749c789da242669",
+    "golden_count": 18,
+    "compared": 10138,
+    "agree": 10138,
+    "disagree": 0,
+    "first_disagreements": []
+  },
+  "stop_and_ask": [],
+  "failures": [],
+  "pass": true
+}

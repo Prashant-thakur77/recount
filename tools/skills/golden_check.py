@@ -84,6 +84,9 @@ def run_step(step: Step, root: Path) -> dict[str, Any]:
         code, stdout, stderr = done.returncode, done.stdout, done.stderr
     except OSError as exc:
         code, stdout, stderr = 127, "", str(exc)
+    # Evidence is committed: keep it free of the local checkout path.
+    prefix = f"{root}/"
+    stdout, stderr = stdout.replace(prefix, ""), stderr.replace(prefix, "")
     return {
         "name": step.name,
         "command": " ".join(step.command),
@@ -153,19 +156,26 @@ def compare_counts(output: str) -> dict[str, Any]:
     }
 
 
-def _git(root: Path, *args: str) -> str:
+def _git(root: Path, *args: str) -> str | None:
+    """Output of a git command, or None when git is missing or the command fails."""
     try:
         done = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=False)
     except OSError:
-        return ""
-    return done.stdout.strip() if done.returncode == 0 else ""
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
 
 
-def changed_files(root: Path, base: str | None) -> list[str]:
-    """Files changed against the merge-base with `base`, working tree included."""
+def changed_files(root: Path, base: str | None) -> list[str] | None:
+    """Files changed against the merge-base with `base`, working tree included.
+
+    None when no base is given or the base cannot be resolved, so the evidence never shows an
+    empty list that only means "unknown".
+    """
     if not base:
-        return []
+        return None
     out = _git(root, "diff", "--name-only", "--merge-base", base)
+    if out is None:
+        return None
     return sorted(line for line in out.splitlines() if line)
 
 
@@ -190,6 +200,11 @@ def evaluate(results: list[dict[str, Any]]) -> dict[str, Any]:
         failures.append(f"python golden: {python['failed']} failed, {python['passed']} passed")
     if ts["failed"] or not ts["passed"]:
         failures.append(f"ts golden: {ts['failed']} failed, {ts['passed']} passed")
+    if engines["disagree"]:
+        stop_and_ask.append(
+            f"the engine and the reference disagree on {engines['disagree']} household(s): "
+            "never edit one engine to agree with the other (AGENTS.md rule 4)"
+        )
     if engines["disagree"] != 0 or not engines["compared"]:
         failures.append(f"engine vs reference: {engines['disagree']} disagreements")
     return {
@@ -209,13 +224,17 @@ def _tail(text: str, lines: int = 20, chars: int = 2000) -> str:
 def report(
     ticket: str,
     fiscal_years: list[int],
-    changed: list[str],
+    base: str | None,
+    changed: list[str] | None,
     head: str,
     results: list[dict[str, Any]],
     started: str,
     finished: str,
 ) -> dict[str, Any]:
     verdict = evaluate(results)
+    if base and changed is None:
+        verdict["failures"].append(f"changed files: base ref {base!r} cannot be resolved")
+        verdict["pass"] = False
     return {
         "skill": "golden-household-check",
         "ticket": ticket,
@@ -223,9 +242,15 @@ def report(
         "started": started,
         "finished": finished,
         "inputs": {
-            "fiscal_years": fiscal_years,
+            # The years the change touches. Every step checks every year regardless: the golden
+            # set and the parameter validation cover all of fiscal_years_checked.
+            "fiscal_years_changed": fiscal_years,
+            "fiscal_years_checked": DEFAULT_FISCAL_YEARS,
+            "base": base,
             "changed_files": changed,
-            "touches_guarded_paths": any(f.startswith(GUARDED_PREFIXES) for f in changed),
+            "touches_guarded_paths": None
+            if changed is None
+            else any(f.startswith(GUARDED_PREFIXES) for f in changed),
         },
         "steps": [
             {
@@ -256,7 +281,9 @@ def main(argv: list[str] | None = None) -> int:
         default=[],
         help="fiscal year(s) the change touches (default: every year with a parameter file)",
     )
-    parser.add_argument("--base", default=None, help="ref to list changed files against")
+    parser.add_argument(
+        "--base", default=None, help="ref the pull request targets; lists the changed files"
+    )
     parser.add_argument("--seed", type=int, default=SEED)
     parser.add_argument("--count", type=int, default=COUNT)
     parser.add_argument("--root", type=Path, default=ROOT)
@@ -271,8 +298,9 @@ def main(argv: list[str] | None = None) -> int:
     data = report(
         args.ticket,
         sorted(set(args.fiscal_year or DEFAULT_FISCAL_YEARS)),
+        args.base,
         changed_files(root, args.base),
-        _git(root, "rev-parse", "HEAD"),
+        _git(root, "rev-parse", "HEAD") or "",
         results,
         started,
         _now(),
