@@ -37,3 +37,19 @@ They stay listed here instead of being dismissed. Review Resolver on the PR shou
 ## Result
 
 Lint, mypy, 472 Python tests (106 in `tests/factory`, 23 of them for repro-first) plus 32 vitest, and `make verify` pass. Sanity check on real history: `sanity.md`.
+
+## PR review (Review Resolver on #42)
+
+Read with `qodo read pr-review-session findings` (review of `f04d4af`, stale against the head `69242fc`). Nothing was dismissed or marked implemented; a fresh `/review` was requested after the push.
+
+| Finding | Level | Judgement | What changed |
+|---|---|---|---|
+| Pull requests can bypass the new gate (the bootstrap runs the PR's own `repro_first.py`) | action_required | Valid. The bootstrap only happens while the base has no gate, i.e. for the PR that introduces it; only repository settings close it (needs-human below) | Hardened in code: a bootstrap run is marked in the job summary as "not independent evidence; a person must check the red run by hand" (test), the PR context is still read by the base's own code before any PR file is on disk, and the workflow names the limit |
+| New tests with non-ASCII names are missed (`git diff` quotes such paths) | remediation_recommended | Valid bug | Red first: `b8610aa` adds `test_a_new_test_with_a_non_ascii_name_is_found`, which failed. Fix: `dbf6b32` reads `git diff -z` and splits on NUL. The same quoting fix went into `factory/autonomy.py` on #36 |
+
+Names in `factory/repro_first.py` were checked against `tools/verify/invariants.py` from #47: no function or class name matches the adverse-name patterns.
+
+### needs-human: repository settings only the owner can change
+
+1. **Required check on `main`.** Settings → Branches → the `main` protection rule → "Require status checks to pass": add `repro-first` (and `benefit-delta`, see T-025).
+2. **Workflow source the PR cannot edit.** Once `repro-first.yml` is on `main`, switch its trigger from `pull_request` to `pull_request_target`, so the workflow and gate come from `main` and the bootstrap path can no longer be reached. The job already checks out the base and runs the PR's tests without a token. This is the owner's decision because that trigger runs with the base repository's permissions.
