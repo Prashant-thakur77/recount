@@ -12,6 +12,18 @@ Coverage complete. Introduced: none. Resolved: none. Dismissed: none. Review age
 
 No High or Medium finding, so the gate is met after one loop.
 
+## Pull request review (PR #62)
+
+`qodo pr-review-session findings --pr-url <PR> --extended`: run 2257481, completed, on head commit `4ee4818` (the commit that holds the change).
+
+| Finding | Level | Outcome |
+|---|---|---|
+| README omits the ticket-id title rule that skips issues | informational | Left unchanged for the maintainer. Accurate: `decide()` (`factory/runner.py:294`) skips an issue whose title does not start with a `T-` ticket id, and the README section does not say so. Informational findings are listed, not fixed (AGENTS.md quality gate, step 3) |
+
+Local loop 2, on this evidence update before it was committed: coverage complete, no findings introduced, the same informational T-034 carry-over still open.
+
+No High or Medium finding is open. Nothing was dismissed or marked implemented. CI on `4ee4818`: `lint-types`, `unit`, `invariants`, `engine-vs-reference` and `e2e` pass (run 46763171791).
+
 ## Other checks on the same change
 
 - The six tests in `tests/factory/test_make_runner.py` failed before the Makefile and README edits and pass after.
