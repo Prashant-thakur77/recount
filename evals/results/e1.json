@@ -19,25 +19,20 @@
   },
   "compared": 44275,
   "unweighted": {
-    "exact_match_rate": 0.917199,
+    "exact_match_rate": 0.963704,
     "within_5_dollars_rate": 0.999932,
-    "exact_matches": 40609,
-    "mismatches": 3666
+    "exact_matches": 42668,
+    "mismatches": 1607
   },
   "weighted_by_FYWGT": {
-    "exact_match_rate": 0.902243,
+    "exact_match_rate": 0.950525,
     "within_5_dollars_rate": 0.999965
   },
   "mismatch_causes": {
-    "excess shelter deduction: engine rounds half of income before subtracting; USDA rounds once": {
-      "units": 2288,
-      "share_of_compared": 0.051677,
-      "weighted_share": 0.052887
-    },
     "earned income deduction rounding (USDA rounds down; 7 CFR 273.10(e)(1)(ii)(A) rounds half up)": {
-      "units": 1023,
-      "share_of_compared": 0.023106,
-      "weighted_share": 0.025371
+      "units": 1252,
+      "share_of_compared": 0.028278,
+      "weighted_share": 0.029976
     },
     "Illinois lowers its standard deduction for its medical demonstration (Table III.4)": {
       "units": 350,
@@ -51,78 +46,30 @@
     }
   },
   "examples": {
-    "excess shelter deduction: engine rounds half of income before subtracting; USDA rounds once": [
-      {
-        "HHLDNO": "61",
-        "engine_cents": 21600,
-        "fsben_cents": 21700,
-        "household": {
-          "fiscal_year": 2024,
-          "area": "contiguous",
-          "unit_size": 1,
-          "elderly_or_disabled_members": 1,
-          "earned_income_cents": 0,
-          "unearned_income_cents": 163700,
-          "dependent_care_cents": 0,
-          "child_support_paid_cents": 0,
-          "medical_expenses_cents": 0,
-          "shelter_costs_cents": 191200,
-          "homeless_shelter_deduction": false,
-          "assets_cents": 0,
-          "categorically_eligible": true,
-          "program": "regular",
-          "utilities": "actual",
-          "initial_month": false
-        }
-      },
-      {
-        "HHLDNO": "123",
-        "engine_cents": 12500,
-        "fsben_cents": 12600,
-        "household": {
-          "fiscal_year": 2024,
-          "area": "contiguous",
-          "unit_size": 1,
-          "elderly_or_disabled_members": 1,
-          "earned_income_cents": 0,
-          "unearned_income_cents": 192500,
-          "dependent_care_cents": 0,
-          "child_support_paid_cents": 0,
-          "medical_expenses_cents": 0,
-          "shelter_costs_cents": 204000,
-          "homeless_shelter_deduction": false,
-          "assets_cents": 0,
-          "categorically_eligible": true,
-          "program": "regular",
-          "utilities": "actual",
-          "initial_month": false
-        }
-      },
-      {
-        "HHLDNO": "133",
-        "engine_cents": 7200,
-        "fsben_cents": 7300,
-        "household": {
-          "fiscal_year": 2024,
-          "area": "contiguous",
-          "unit_size": 1,
-          "elderly_or_disabled_members": 1,
-          "earned_income_cents": 0,
-          "unearned_income_cents": 160500,
-          "dependent_care_cents": 0,
-          "child_support_paid_cents": 0,
-          "medical_expenses_cents": 0,
-          "shelter_costs_cents": 138400,
-          "homeless_shelter_deduction": false,
-          "assets_cents": 0,
-          "categorically_eligible": true,
-          "program": "regular",
-          "utilities": "actual",
-          "initial_month": false
-        }
-      }
-    ],
     "earned income deduction rounding (USDA rounds down; 7 CFR 273.10(e)(1)(ii)(A) rounds half up)": [
+      {
+        "HHLDNO": "55",
+        "engine_cents": 67300,
+        "fsben_cents": 67200,
+        "household": {
+          "fiscal_year": 2024,
+          "area": "contiguous",
+          "unit_size": 4,
+          "elderly_or_disabled_members": 0,
+          "earned_income_cents": 117400,
+          "unearned_income_cents": 54400,
+          "dependent_care_cents": 0,
+          "child_support_paid_cents": 0,
+          "medical_expenses_cents": 0,
+          "shelter_costs_cents": 91200,
+          "homeless_shelter_deduction": false,
+          "assets_cents": 0,
+          "categorically_eligible": true,
+          "program": "regular",
+          "utilities": "actual",
+          "initial_month": false
+        }
+      },
       {
         "HHLDNO": "211",
         "engine_cents": 78500,
@@ -161,29 +108,6 @@
           "child_support_paid_cents": 0,
           "medical_expenses_cents": 0,
           "shelter_costs_cents": 151200,
-          "homeless_shelter_deduction": false,
-          "assets_cents": 0,
-          "categorically_eligible": true,
-          "program": "regular",
-          "utilities": "actual",
-          "initial_month": false
-        }
-      },
-      {
-        "HHLDNO": "325",
-        "engine_cents": 34400,
-        "fsben_cents": 34300,
-        "household": {
-          "fiscal_year": 2024,
-          "area": "contiguous",
-          "unit_size": 4,
-          "elderly_or_disabled_members": 0,
-          "earned_income_cents": 360900,
-          "unearned_income_cents": 0,
-          "dependent_care_cents": 0,
-          "child_support_paid_cents": 0,
-          "medical_expenses_cents": 0,
-          "shelter_costs_cents": 192300,
           "homeless_shelter_deduction": false,
           "assets_cents": 0,
           "categorically_eligible": true,
@@ -267,7 +191,7 @@
     "Illinois lowers its standard deduction for its medical demonstration (Table III.4)": [
       {
         "HHLDNO": "24449",
-        "engine_cents": 15000,
+        "engine_cents": 15100,
         "fsben_cents": 14700,
         "household": {
           "fiscal_year": 2024,

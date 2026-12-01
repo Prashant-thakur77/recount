@@ -85,13 +85,15 @@ cases:
       unearned_income_cents: 200000
       shelter_costs_cents: 180000
       assets_cents: 0
-    expected: {status: ELIGIBLE, allotment_cents: 29900, net_income_cents: 87500}
+    expected: {status: ELIGIBLE, allotment_cents: 29900, net_income_cents: 87400}
     working: |
       elderly member: no gross test (273.9(a)); assets $0 <= $4,750
-      $2,000 - $217 = $1,783; half = $891.50 -> $892
-      shelter $1,800 - $892 = $908; no cap with an elderly member (273.9(d)(6)(ii))
-      net $1,783 - $908 = $875 <= $1,804
-      30% x $875 = $262.50 -> $263; $562 - $263 = $299
+      $2,000 - $217 = $1,783; half = $891.50 (not rounded: the deduction is one calculation)
+      shelter $1,800 - $891.50 = $908.50 -> $909; no cap with an elderly member (273.9(d)(6)(ii))
+      net $1,783 - $909 = $874 <= $1,804
+      30% x $874 = $262.20 -> $263; $562 - $263 = $299
+      Corrected in T-012: the first version rounded the half to $892 before subtracting (the
+      double rounding E1 found), giving net $875. The benefit was and is $299.
 
   - id: G05-shelter-cap-applies
     title: Same household as G04 without an elderly member, so the shelter cap applies

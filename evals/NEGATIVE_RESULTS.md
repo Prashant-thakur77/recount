@@ -15,6 +15,12 @@ What the engine does not reproduce, from `evals/results/e1.json` (E1, USDA SNAP 
 | Illinois standard deduction | 350 | 0.79% | Illinois lowers its standard deduction to pay for its standard medical deduction demonstration (tech doc Table III.4). A State waiver the engine does not model. |
 | State standard medical deduction | 5 | 0.01% | States with a standard medical deduction (Table F.4). Not modelled. |
 
+## E1 after T-012 (the shelter fix)
+
+- **Exact match: 96.3704%** of 44,275 compared units (weighted: 95.0525%). The 95% target is now met unweighted and weighted.
+- Remaining mismatches: 1,607, all with a checked mechanism. The excess shelter cause is gone.
+- The earned-income rounding cause rose from 1,023 to 1,252 units. The 229 extra units had two differences that cancelled out: USDA's rounded-down earned deduction raised net income by $1 while the engine's double-rounded shelter deduction lowered it by $1. Fixing the shelter rounding exposed the earned-deduction difference. This is reported, not hidden: those households' benefits did not go down; the engine now gives them what the federal rule gives, which USDA's rounding-down convention does not.
+
 ## Units the engine does not compute at all
 
 - Excluded before comparison: SSI-CAP standard benefit: 512, MFIP (Minnesota's own formula): 98.
