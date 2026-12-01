@@ -1,0 +1,54 @@
+{
+  "appeal": "A-001",
+  "timeline": "simulated: FY2024 issuance, lookback as of 2024-10-15",
+  "buggy_release": "engine-v0.1.0",
+  "fixed_release": "engine-v0.2.0",
+  "seed": 20240930,
+  "history_sha256": "683edba2fb6862fe162b565f47b0cb334d1003e0c19126627da2ddf46a1713f7",
+  "issued_history_rows_sha256": "ee2f01b4cad0122e6b8e8ad5433bf5d1769c394be5703975d54dba76b2e148e3",
+  "determinations": 531379,
+  "qc_determinations": 531372,
+  "appellant_determinations": 7,
+  "units": 44282,
+  "window": [
+    "2023-10",
+    "2023-11",
+    "2023-12",
+    "2024-01",
+    "2024-02",
+    "2024-03",
+    "2024-04",
+    "2024-05",
+    "2024-06",
+    "2024-07",
+    "2024-08",
+    "2024-09",
+    "2024-10"
+  ],
+  "outside_window": 0,
+  "classes": {
+    "UNCHANGED": 500774,
+    "UNDERPAID": 30533,
+    "INCONCLUSIVE": 72
+  },
+  "households_underpaid": 4204,
+  "remedy_rows": 30533,
+  "remedy_total_cents": 3053300,
+  "appellant": {
+    "remedy_rows": 7,
+    "remedy_total_cents": 700
+  },
+  "other_households": {
+    "households_underpaid": 4203,
+    "remedy_rows": 30526,
+    "remedy_total_cents": 3052600
+  },
+  "caseworker_queue_rows": 0,
+  "adverse_actions": 0,
+  "envelope_refusals": 0,
+  "remedies_csv_sha256": "89e209fd35f7be1166b184e06233597c349165c74d379686f5efddff90c5b56e",
+  "ledger_head": {
+    "seq": 61140,
+    "hash": "b0524bfa04345a81a5c5e410b70969ff524710919632351ed19c456a81e23810"
+  }
+}
