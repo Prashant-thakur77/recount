@@ -40,8 +40,14 @@ if ! aws lambda get-function --function-name "$NAME" --region "$REGION" >/dev/nu
     --architectures x86_64 >/dev/null
   aws lambda wait function-active-v2 --function-name "$NAME" --region "$REGION"
 fi
-aws lambda get-function-url-config --function-name "$NAME" --region "$REGION" >/dev/null 2>&1 ||
+URL_AUTH=$(aws lambda get-function-url-config --function-name "$NAME" --region "$REGION" \
+  --query AuthType --output text 2>/dev/null || echo "")
+if [[ -z "$URL_AUTH" ]]; then
   aws lambda create-function-url-config --function-name "$NAME" --region "$REGION" --auth-type NONE >/dev/null
+elif [[ "$URL_AUTH" != "NONE" ]]; then
+  # An existing URL that needs signed (AWS_IAM) requests would fail the public smoke test.
+  aws lambda update-function-url-config --function-name "$NAME" --region "$REGION" --auth-type NONE >/dev/null
+fi
 # Public access is (re)applied on every run, so an interrupted run never leaves the URL closed.
 POLICY_JSON=$(aws lambda get-policy --function-name "$NAME" --region "$REGION" --query Policy --output text 2>/dev/null || echo "")
 if [[ "$POLICY_JSON" != *'"Sid":"public-url"'* ]]; then
