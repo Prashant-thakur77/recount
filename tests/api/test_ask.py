@@ -227,6 +227,17 @@ def test_tool_calls_are_capped() -> None:
     assert out.status == "declined" and out.reason == "incomplete"
 
 
+def test_each_call_gets_the_time_left_and_a_slow_conversation_declines() -> None:
+    ticks = iter([0, 0, 24])  # start, before call 1, before call 2: only 1 second is left
+
+    client = FakeClient(_message(_tool()), _message(_text(GOOD_ANSWER)))
+    out = ask("Why?", HOUSEHOLD, OPTIONS, client, clock=lambda: next(ticks))
+    assert client.requests[0]["timeout"] == 25
+    assert len(client.requests) == 1
+    assert out.status == "declined" and out.reason == "incomplete"
+    assert "ran out of time" in out.answer
+
+
 @pytest.mark.parametrize("stop", ["refusal", "max_tokens"])
 def test_a_refusal_or_cut_off_answer_is_declined(stop: str) -> None:
     client = FakeClient(_message(_tool()), _message(_text(GOOD_ANSWER), stop=stop))

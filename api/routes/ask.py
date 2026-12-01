@@ -30,7 +30,6 @@ NOT_CONFIGURED = (
 )
 RATE_LIMITED = "Too many questions in the last minute. Please try again shortly."
 ASKS_PER_MINUTE = 10
-CLIENT_TIMEOUT_SECONDS = 60
 
 
 class AskRequest(BaseModel):
@@ -69,7 +68,8 @@ limiter = _Limiter(ASKS_PER_MINUTE)
 
 @cache
 def _client(key: str) -> anthropic.Anthropic:
-    return anthropic.Anthropic(api_key=key, timeout=CLIENT_TIMEOUT_SECONDS, max_retries=1)
+    # No SDK retries: api/ask.py gives each call the time left before its own deadline.
+    return anthropic.Anthropic(api_key=key, max_retries=0)
 
 
 def get_client() -> Any | None:

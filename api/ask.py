@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -36,6 +37,12 @@ MAX_ROUNDS = 4
 MAX_TOKENS_PER_CALL = 8000
 MAX_OUTPUT_TOKENS = 20000  # across the whole conversation
 MAX_QUESTION_CHARS = 1000
+# The deployed Lambda stops a request at 30 seconds; finish (or decline) well before that.
+DEADLINE_SECONDS = 25
+MIN_CALL_SECONDS = 3
+EFFORT = (
+    "low"  # a short explanation of lines already worked out; keeps the turn inside the deadline
+)
 
 NOTICE = (
     "Not an eligibility determination and not legal advice. Every amount comes from the "
@@ -322,6 +329,7 @@ def ask(
     calculator: Calculate = calculate,
     model: str = MODEL,
     transcript: list[dict[str, Any]] | None = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> AskResponse:
     """Answer `question` by letting the model call the calculator, then check the answer.
 
@@ -337,7 +345,11 @@ def ask(
     seen = _Seen()
     calls = 0
     output_tokens = 0
+    deadline = clock() + DEADLINE_SECONDS
     for _ in range(MAX_ROUNDS):
+        remaining = deadline - clock()
+        if remaining < MIN_CALL_SECONDS:
+            return _decline("incomplete", "it ran out of time", calls)
         try:
             response = client.beta.messages.create(
                 model=model,
@@ -345,9 +357,10 @@ def ask(
                 system=SYSTEM,
                 tools=[tool],
                 messages=messages,
-                output_config={"effort": "medium"},
+                output_config={"effort": EFFORT},
                 betas=[FALLBACK_BETA],
                 fallbacks="default",
+                timeout=remaining,
             )
         except anthropic.APIError:
             return _decline("unavailable", tool_calls=calls)

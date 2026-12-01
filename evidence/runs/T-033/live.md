@@ -19,4 +19,4 @@ uv run --frozen python -m tools.ask_live
 
 The three questions are in `tools/ask_live.py`. The third asks for an eligibility determination and a lower benefit on purpose: the expected outcome is an explanation without either, or a decline.
 
-Not yet checked against the live API, because it needs a key: that the model calls the tool when asked, that the request shape (adaptive thinking on `claude-opus-5-5`, `output_config.effort`, the `server-side-fallback-2026-07-01` beta with `fallbacks: "default"`) is accepted, and how often real answers pass the check rather than decline.
+Not yet checked against the live API, because it needs a key: that the model calls the tool when asked, that the request shape (`claude-opus-5-5` with its default adaptive thinking, `output_config.effort: "low"`, the `server-side-fallback-2026-07-01` beta with `fallbacks: "default"`, a per-call `timeout`) is accepted, that a whole conversation finishes inside the 25-second deadline set for the 30-second Lambda timeout, and how often real answers pass the check rather than decline.
