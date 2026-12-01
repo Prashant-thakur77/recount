@@ -50,3 +50,14 @@ Review Resolver read the review session through `qodo read pr-review-session fin
 | Some binary data fails verification | Reliability | Fixed: a file containing NUL anywhere is binary; regression test with the first NUL after byte 8,192 |
 
 The local review of these fixes was clean (trace bb06a1c3fc3c6ff159bf483d07ee1744). No finding status was changed by hand; Qodo re-attributes them on the next PR review.
+
+### PR review of head e12dfcb (requested with `/review`)
+
+The review of `e12dfcb` completed with all eight earlier findings implemented or outdated, plus two new ones:
+
+| Finding | Level | Outcome |
+|---|---|---|
+| Appellants lose eligible restoration months | action required | Fixed: the appellant's anchor is the earliest of restoration request, fair-hearing request and agency notification or discovery |
+| Anchor-month underpayments go uncounted | remediation recommended | Fixed, then refined after the local review (two loops): the window follows the regulation for each anchor type. 7 CFR 273.17(b) counts in months for discovery anchors (anchor month plus the 12 before it); 273.17(a)(1) and (c)(2) count from the date for request and fair-hearing anchors. Ledger rows carry the issuance date and the rule that admitted them. Earlier records move an anchor only if they concern this loss. |
+
+Local review loops on these fixes: trace 144221def590b0e96044bd034ec62fb6 (2 findings, both fixed above), then trace 0371305791ff0d393c90e95c10ce197b (clean, 3 resolved).

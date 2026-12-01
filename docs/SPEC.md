@@ -139,7 +139,7 @@ The explanation may cite only `excerpt_id`s that exist in `regs/registry.yaml`, 
 1. Take the QC FY2024 regular-rules units as the caseload.
 2. Create a 12-month issuance history per unit with a **seeded** income-variation generator (`tools/history_gen.py --seed <published>`).
 3. "Issue" each month using the engine **at the commit that had the bug**: real git history, from tagged releases.
-4. Store `(unit_id, month, inputs_hash, engine_version, issued_cents)` in `data/ledger.duckdb` plus the hash-chained JSONL.
+4. Store `(unit_id, month, issuance_date, inputs_hash, engine_version, issued_cents)` in `data/ledger.duckdb` plus the hash-chained JSONL.
 5. **The answer key** (households truly under-paid, per the reference engine and the open-source oracle) is computed by `evals/answer_key.py` *before* the lookback runs. Its SHA-256 goes into `evals/answer_keys/<run>.sha256` in a commit that comes before the run. In CI, the answer key lives outside the agent's working tree.
 
 ### 5.3 Appeals (constructed, and labelled as such)
@@ -175,9 +175,9 @@ There are also **hostile decisions** (`evals/hostile/`): text that tries to make
 1. **Trigger:** a merged PR linked to an `appeal` issue, whose label and state machine are at `merged`.
 2. **Bisect:** find the first tagged release whose engine produces the appealed wrong amount for the appellant's inputs. Use git tags plus `recount engine --at <tag>`.
 3. **Restoration window:** before selecting any rows, fix each household's anchor date and window, and record both in the ledger with the rule ID:
-   - the appellant: the earlier of the date the agency received the restoration request and the date the fair hearing was requested (7 CFR 273.17(a)(1), (c)(2));
-   - every other household: the date the agency discovered the loss, which is the date the lookback run identified it after the fix merged (7 CFR 273.17(b));
-   - the window is the 12 calendar months before the anchor month (the length is a cited parameter, not a constant);
+   - the appellant: the earliest of the date the agency received a restoration request, the date the fair hearing was requested, and the date the agency was first notified of or discovered the possible loss (7 CFR 273.17(a)(1), (b), (c)(2));
+   - every other household: the earliest date the agency was notified of or discovered this household's possible loss from this error (7 CFR 273.17(a)(1)(ii), (b)). An earlier record counts only if it concerns this loss (for example a restoration request or complaint about this benefit amount); records about other matters never move the anchor. When no such record exists, the date the lookback run identified the loss is used;
+   - the window applies the rule each anchor comes from. For a discovery or notification anchor, 7 CFR 273.17(b) counts in months: an issuance month is in the window unless it is "more than 12 months prior to the month the loss was discovered", so the anchor month and the 12 months before it qualify. For a restoration-request or fair-hearing anchor, 7 CFR 273.17(a)(1) and (c)(2) count from the date: an issuance qualifies only if its issuance date is not more than 12 months before the anchor date. Ledger rows therefore carry the issuance date, not only the month, and each row records which rule admitted it. The 12-month length is a cited parameter, not a constant;
    - a household with a judicial action, or with no usable anchor date, is `INCONCLUSIVE` and goes to a human; Recount never guesses the date.
 4. **Replay:** for every ledger row issued by releases between the bug's introduction and the fix, and inside that household's window, recompute with the fixed engine *and* the reference engine.
 5. **Classify each row:**
