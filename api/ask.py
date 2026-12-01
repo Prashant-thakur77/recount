@@ -183,14 +183,12 @@ def _readable_note(note: str, amounts: set[int]) -> str:
 Supports = dict[tuple[str, str], set[int]]
 
 
-def tool_payload(household: Household, result: Result) -> tuple[dict[str, Any], Supports]:
-    """What the model sees from one calculation, and the amounts each line stands behind."""
-    facts: dict[str, Any] = {}
-    for name, value in household.model_dump().items():
-        if name.endswith("_cents") and isinstance(value, int):
-            facts[name.removesuffix("_cents")] = dollars(value)
-        else:
-            facts[name] = value
+def tool_payload(result: Result) -> tuple[dict[str, Any], Supports]:
+    """What the model sees from one calculation, and the amounts each line stands behind.
+
+    Only the calculation goes to the model: the household's raw inputs (assets, medical costs,
+    categorical status ...) stay on this server unless a line of the calculation shows them.
+    """
     supports: Supports = {}
     lines = []
     for line in result.lines:
@@ -223,7 +221,6 @@ def tool_payload(household: Household, result: Result) -> tuple[dict[str, Any], 
         "ineligible_reasons": result.ineligible_reasons,
         "inconclusive_reasons": result.inconclusive_reasons,
         "lines": lines,
-        "household": facts,
     }
     return payload, supports
 
@@ -402,7 +399,7 @@ def ask(
             # Whatever input the model sent is ignored: the attached household is the only one.
             try:
                 result = calculator(household, options)
-                payload, supports = tool_payload(household, result)
+                payload, supports = tool_payload(result)
             except Exception as exc:  # the calculator itself failed: decline, never guess
                 return _decline("tool_failed", type(exc).__name__, calls)
             text = json.dumps(payload, ensure_ascii=False)

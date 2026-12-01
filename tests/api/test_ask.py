@@ -104,6 +104,9 @@ def test_the_tool_result_is_the_engine_output_in_dollars() -> None:
     assert '"allotment_per_month": "$673.00"' in result_block["content"]
     assert '"amount": "-$706.00"' in result_block["content"]
     assert "costs $1,283.00 - half of income $577.00 = $706.00" in result_block["content"]
+    # Only the calculation leaves the server, not the household's raw inputs.
+    assert '"household"' not in result_block["content"]
+    assert "categorically_eligible" not in result_block["content"]
 
 
 def test_model_supplied_numbers_never_reach_the_calculator() -> None:
