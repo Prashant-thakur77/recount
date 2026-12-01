@@ -1,0 +1,170 @@
+# The regulation paragraphs Recount may cite. `make registry` turns this list into
+# regs/registry.yaml by copying each paragraph's text verbatim from the saved eCFR files.
+# To add an excerpt, add an entry here and rebuild; never type regulation text by hand.
+entries:
+  # 7 CFR 273.8: resources
+  - id: REG-273.8-a
+    citation: 7 CFR 273.8(a)
+    title: Uniform resource standards; categorically eligible households exempt
+  - id: REG-273.8-b
+    citation: 7 CFR 273.8(b)
+    title: Maximum allowable financial resources
+
+  # 7 CFR 273.9: income standards
+  - id: REG-273.9-a-1-i
+    citation: 7 CFR 273.9(a)(1)(i)
+    title: Gross income standard, 48 States, DC, Guam and the Virgin Islands
+  - id: REG-273.9-a-1-ii
+    citation: 7 CFR 273.9(a)(1)(ii)
+    title: Gross income standard, Alaska
+  - id: REG-273.9-a-1-iii
+    citation: 7 CFR 273.9(a)(1)(iii)
+    title: Gross income standard, Hawaii
+  - id: REG-273.9-a-2-i
+    citation: 7 CFR 273.9(a)(2)(i)
+    title: Net income standard, 48 States, DC, Guam and the Virgin Islands
+  - id: REG-273.9-a-2-ii
+    citation: 7 CFR 273.9(a)(2)(ii)
+    title: Net income standard, Alaska
+  - id: REG-273.9-a-2-iii
+    citation: 7 CFR 273.9(a)(2)(iii)
+    title: Net income standard, Hawaii
+  - id: REG-273.9-a-3-i
+    citation: 7 CFR 273.9(a)(3)(i)
+    title: Gross income standards are rounded up
+  - id: REG-273.9-a-3-ii
+    citation: 7 CFR 273.9(a)(3)(ii)
+    title: Net income standards are rounded up
+
+  # 7 CFR 273.9: what counts as earned and unearned income
+  - id: REG-273.9-b-1
+    citation: 7 CFR 273.9(b)(1)
+    title: Earned income
+  - id: REG-273.9-b-2
+    citation: 7 CFR 273.9(b)(2)
+    title: Unearned income
+
+  # 7 CFR 273.9: deductions
+  - id: REG-273.9-d
+    citation: 7 CFR 273.9(d)
+    title: Income deductions
+  - id: REG-273.9-d-1
+    citation: 7 CFR 273.9(d)(1)
+    title: Standard deduction
+  - id: REG-273.9-d-1-i
+    citation: 7 CFR 273.9(d)(1)(i)
+    title: Standard deduction
+  - id: REG-273.9-d-1-ii
+    citation: 7 CFR 273.9(d)(1)(ii)
+    title: Standard deduction, Guam
+  - id: REG-273.9-d-1-iii
+    citation: 7 CFR 273.9(d)(1)(iii)
+    title: Standard deduction minimum levels by area
+  - id: REG-273.9-d-2
+    citation: 7 CFR 273.9(d)(2)
+    title: Earned income deduction
+  - id: REG-273.9-d-3
+    citation: 7 CFR 273.9(d)(3)
+    title: Excess medical deduction
+  - id: REG-273.9-d-4
+    citation: 7 CFR 273.9(d)(4)
+    title: Dependent care deduction
+  - id: REG-273.9-d-5
+    citation: 7 CFR 273.9(d)(5)
+    title: Child support deduction
+  - id: REG-273.9-d-6-i
+    citation: 7 CFR 273.9(d)(6)(i)
+    title: Homeless shelter deduction
+  - id: REG-273.9-d-6-ii
+    citation: 7 CFR 273.9(d)(6)(ii)
+    title: Excess shelter deduction
+  - id: REG-273.9-d-6-iii-A
+    citation: 7 CFR 273.9(d)(6)(iii)(A)
+    title: Standard utility allowances (state option)
+
+  # 7 CFR 273.10: computing net income
+  - id: REG-273.10-e-1-i
+    citation: 7 CFR 273.10(e)(1)(i)
+    title: Net income computation
+  - id: REG-273.10-e-1-i-A
+    citation: 7 CFR 273.10(e)(1)(i)(A)
+    title: Add earned and unearned income
+  - id: REG-273.10-e-1-i-B
+    citation: 7 CFR 273.10(e)(1)(i)(B)
+    title: Subtract 20 percent of earned income
+  - id: REG-273.10-e-1-i-C
+    citation: 7 CFR 273.10(e)(1)(i)(C)
+    title: Subtract the standard deduction
+  - id: REG-273.10-e-1-i-D
+    citation: 7 CFR 273.10(e)(1)(i)(D)
+    title: Subtract excess medical costs
+  - id: REG-273.10-e-1-i-E
+    citation: 7 CFR 273.10(e)(1)(i)(E)
+    title: Subtract dependent care
+  - id: REG-273.10-e-1-i-F
+    citation: 7 CFR 273.10(e)(1)(i)(F)
+    title: Subtract child support
+  - id: REG-273.10-e-1-i-G
+    citation: 7 CFR 273.10(e)(1)(i)(G)
+    title: Subtract the homeless shelter deduction
+  - id: REG-273.10-e-1-i-H
+    citation: 7 CFR 273.10(e)(1)(i)(H)
+    title: Total shelter costs
+  - id: REG-273.10-e-1-i-I
+    citation: 7 CFR 273.10(e)(1)(i)(I)
+    title: Subtract excess shelter costs
+  - id: REG-273.10-e-1-ii-A
+    citation: 7 CFR 273.10(e)(1)(ii)(A)
+    title: Income rounding option A (whole dollars)
+  - id: REG-273.10-e-1-ii-B
+    citation: 7 CFR 273.10(e)(1)(ii)(B)
+    title: Income rounding option B (State TANF procedure)
+
+  # 7 CFR 273.10: eligibility and the benefit
+  - id: REG-273.10-e-2-i-A
+    citation: 7 CFR 273.10(e)(2)(i)(A)
+    title: Elderly or disabled households meet the net test only
+  - id: REG-273.10-e-2-i-B
+    citation: 7 CFR 273.10(e)(2)(i)(B)
+    title: Other households meet the gross and net tests
+  - id: REG-273.10-e-2-ii-A
+    citation: 7 CFR 273.10(e)(2)(ii)(A)
+    title: Benefit equals the maximum allotment minus 30 percent of net income
+  - id: REG-273.10-e-2-ii-A-1
+    citation: 7 CFR 273.10(e)(2)(ii)(A)(1)
+    title: Rounding option 1 (round 30 percent of net income up)
+  - id: REG-273.10-e-2-ii-A-2
+    citation: 7 CFR 273.10(e)(2)(ii)(A)(2)
+    title: Rounding option 2 (round the allotment down)
+  - id: REG-273.10-e-2-ii-B
+    citation: 7 CFR 273.10(e)(2)(ii)(B)
+    title: No issuance in an initial month below $10
+  - id: REG-273.10-e-2-ii-C
+    citation: 7 CFR 273.10(e)(2)(ii)(C)
+    title: Minimum benefit for one- and two-person households
+  - id: REG-273.10-e-2-iii
+    citation: 7 CFR 273.10(e)(2)(iii)
+    title: Households of three or more entitled to no benefits
+  - id: REG-273.10-a-1-iii-C
+    citation: 7 CFR 273.10(a)(1)(iii)(C)
+    title: Prorated allotments are rounded down
+  - id: REG-273.10-e-4-ii
+    citation: 7 CFR 273.10(e)(4)(ii)
+    title: Maximum allotments follow the Thrifty Food Plan
+
+  # 7 CFR 273.17: restoring lost benefits
+  - id: REG-273.17-a-1
+    citation: 7 CFR 273.17(a)(1)
+    title: Entitlement to restoration of lost benefits
+  - id: REG-273.17-b
+    citation: 7 CFR 273.17(b)
+    title: Errors discovered by the State agency (12-month limit)
+  - id: REG-273.17-d
+    citation: 7 CFR 273.17(d)
+    title: Computing the amount to be restored
+  - id: REG-273.17-d-3
+    citation: 7 CFR 273.17(d)(3)
+    title: Amount restored equals correct minus actual allotment
+  - id: REG-273.17-f
+    citation: 7 CFR 273.17(f)
+    title: Method of restoration

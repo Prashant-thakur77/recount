@@ -11,11 +11,13 @@ from tools.verify.checks import (
     check_constructed_label,
     check_no_attribution,
 )
+from tools.verify.registry_check import check_registry
 
 ALL_CHECKS: dict[str, Check] = {
     "no-attribution": check_no_attribution,
     "constructed-label": check_constructed_label,
     "agent-rules": check_agent_rules,
+    "registry": check_registry,
 }
 
 
