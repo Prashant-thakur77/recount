@@ -1,0 +1,8 @@
+{
+  "description": "The restoration limit in months, cited from 7 CFR 273.17. Loaded by lookback/envelope.py, which checks the quote against regs/registry.yaml.",
+  "months": {
+    "value": 12,
+    "excerpt_id": "REG-273.17-b",
+    "quote": "benefits shall not be restored if the benefits were lost more than 12 months prior to the month the loss was discovered by the State agency"
+  }
+}

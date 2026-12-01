@@ -34,3 +34,16 @@ Local: 21 ledger tests pass; lint, mypy and verify clean.
 | Two writers can break a valid chain | One writer at a time through a lock file; the cached tail is reused only while the head still matches it; head temp files are unique (tests with two instances and four processes) |
 
 Local: 32 ledger and lookback tests pass; lint, mypy and verify clean.
+
+## PR review round 2 (Qodo, PR #33 at fe3313a)
+
+| Finding | Fix |
+|---|---|
+| A later append can extend a cut chain | The cached tail is reused only while the head matches it and the file is still the size this writer left it; a long-lived writer whose ledger was cut is refused (test) |
+| Audits can reject a clean concurrent append | Verification takes a shared lock (creating nothing when no writer ever ran), so the ledger and its head are read as one state; the CLI prints the count and head from the same pass (tests) |
+| Large ledgers can exhaust audit memory | Verification streams the file line by line and keeps only the running hash and an anchor flag; nothing reads the whole ledger into memory (test) |
+| Escaped Unicode can crash verification | Already reported, not raised: `UnicodeEncodeError` is a `ValueError` and was caught. A test with an escaped lone surrogate now proves it |
+| Valid entries with U+2028 fail verify | Lines are split on `\n` only, so U+2028, U+2029 and U+0085 inside a payload stay inside it (test appends and re-reads through a fresh writer) |
+| A malformed head passes verification | The head's seq must be an integer and not a boolean, and its hash a string (tests) |
+
+Local: 40 ledger and state tests pass; lint, mypy and verify clean.

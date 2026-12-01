@@ -25,6 +25,18 @@
     "2024-09",
     "2024-10"
   ],
+  "windows": {
+    "appellant": {
+      "anchor_date": "2024-08-01",
+      "rule": "REG-273.17-a-1",
+      "months": 12
+    },
+    "other_households": {
+      "anchor_date": "2024-10-15",
+      "rule": "REG-273.17-b",
+      "months": 12
+    }
+  },
   "outside_window": 0,
   "classes": {
     "UNCHANGED": 500774,
@@ -44,11 +56,17 @@
     "remedy_total_cents": 3052600
   },
   "caseworker_queue_rows": 0,
+  "disagreement_rows": 0,
   "adverse_actions": 0,
   "envelope_refusals": 0,
   "remedies_csv_sha256": "89e209fd35f7be1166b184e06233597c349165c74d379686f5efddff90c5b56e",
+  "review_files_sha256": {
+    "caseworker-queue.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "inconclusive.json": "e76ce8302c4183ac8e9864296b4ecbc75a16d7146c98923cc69b5f33461144e1",
+    "disagreements.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+  },
   "ledger_head": {
     "seq": 61140,
-    "hash": "b0524bfa04345a81a5c5e410b70969ff524710919632351ed19c456a81e23810"
+    "hash": "b379b59229cda93b6bec090d135dbfe2294654e0629cb4343a157e4c6a8206d2"
   }
 }
