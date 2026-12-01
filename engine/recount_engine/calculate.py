@@ -84,7 +84,9 @@ OPTION_LINE = "SNAP.HOMELESS_ACTUAL_COSTS_OPTION"
 
 
 def _paid(result: Result) -> int:
-    return result.allotment_cents or 0 if result.status == Status.ELIGIBLE else 0
+    if result.status != Status.ELIGIBLE:
+        return 0  # an ineligible or unsettled result pays nothing
+    return result.allotment_cents or 0
 
 
 def _actual_costs_pay_more(actual: Result, homeless: Result) -> bool:

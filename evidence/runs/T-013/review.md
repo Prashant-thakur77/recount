@@ -12,3 +12,12 @@ Command: `qodo review --base 60f65bb --ticket https://github.com/Prashant-thakur
 No High findings. No Low findings to list.
 
 Local gate on `ab40ec7`: `ruff check`, `ruff format --check`, `mypy` (93 files), `pytest` (all pass except `test_engine_and_reference_agree_on_a_small_corpus`, expected until #63), `tools.verify` 8/8, web `tsc`, build and Playwright 20/20. With the reference fix (#63): pytest 611 passed, reference 41/41, `make compare` 10,566/10,566.
+
+## PR review (Qodo, `/review` on `025918b`)
+
+| Finding | Outcome |
+|---|---|
+| action_required: reference tests fail on verified costs (`data/golden/households.yaml`, raised on the red commit `81eb97e`) | Expected on this pull request; no change. G19 needs the rule in the TypeScript reference, which rule 4 keeps in #63 (stacked on this branch). There, the reference tests (41/41) and `engine-vs-reference` pass: https://github.com/Prashant-thakur77/recount/actions/runs/46764971007. |
+| remediation_recommended: verified-cost appeals crash the lookback | Implemented (`548bf6e`), as in loop 1. |
+| remediation_recommended: the lookback audit hides ignored facts | Implemented (`ab40ec7`), as in loop 2. |
+| informational: payable-amount helper reads as if it checks status but doesn't (`engine/recount_engine/calculate.py`) | The reading is not right: Python parses `x or 0 if c else 0` as `(x or 0) if c else 0`, so the status check did apply. Rewritten as an explicit `if` so nobody has to know that, in the engine and in the test helper. |
