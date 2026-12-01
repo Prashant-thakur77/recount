@@ -550,35 +550,44 @@ class Runner:
             f"Branch: `{branch}`. Worktree on the runner host: `{path.name}`.\n"
             f"The runner now adds `{NEEDS_HUMAN}` and skips this issue until a person removes it."
         )
-        # The comment goes first, with one retry: the label makes later polls skip the issue,
-        # so it must not land without the blocker. If the comment still fails, the label is
-        # added anyway (never leave an issue claimed) and the blocker goes to a local log.
-        commented = False
-        for _ in range(2):
-            try:
-                self._act(["gh", "issue", "comment", str(issue.number), "--repo", self.repo,
-                           "--body-file", "-"], stdin=body)  # fmt: skip
-                commented = True
-                break
-            except (RuntimeError, OSError) as exc:
-                self.log(f"  #{issue.number}: could not comment ({exc})")
+        # The comment goes first: the label makes later polls skip the issue, so it must not
+        # land without the blocker. Each step gets two attempts. If the comment still fails,
+        # the label is added anyway (never leave an issue claimed) and the blocker goes to a
+        # local log; if the label fails too, the log says the claim could not be released.
+        comment = ["gh", "issue", "comment", str(issue.number), "--repo", self.repo,
+                   "--body-file", "-"]  # fmt: skip
+        commented = self._attempt(issue, comment, stdin=body)
         if not commented:
             self.record_blocker(issue, blocker)
-        try:
-            self._act(["gh", "issue", "edit", str(issue.number), "--repo", self.repo,
-                       "--add-label", NEEDS_HUMAN, "--remove-label", WORKING])  # fmt: skip
-        except (RuntimeError, OSError) as exc:
-            self.log(f"  #{issue.number}: could not add {NEEDS_HUMAN} ({exc}); blocker: {blocker}")
+        label = ["gh", "issue", "edit", str(issue.number), "--repo", self.repo,
+                 "--add-label", NEEDS_HUMAN, "--remove-label", WORKING]  # fmt: skip
+        if not self._attempt(issue, label):
+            self.record_blocker(issue, f"{NEEDS_HUMAN} could not be added; {blocker}")
             return
         done = "and the blocker commented" if commented else "; blocker logged locally"
         self.log(f"  #{issue.number}: {NEEDS_HUMAN} added {done}")
 
+    def _attempt(self, issue: Issue, cmd: list[str], stdin: str | None = None) -> bool:
+        """Run a side-effect command up to twice. Never raises."""
+        for _ in range(2):
+            try:
+                self._act(cmd, stdin=stdin)
+                return True
+            except (RuntimeError, OSError) as exc:
+                self.log(f"  #{issue.number}: {' '.join(cmd[:3])} failed ({exc})")
+        return False
+
     def record_blocker(self, issue: Issue, blocker: str) -> None:
+        """Last resort when GitHub cannot be told. Never raises: the log line always prints."""
         log = self.worktrees / ".factory-runner-blockers.log"
         stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        with log.open("a", encoding="utf-8") as handle:
-            handle.write(f"{stamp} {self.repo}#{issue.number}: {blocker}\n")
-        self.log(f"  #{issue.number}: blocker written to {self.show(log)}")
+        line = f"{stamp} {self.repo}#{issue.number}: {blocker}"
+        try:
+            with log.open("a", encoding="utf-8") as handle:
+                handle.write(line + "\n")
+            self.log(f"  #{issue.number}: blocker written to {self.show(log)}")
+        except OSError as exc:
+            self.log(f"  #{issue.number}: could not write {self.show(log)} ({exc}): {line}")
 
 
 @contextmanager

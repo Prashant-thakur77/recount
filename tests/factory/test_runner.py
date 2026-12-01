@@ -53,7 +53,7 @@ class FakeShell(runner.Shell):
         prs: list[dict[str, Any]] | None = None,
         agent: list[tuple[int, str] | type[BaseException]] | None = None,
         pr_after_run: int | None = None,
-        fail: str | None = None,
+        fail: str | tuple[str, ...] | None = None,
         branch_exists: bool = False,
         labels_after: list[str] | None = None,
         worktree_head: str = "",
@@ -556,3 +556,25 @@ def test_a_failed_comment_still_labels_the_issue_and_logs_the_blocker(tmp_path: 
     log = (tmp_path / ".factory-runner-blockers.log").read_text(encoding="utf-8")
     assert f"{REPO}#7: agent exited 1" in log
     assert any("blocker logged locally" in line for line in lines)
+
+
+def test_a_failed_label_edit_is_retried_then_logged(tmp_path: Path) -> None:
+    shell = FakeShell(
+        [gh_issue(7, "T-007 API")],
+        agent=[(1, ""), (1, "")],
+        fail="gh issue edit 7 --repo owner/recount --add-label needs-human",
+    )
+    run, _ = make_runner(shell, tmp_path)
+    assert run.work(Issue.from_gh(gh_issue(7, "T-007 API"))) is False
+    assert len([c for c in shell.commands("gh issue edit 7") if NEEDS_HUMAN in c]) == 2
+    log = (tmp_path / ".factory-runner-blockers.log").read_text(encoding="utf-8")
+    assert "needs-human could not be added" in log
+
+
+def test_an_unwritable_blocker_log_never_raises(tmp_path: Path) -> None:
+    both = ("gh issue comment", f"gh issue edit 7 --repo {REPO} --add-label {NEEDS_HUMAN}")
+    shell = FakeShell([gh_issue(7, "T-007 API")], agent=[(1, ""), (1, "")], fail=both)
+    run, lines = make_runner(shell, tmp_path)
+    (tmp_path / ".factory-runner-blockers.log").mkdir()  # opening it for append fails
+    assert run.work(Issue.from_gh(gh_issue(7, "T-007 API"))) is False
+    assert any("could not write" in line and "agent exited 1" in line for line in lines)
