@@ -66,6 +66,14 @@ def bisect(releases: list[str], household: dict[str, Any], wrong_cents: int) -> 
     return None
 
 
+def needs_verification(issued: int, fixed: dict[str, Any]) -> bool:
+    """The fixed release pays this household more only if a person verifies a fact (for now:
+    a homeless household's actual shelter costs, 7 CFR 273.9(d)(6)(i)). No remedy is proposed
+    for it; it goes to a person to verify."""
+    higher = fixed.get("if_costs_verified_allotment_cents")
+    return isinstance(higher, int) and higher > issued
+
+
 def classify(issued: int, fixed: dict[str, Any], reference: dict[str, Any]) -> str:
     if fixed["status"] == "INCONCLUSIVE" or reference["status"] == "INCONCLUSIVE":
         return "INCONCLUSIVE"
@@ -242,6 +250,7 @@ def _run(args: argparse.Namespace, appeal: dict[str, Any], out: Path) -> int:
     by_id: dict[str, Determination] = {d.record_id: d for d in everyone}
     inconclusive: list[dict[str, Any]] = []
     disagreements: list[dict[str, Any]] = []
+    verification: list[dict[str, Any]] = []
     outside_window = 0
     history_rows: list[str] = []
     for record_id, issued_result in issued.items():
@@ -266,6 +275,8 @@ def _run(args: argparse.Namespace, appeal: dict[str, Any], out: Path) -> int:
             verdict = "INCONCLUSIVE"
         else:
             verdict = classify(issued_cents, fixed[record_id], reference[record_id])
+            if verdict == "UNCHANGED" and needs_verification(issued_cents, fixed[record_id]):
+                verdict = "NEEDS_VERIFICATION"
         classes[verdict] += 1
         if verdict == "INCONCLUSIVE":
             inconclusive.append({
@@ -310,6 +321,16 @@ def _run(args: argparse.Namespace, appeal: dict[str, Any], out: Path) -> int:
             ledger.append("lookback", "caseworker-queue", {
                 "record": record_id, "action": "none", "points_to_issuance_seq": issuance["seq"],
             })  # fmt: skip
+        elif verdict == "NEEDS_VERIFICATION":
+            verification.append({
+                "record": record_id, "issued_cents": issued_cents,
+                "if_costs_verified_cents": fixed[record_id]["if_costs_verified_allotment_cents"],
+                "rule": "REG-273.9-d-6-i", "action": "none: a person verifies the costs",
+                "points_to_issuance_seq": issuance["seq"],
+            })  # fmt: skip
+            ledger.append("lookback", "verification-queue", {
+                "record": record_id, "action": "none", "points_to_issuance_seq": issuance["seq"],
+            })  # fmt: skip
         elif verdict == "DISAGREE":
             # The fixed engine and the reference disagree: no remedy; a person decides.
             disagreements.append({
@@ -332,6 +353,7 @@ def _run(args: argparse.Namespace, appeal: dict[str, Any], out: Path) -> int:
         "caseworker-queue.json": (json.dumps(queue, indent=1) + "\n").encode(),
         "inconclusive.json": (json.dumps(inconclusive, indent=1) + "\n").encode(),
         "disagreements.json": (json.dumps(disagreements, indent=1) + "\n").encode(),
+        "needs-verification.json": (json.dumps(verification, indent=1) + "\n").encode(),
     }
     for name, data in review_files.items():
         (out / name).write_bytes(data)
@@ -376,6 +398,7 @@ def _run(args: argparse.Namespace, appeal: dict[str, Any], out: Path) -> int:
         },
         "caseworker_queue_rows": len(queue),
         "disagreement_rows": len(disagreements),
+        "verification_queue_rows": len(verification),
         "adverse_actions": 0,
         "envelope_refusals": len(refused),
         "remedies_csv_sha256": hashlib.sha256(csv_bytes).hexdigest(),

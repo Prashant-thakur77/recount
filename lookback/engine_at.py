@@ -48,7 +48,9 @@ for line in sys.stdin:
     result = calculate(Household(**household), Options(**record.get("options", {})))
     out = {"id": record["id"], "status": str(result.status.value),
            "allotment_cents": result.allotment_cents,
-           "reasons": list(result.inconclusive_reasons)}
+           "reasons": list(result.inconclusive_reasons),
+           "if_costs_verified_allotment_cents": getattr(
+               result, "if_costs_verified_allotment_cents", None)}
     if ignored:
         out["ignored_fields"] = ignored
     sys.stdout.write(json.dumps(out) + "\\n")

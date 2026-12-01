@@ -338,3 +338,20 @@ def test_records_name_the_facts_a_release_did_not_evaluate() -> None:
         "issuing_release_ignored": ["shelter_costs_verified"],
         "fixed_release_ignored": ["shelter_costs_verified"],
     }
+
+
+@pytest.mark.parametrize(
+    ("issued", "fixed", "expected"),
+    [
+        (21200, {"if_costs_verified_allotment_cents": 27200}, True),
+        (21200, {"if_costs_verified_allotment_cents": 21200}, False),
+        (21200, {"if_costs_verified_allotment_cents": None}, False),
+        (21200, {}, False),  # a release that predates the field
+    ],
+)
+def test_a_higher_amount_only_if_verified_goes_to_a_person(
+    issued: int, fixed: dict[str, Any], expected: bool
+) -> None:
+    from lookback.run import needs_verification
+
+    assert needs_verification(issued, fixed) is expected
