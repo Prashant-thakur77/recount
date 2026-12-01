@@ -90,8 +90,12 @@ def test_a_labelled_decrease_needs_a_human() -> None:
     assert _level("docs/x.md", delta=delta) == Level.SUPERVISED
 
 
-def test_a_missing_delta_report_is_not_hands_off() -> None:
-    assert _level("docs/x.md", delta=None) == Level.SUPERVISED
+def test_a_missing_or_failed_delta_report_is_blocked() -> None:
+    assert _level("docs/x.md", delta=None) == Level.BLOCKED
+    failed = {"error": "boom", "verdict": {"ok": False, "reason": "could not be computed"}}
+    assert _level("docs/x.md", delta=failed) == Level.BLOCKED
+    card = render_card(Context(changed=("docs/x.md",), delta=failed), assess(Context(delta=failed)))
+    assert "Benefit delta: FAILED (could not be computed)" in card
 
 
 def test_an_agent_changing_answer_keys_is_blocked() -> None:
@@ -171,6 +175,7 @@ def test_an_unchanged_or_strengthened_workflow_is_not_weaker() -> None:
     assert (
         _weak(CI.replace("      - run: make test", "      - run: make test\n      - run: x")) == []
     )
+    assert _weak(CI.replace("  pull_request:\n", "  pull_request: {}\n")) == []
 
 
 @pytest.mark.parametrize(
@@ -200,6 +205,19 @@ def test_an_unchanged_or_strengthened_workflow_is_not_weaker() -> None:
             ),
             "step `run: make test` now continues on error",
         ),
+        (
+            CI.replace("      - run: make test", "      - run: make test\n        env: {X: y}"),
+            "changed the `env` of step `run: make test`",
+        ),
+        (
+            CI.replace("checkout@aaaa # v4", "checkout@aaaa # v4\n        with: {ref: main}"),
+            "changed the `with` of step `uses: actions/checkout`",
+        ),
+        (
+            CI.replace("  unit:\n    runs-on", "  unit:\n    env: {SKIP: '1'}\n    runs-on"),
+            "job `unit` changed its `env`",
+        ),
+        ("env: {SKIP: '1'}\n" + CI, "changed its workflow-level `env`"),
     ],
 )
 def test_each_way_to_weaken_a_workflow_is_found(head: str | None, expected: str) -> None:

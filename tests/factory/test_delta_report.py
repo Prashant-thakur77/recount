@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -81,7 +82,7 @@ RECORDS: list[dict[str, Any]] = [
 
 def _report(repo: tuple[Path, str, str]) -> dict[str, Any]:
     root, base, head = repo
-    return delta_report.delta(root, base, head, RECORDS, cases=[])
+    return delta_report.delta(root, base, head, RECORDS)
 
 
 def test_a_fake_base_head_pair_where_one_household_drops_fails(
@@ -111,7 +112,7 @@ def test_no_linked_issue_at_all_fails_a_drop(repo: tuple[Path, str, str]) -> Non
 
 def test_the_two_engines_run_from_their_own_commits(repo: tuple[Path, str, str]) -> None:
     root, base, head = repo
-    report = delta_report.delta(root, head, base, RECORDS, cases=[])  # swapped: the cut is undone
+    report = delta_report.delta(root, head, base, RECORDS)  # swapped: the cut is undone
     assert report["totals"]["up"] == 1 and report["totals"]["down"] == 0
     assert verdict(report, {})["ok"] is True
 
@@ -208,3 +209,32 @@ def test_qc_records_use_the_e1_mapping_and_skip_exclusions(tmp_path: Path) -> No
     records = delta_report.qc_records(path)
     assert [r["id"] for r in records] == ["qc:7"]  # 8 is MFIP, which E1 excludes
     assert records[0]["household"]["unearned_income_cents"] == 163700
+
+
+def test_the_engine_under_test_gets_no_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GH_TOKEN", "secret")
+    monkeypatch.setenv("GITHUB_TOKEN", "secret")
+    env = delta_report._engine_env()
+    assert "GH_TOKEN" not in env and "GITHUB_TOKEN" not in env and "PATH" in env
+
+
+def test_a_delta_that_cannot_be_computed_fails_and_is_reported(
+    repo: tuple[Path, str, str], tmp_path: Path
+) -> None:
+    out, markdown = tmp_path / "delta.json", tmp_path / "delta.md"
+    code = delta_report.main(
+        [
+            "--base", "no-such-commit", "--require-qc", "--qc-csv", str(tmp_path / "missing.csv"),
+            "--out", str(out), "--markdown", str(markdown),
+        ]
+    )  # fmt: skip
+    assert code == 1
+    report = json.loads(out.read_text(encoding="utf-8"))
+    assert report["verdict"]["ok"] is False and "missing.csv" in report["error"]
+    text = markdown.read_text(encoding="utf-8")
+    assert text.startswith(delta_report.MARKER) and "**FAIL**" in text
+
+
+def test_the_head_golden_file_is_read_as_data(repo: tuple[Path, str, str]) -> None:
+    root, _, head = repo
+    assert delta_report._head_golden(root, head) is None  # the fake repo has no golden file

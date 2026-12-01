@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -41,48 +40,25 @@ def test_the_pull_request_template_links_nothing() -> None:
     assert linked_issues(template) == []
 
 
-class FakeGh:
-    def __init__(self, comments: list[dict[str, Any]]) -> None:
-        self.comments = comments
-        self.calls: list[tuple[list[str], str | None]] = []
+def test_pr_context_reads_author_and_linked_issue_labels(monkeypatch: pytest.MonkeyPatch) -> None:
+    answers: dict[str, Any] = {
+        "pr": {"body": "Closes #31\n<!-- Closes #1 -->", "author": {"login": "a", "is_bot": True}},
+        "31": {"labels": [{"name": "ready-for-agent"}, {"name": "feature"}]},
+    }
+    calls: list[list[str]] = []
 
-    def __call__(self, args: list[str], stdin: str | None = None) -> str:
-        self.calls.append((args, stdin))
-        if args[:2] == ["api", "--paginate"]:
-            return json.dumps([self.comments])
-        return "{}"
+    def fake(args: list[str]) -> Any:
+        calls.append(args)
+        return answers["pr" if args[0] == "pr" else args[2]]
 
-
-def _comment(cid: int, login: str, body: str) -> dict[str, Any]:
-    return {"id": cid, "user": {"login": login}, "body": body}
-
-
-def test_a_new_comment_is_created_with_the_marker(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = FakeGh([_comment(1, "someone", "hello")])
     monkeypatch.setattr(github, "_gh", fake)
-    assert github.upsert_comment("o/r", 5, "<!-- m -->", "report") == "created"
-    args, stdin = fake.calls[-1]
-    assert args[:3] == ["api", "-X", "POST"] and args[3] == "repos/o/r/issues/5/comments"
-    assert json.loads(stdin or "")["body"] == "<!-- m -->\nreport"
-
-
-def test_the_workflows_own_comment_is_edited_in_place(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = FakeGh(
-        [
-            _comment(1, "a-person", "quoting <!-- m --> here"),
-            _comment(2, "github-actions[bot]", "<!-- m -->\nold"),
-        ]
-    )
-    monkeypatch.setattr(github, "_gh", fake)
-    assert github.upsert_comment("o/r", 5, "<!-- m -->", "<!-- m -->\nnew") == "updated"
-    args, stdin = fake.calls[-1]
-    assert args[:4] == ["api", "-X", "PATCH", "repos/o/r/issues/comments/2"]
-    assert json.loads(stdin or "")["body"] == "<!-- m -->\nnew"
-
-
-def test_a_persons_comment_with_the_marker_is_never_edited(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    fake = FakeGh([_comment(1, "a-person", "<!-- m -->")])
-    monkeypatch.setattr(github, "_gh", fake)
-    assert github.upsert_comment("o/r", 5, "<!-- m -->", "x") == "created"
+    context = github.pr_context("o/r", 5)
+    assert context == {
+        "repo": "o/r",
+        "pr": 5,
+        "author": {"login": "a", "is_bot": True},
+        "issues": {"31": ["feature", "ready-for-agent"]},
+    }
+    assert github.issue_labels(context) == {31: {"feature", "ready-for-agent"}}
+    assert github.issue_labels(None) == {}
+    assert len(calls) == 2  # the commented-out #1 is never looked up

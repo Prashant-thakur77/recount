@@ -1,14 +1,20 @@
-"""Pull request facts the factory gates need, read through the `gh` CLI.
+"""Pull request facts the factory gates need, read through the `gh` CLI (reads only).
 
-Only reads, plus one write: a persistent PR comment that is created once and then edited in
-place, found again by a hidden marker in its body.
+    python -m factory.github context --repo owner/name --pr N --out pr.json
+
+writes the PR's author and every issue linked from its body with that issue's labels. The CI jobs
+read this file instead of holding a token while they run the pull request's own code.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import subprocess
+import sys
+from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 # GitHub's closing keywords (docs: "Linking a pull request to an issue"), followed by #N.
@@ -36,70 +42,59 @@ def linked_issues(body: str | None) -> list[int]:
     return seen
 
 
-def _gh(args: list[str], stdin: str | None = None) -> str:
-    completed = subprocess.run(
-        ["gh", *args], input=stdin, capture_output=True, text=True, check=False
-    )
+def _gh(args: list[str]) -> Any:
+    completed = subprocess.run(["gh", *args], capture_output=True, text=True, check=False)
     if completed.returncode != 0:
         raise RuntimeError(f"gh {' '.join(args[:3])} failed: {completed.stderr.strip()}")
-    return completed.stdout
+    return json.loads(completed.stdout)
 
 
-def pr_body(repo: str, pr: int) -> str:
-    data: dict[str, Any] = json.loads(
-        _gh(["pr", "view", str(pr), "--repo", repo, "--json", "body"])
-    )
-    return str(data.get("body") or "")
-
-
-def issue_labels(repo: str, issue: int) -> set[str]:
-    data: dict[str, Any] = json.loads(
-        _gh(["issue", "view", str(issue), "--repo", repo, "--json", "labels"])
-    )
-    return {str(label["name"]) for label in data.get("labels", [])}
-
-
-def linked_issue_labels(repo: str, pr: int) -> dict[int, set[str]]:
-    """Each issue linked from the PR body, with its labels."""
-    return {number: issue_labels(repo, number) for number in linked_issues(pr_body(repo, pr))}
-
-
-def upsert_comment(
-    repo: str, pr: int, marker: str, body: str, author: str = "github-actions[bot]"
-) -> str:
-    """Create the PR comment holding `marker`, or edit it in place if `author` already posted it.
-
-    Returns "created" or "updated". `marker` should be an HTML comment so it stays hidden. Only
-    the workflow's own comments are edited, so a person quoting the marker is never overwritten.
-    """
-    if marker not in body:
-        body = f"{marker}\n{body}"
-    pages = json.loads(
-        _gh(["api", "--paginate", "--slurp", f"repos/{repo}/issues/{pr}/comments?per_page=100"])
-    )
-    existing = [
-        comment
-        for page in pages
-        for comment in page
-        if marker in str(comment.get("body") or "")
-        and comment.get("user", {}).get("login") == author
-    ]
-    payload = json.dumps({"body": body})
-    if existing:
-        comment_id = existing[-1]["id"]
-        _gh(
-            ["api", "-X", "PATCH", f"repos/{repo}/issues/comments/{comment_id}", "--input", "-"],
-            stdin=payload,
-        )
-        return "updated"
-    _gh(["api", "-X", "POST", f"repos/{repo}/issues/{pr}/comments", "--input", "-"], stdin=payload)
-    return "created"
-
-
-def pr_author(repo: str, pr: int) -> tuple[str, bool]:
-    """The PR author's login and whether GitHub marks the account as a bot."""
-    data: dict[str, Any] = json.loads(
-        _gh(["pr", "view", str(pr), "--repo", repo, "--json", "author"])
-    )
+def pr_context(repo: str, pr: int) -> dict[str, Any]:
+    """The PR's author and its linked issues with their labels, as plain JSON."""
+    data = _gh(["pr", "view", str(pr), "--repo", repo, "--json", "body,author"])
     author = data.get("author") or {}
-    return str(author.get("login") or ""), bool(author.get("is_bot"))
+    issues: dict[str, list[str]] = {}
+    for number in linked_issues(data.get("body")):
+        issue = _gh(["issue", "view", str(number), "--repo", repo, "--json", "labels"])
+        issues[str(number)] = sorted(str(label["name"]) for label in issue.get("labels", []))
+    return {
+        "repo": repo,
+        "pr": pr,
+        "author": {"login": str(author.get("login") or ""), "is_bot": bool(author.get("is_bot"))},
+        "issues": issues,
+    }
+
+
+def issue_labels(context: Mapping[str, Any] | None) -> dict[int, set[str]]:
+    """Linked issue number -> its labels, from a `pr_context` document (empty when None)."""
+    if not context:
+        return {}
+    return {int(number): set(labels) for number, labels in context.get("issues", {}).items()}
+
+
+def read_context(path: Path | None) -> dict[str, Any] | None:
+    """A saved `pr_context`, or None when there is none (no linked issue can then excuse a
+    reduction, so a missing file only ever makes the gates stricter)."""
+    if path is None or not path.is_file():
+        return None
+    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return data
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    context = sub.add_parser("context", help="write the PR's author and linked issue labels")
+    context.add_argument("--repo", required=True)
+    context.add_argument("--pr", type=int, required=True)
+    context.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args(argv)
+    data = pr_context(args.repo, args.pr)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(data, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

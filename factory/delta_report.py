@@ -1,17 +1,21 @@
 """Benefit delta: how a pull request changes every corpus household's allotment.
 
-    python -m factory.delta_report --base <commit> [--head <commit>] [--repo owner/name --pr N]
-        [--out delta.json] [--markdown delta.md] [--post] [--require-qc]
+    python -m factory.delta_report --base <commit> [--head <commit>] [--pr-context pr.json]
+        [--out delta.json] [--markdown delta.md] [--require-qc]
 
 The corpus is the QC FY2024 units E1 compares (mapped with `evals.e1_qc_fidelity.to_unit`), the
 golden households and the seeded FY2027 corpus from `tools.corpus`. The base engine is the
 `engine/` and `regs/` of the base commit, extracted to a temporary directory; the head engine is
-this checkout's (or `--head`'s). Each runs in its own subprocess, so the two versions never share
-a process.
+this checkout's (or `--head`'s, extracted the same way). Each runs in its own subprocess with no
+tokens in its environment, so the two versions never share a process. In CI this module, the
+corpus and the QC mapping come from the base branch's checkout, and only the PR's engine is
+taken from the PR, so a pull request cannot change the gate that judges it.
 
 AGENTS.md rule 1 (No Silent Reductions): the job fails when any household's allotment goes down
 unless an issue linked from the PR body carries the label `reduces-benefit`. It also fails when
-either engine cannot compute a record, because then the delta cannot be verified.
+either engine cannot compute a record, or the delta cannot be computed at all, because then it
+cannot be verified. Linked issues come from `--pr-context` (written by `factory.github context`),
+so this command never needs a GitHub token while it runs the pull request's engine.
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import subprocess
 import sys
 import tarfile
@@ -141,6 +146,14 @@ def _has_path(repo: Path, commit: str, path: str) -> bool:
     return found.returncode == 0
 
 
+# The engine under test is the pull request's code: it gets no tokens or CI secrets.
+_ENGINE_ENV_KEEP = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "SYSTEMROOT")
+
+
+def _engine_env() -> dict[str, str]:
+    return {k: v for k, v in os.environ.items() if k in _ENGINE_ENV_KEEP}
+
+
 def run_engine(engine_dir: Path, records: list[dict[str, Any]]) -> dict[str, Outcome]:
     """Outcomes of one engine checkout, computed in a fresh isolated Python process."""
     payload = "".join(json.dumps(r, sort_keys=True) + "\n" for r in records)
@@ -150,6 +163,7 @@ def run_engine(engine_dir: Path, records: list[dict[str, Any]]) -> dict[str, Out
         capture_output=True,
         text=True,
         check=False,
+        env=_engine_env(),
     )
     if completed.returncode != 0:
         raise RuntimeError(f"engine at {engine_dir} failed: {completed.stderr.strip()[-2000:]}")
@@ -385,41 +399,79 @@ def render_markdown(report: Mapping[str, Any]) -> str:
 
 
 def build_records(
-    qc_csv: Path | None, seed: int, count: int
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
-    cases = golden_cases()
-    records = golden_records(cases) + seeded_records(seed, count)
-    skipped: list[str] = []
-    if qc_csv is not None and qc_csv.is_file():
-        records = qc_records(qc_csv) + records
-    else:
-        skipped.append(f"QC FY2024 units ({qc_csv} not found; run make qc-download)")
-    return records, cases, skipped
+    qc_csv: Path, seed: int, count: int, require_qc: bool = False
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """The corpus records, and the parts left out of this run."""
+    records = golden_records(golden_cases()) + seeded_records(seed, count)
+    if qc_csv.is_file():
+        return qc_records(qc_csv) + records, []
+    if require_qc:
+        raise FileNotFoundError(f"{qc_csv} not found: run make qc-download")
+    return records, [f"QC FY2024 units ({qc_csv} not found; run make qc-download)"]
+
+
+def _head_golden(repo: Path, head_commit: str | None) -> list[dict[str, Any]] | None:
+    """The head's own golden cases (read as data), so a corrected expected value is checked."""
+    if head_commit is None:
+        return golden_cases()
+    path = GOLDEN.relative_to(ROOT).as_posix()
+    if not _has_path(repo, head_commit, path):
+        return None
+    cases: list[dict[str, Any]] = yaml.safe_load(_git(repo, "show", f"{head_commit}:{path}"))[
+        "cases"
+    ]
+    return cases
 
 
 def delta(
-    repo: Path,
-    base_ref: str,
-    head_ref: str | None,
-    records: list[dict[str, Any]],
-    cases: list[dict[str, Any]],
+    repo: Path, base_ref: str, head_ref: str | None, records: list[dict[str, Any]]
 ) -> dict[str, Any]:
     """Run both engines over `records` and return the report (without a verdict)."""
     base_commit = resolve(repo, base_ref)
+    head_commit = None if head_ref is None else resolve(repo, head_ref)
     with tempfile.TemporaryDirectory(prefix="recount-delta-") as tmp:
-        base_dir = extract_engine(repo, base_commit, Path(tmp) / "base")
-        base = run_engine(base_dir, records)
-        if head_ref is None:
+        base = run_engine(extract_engine(repo, base_commit, Path(tmp) / "base"), records)
+        if head_commit is None:
             head_label = _git(repo, "rev-parse", "HEAD").decode().strip() + " (working tree)"
-            head = run_engine(repo / "engine", records)
+            head_dir = repo / "engine"
         else:
-            head_label = resolve(repo, head_ref)
-            head = run_engine(extract_engine(repo, head_label, Path(tmp) / "head"), records)
-    report = summarize(compare(base, head), base, head, golden_check(cases, head))
+            head_label = head_commit
+            head_dir = extract_engine(repo, head_commit, Path(tmp) / "head")
+        head = run_engine(head_dir, records)
+        cases = _head_golden(repo, head_commit)
+        golden = (
+            None
+            if cases is None
+            else golden_check(cases, run_engine(head_dir, golden_records(cases)))
+        )
+    report = summarize(compare(base, head), base, head, golden)
     return {"base": base_commit, "head": head_label, **report}
 
 
+def failure_report(base: str, head: str | None, error: str) -> dict[str, Any]:
+    """The report when the delta could not be computed: it fails, and says why."""
+    return {
+        "base": base,
+        "head": head or "working tree",
+        "error": error,
+        "verdict": {
+            "ok": False,
+            "reduces_benefit_issues": [],
+            "reason": f"the benefit delta could not be computed ({error})",
+        },
+    }
+
+
+def render_failure(report: Mapping[str, Any]) -> str:
+    return (
+        f"{MARKER}\n### Benefit delta · base `{report['base'][:10]}` → head "
+        f"`{str(report['head'])[:10]}`\n\n**FAIL**: {report['verdict']['reason']}.\n"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
+    from factory.github import issue_labels, read_context
+
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--base", required=True, help="base commit (the PR's merge-base)")
     parser.add_argument("--head", help="head commit; default: this working tree")
@@ -427,29 +479,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--require-qc", action="store_true", help="fail if the QC file is missing")
     parser.add_argument("--seed", type=int, default=SEED)
     parser.add_argument("--count", type=int, default=COUNT)
-    parser.add_argument("--repo", help="owner/name, to read the PR's linked issues")
-    parser.add_argument("--pr", type=int, help="pull request number")
+    parser.add_argument(
+        "--pr-context", type=Path, help="factory.github context JSON (linked issues and labels)"
+    )
     parser.add_argument("--out", type=Path, help="write the JSON report here")
     parser.add_argument("--markdown", type=Path, help="write the markdown summary here")
-    parser.add_argument("--post", action="store_true", help="post or update the PR comment")
     args = parser.parse_args(argv)
 
-    if args.require_qc and not args.qc_csv.is_file():
-        print(f"{args.qc_csv} not found: run make qc-download", file=sys.stderr)
-        return 2
-    if args.post and not (args.repo and args.pr):
-        print("--post needs --repo and --pr", file=sys.stderr)
-        return 2
-
-    from factory.github import linked_issue_labels, upsert_comment
-
-    labels = linked_issue_labels(args.repo, args.pr) if args.repo and args.pr else {}
-    records, cases, skipped = build_records(args.qc_csv, args.seed, args.count)
-    report = delta(ROOT, args.base, args.head, records, cases)
-    report["skipped"] = skipped
-    report["linked_issues"] = {str(n): sorted(names) for n, names in labels.items()}
-    report["verdict"] = verdict(report, labels)
-    markdown = render_markdown(report)
+    labels = issue_labels(read_context(args.pr_context))
+    try:
+        records, skipped = build_records(args.qc_csv, args.seed, args.count, args.require_qc)
+        report = delta(ROOT, args.base, args.head, records)
+    except Exception as exc:  # report every failure on the PR instead of only in the log
+        report = failure_report(args.base, args.head, f"{type(exc).__name__}: {exc}"[:500])
+        markdown = render_failure(report)
+    else:
+        report["skipped"] = skipped
+        report["linked_issues"] = {str(n): sorted(names) for n, names in labels.items()}
+        report["verdict"] = verdict(report, labels)
+        markdown = render_markdown(report)
 
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -458,8 +506,6 @@ def main(argv: list[str] | None = None) -> int:
         args.markdown.parent.mkdir(parents=True, exist_ok=True)
         args.markdown.write_text(markdown, encoding="utf-8")
     print(markdown)
-    if args.post:
-        print(f"PR comment {upsert_comment(args.repo, args.pr, MARKER, markdown)}")
     return 0 if report["verdict"]["ok"] else 1
 
 
