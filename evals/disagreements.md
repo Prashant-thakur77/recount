@@ -35,16 +35,16 @@ A class is named only when its mechanism reproduces the oracle's result on that 
 - **rounding:** `each_step` (the engine: whole dollars at each income and deduction step), `once` (exact cents to net income, rounded once), or `cents_then_dollar` (the oracle: net income rounded to the cent, then to the dollar);
 - **homeless:** `flag` (the engine: the flag replaces the shelter deduction) or `oracle` (the oracle: the homeless deduction only when the unit has shelter costs and it beats the excess shelter deduction).
 
-The engine's configuration reproduces the engine, and the oracle's configuration reproduces the oracle, on **7,731 of 7,731** compared rows (`rederivation_check`). For a disagreement, the class is the single switch that, changed from the engine's setting, reproduces the oracle's status and allotment exactly; if only both switches together do, the row gets the combined class. Any other row would be reported as `unexplained: <first differing step>`. **No row is unexplained.**
+The engine's configuration reproduces the engine, and the oracle's configuration reproduces the oracle, on **7,731 of 7,731** compared rows (`rederivation_check`). Reproduces means the same status, the same allotment and, for an eligible household, the same net income, so a mechanism that lands on the right allotment through different arithmetic is not accepted. For a disagreement, the class is the single switch that, changed from the engine's setting, reproduces the oracle exactly; if only both switches together do, the row gets the combined class. Any other row would be reported as `unexplained: <first differing step>`. **No row is unexplained.**
 
 ## The classes
 
 | Class | Rows | Golden | Status differs | Oracle higher | Engine higher | Oracle minus engine, total | Largest difference | Label |
 |---|---|---|---|---|---|---|---|---|
 | `rounding granularity: engine rounds each step, oracle rounds once at net income` | 224 | 0 | 0 | 96 | 128 | -$32.00 | $1.00 | modelling difference |
-| `homeless deduction: oracle takes the higher excess shelter deduction` | 91 | 0 | 3 | 91 | 0 | +$19,628.00 | $701.00 | modelling difference, candidate engine ticket |
-| `homeless deduction: oracle requires shelter costs (none entered)` | 40 | 1 (G06) | 0 | 0 | 40 | -$2,463.00 | $62.00 | modelling difference |
-| `homeless deduction and rounding granularity together` | 7 | 0 | 0 | 7 | 0 | +$2,047.00 | $493.00 | modelling difference (both of the above) |
+| `homeless deduction: oracle takes the higher excess shelter deduction` | 77 | 0 | 3 | 77 | 0 | +$15,862.00 | $701.00 | modelling difference, candidate engine ticket |
+| `homeless deduction: oracle requires shelter costs (none entered)` | 38 | 1 (G06) | 0 | 0 | 38 | -$2,339.00 | $62.00 | modelling difference |
+| `homeless deduction and rounding granularity together` | 23 | 0 | 0 | 21 | 2 | +$5,689.00 | $637.00 | modelling difference (both of the above) |
 | `oracle rounds sub-cent net income to the cent before the dollar` | 4 | 0 | 0 | 0 | 4 | -$4.00 | $1.00 | modelling difference |
 
 366 rows in all: the 365 corpus disagreements and golden G06. Up to five examples per class, with every engine explanation line (and its registry excerpt ID), every oracle variable and every re-derivation, are in `e2.json` under `engine_oracle_classes.<class>.examples`.
@@ -73,7 +73,7 @@ Re-derivation: `once/flag` gives $2,018, the oracle's amount; nothing else chang
 
 ### 2. `homeless deduction: oracle takes the higher excess shelter deduction`: modelling difference, candidate engine ticket
 
-**Mechanism.** With `homeless_shelter_deduction: true` the engine subtracts the $205.66 homeless shelter deduction and never looks at shelter costs (`SNAP.HOMELESS_DED`, REG-273.9-d-6-i; deductions.py: "None with the homeless shelter deduction"). The oracle (`snap_excess_shelter_expense_deduction`) grants the homeless deduction only when the unit has housing costs and the homeless deduction is larger than the excess shelter deduction; otherwise it computes the excess shelter deduction from the costs. On all 91 rows the excess shelter deduction is larger, so the oracle pays more.
+**Mechanism.** With `homeless_shelter_deduction: true` the engine subtracts the $205.66 homeless shelter deduction and never looks at shelter costs (`SNAP.HOMELESS_DED`, REG-273.9-d-6-i; deductions.py: "None with the homeless shelter deduction"). The oracle (`snap_excess_shelter_expense_deduction`) grants the homeless deduction only when the unit has housing costs and the homeless deduction is larger than the excess shelter deduction; otherwise it computes the excess shelter deduction from the costs. On all 77 rows the excess shelter deduction is larger, so the oracle pays more.
 
 **Example H00086** (Hawaii, 20 people, 1 elderly member, categorically eligible, homeless; earned $3,835, dependent care $60, shelter costs $3,530.38):
 
@@ -95,7 +95,7 @@ Re-derivation: `each_step/oracle` gives $6,153, the oracle's amount.
 
 ### 3. `homeless deduction: oracle requires shelter costs (none entered)`: modelling difference
 
-**Mechanism.** The oracle grants the homeless shelter deduction only when the unit's housing cost is above zero. These 40 households have the flag set and no shelter costs, so the oracle grants no shelter deduction at all, while the engine grants $205.66.
+**Mechanism.** The oracle grants the homeless shelter deduction only when the unit's housing cost is above zero. These 38 households have the flag set and no shelter costs, so the oracle grants no shelter deduction at all, while the engine grants $205.66.
 
 **Example G06** (golden: one person, earned $800, homeless, no shelter costs entered):
 
@@ -109,11 +109,11 @@ Re-derivation: `each_step/oracle` gives $6,153, the oracle's amount.
 
 Re-derivation: `each_step/oracle` gives $179.
 
-**Why this label.** The regulation grants the deduction to households "in which all members are homeless individuals but are not receiving free shelter throughout the month", and lets the State make a household "with extremely low shelter costs ineligible". The oracle infers eligibility from a cost above zero; Recount takes the flag as the State's determination that the household qualifies (a homeless household's costs are often not rent). Neither is an arithmetic bug. The engine is higher on all 40 rows, by at most $62.
+**Why this label.** The regulation grants the deduction to households "in which all members are homeless individuals but are not receiving free shelter throughout the month", and lets the State make a household "with extremely low shelter costs ineligible". The oracle infers eligibility from a cost above zero; Recount takes the flag as the State's determination that the household qualifies (a homeless household's costs are often not rent). Neither is an arithmetic bug. The engine is higher on all 38 rows, by at most $62.
 
 ### 4. `homeless deduction and rounding granularity together`: modelling difference
 
-**Mechanism.** Classes 2 and 1 on the same row: neither switch alone reproduces the oracle, both together do.
+**Mechanism.** A homeless class (2 or 3) and class 1 on the same row: neither switch alone reproduces the oracle, both together do. 21 of the 23 rows have shelter costs (class 2 plus rounding, the oracle higher); the other 2 have none (class 3 plus rounding, the engine higher). `rows_with_shelter_costs` in `e2.json` gives the split.
 
 **Example H01031** (48 States and D.C., 22 people, 1 elderly member, homeless; earned $954.00, unearned $1,713.37, shelter costs $2,648.79; 30% option "round the allotment down"):
 
@@ -124,9 +124,9 @@ Re-derivation: `each_step/oracle` gives $179.
 | rounding only (`once/flag`) | $3,298 |
 | both (`once/oracle`) | **$3,705**, the oracle's amount |
 
-The oracle's excess shelter deduction is $1,564.51 ($2,648.79 - half of $2,168.57, no cap), so its net income is $604; with whole-dollar steps it would be $1,565 and $603.
+The oracle's excess shelter deduction is $1,564.51 ($2,648.79 - half of $2,168.57, no cap), so its net income is $604; with whole-dollar steps it would be $1,565 and $603. The homeless rule alone lands $1 away; only both switches reproduce the oracle's $604 net income and $3,705 allotment.
 
-**Why this label.** Each part is a modelling difference (classes 1 and 2), and the candidate ticket for class 2 covers these 7 rows too.
+**Why this label.** Each part is a modelling difference (classes 1, 2 and 3), and the candidate ticket for class 2 covers the 21 rows with shelter costs.
 
 ### 5. `oracle rounds sub-cent net income to the cent before the dollar`: modelling difference
 
@@ -153,7 +153,7 @@ The oracle's excess shelter deduction is $1,564.51 ($2,648.79 - half of $2,168.5
 
 - **Engine bugs found: none.** Every disagreement is a modelling difference whose mechanism reproduces the oracle's result exactly.
 - **Oracle bugs found: none.**
-- **Candidate engine ticket (needs a human decision, `engine/` only, not in this PR):** *Homeless households with higher shelter costs.* When `homeless_shelter_deduction` is true and `shelter_costs_cents` is above zero, the engine ignores the costs. 7 CFR 273.9(d)(6)(i) lets the household claim actual costs instead "if actual costs are higher and verified". On 98 rows (classes 2 and 4) the excess shelter deduction would pay more, by up to $701 a month, and on 3 rows it changes ineligible to eligible. Options for the human: return INCONCLUSIVE with the reason "verified actual shelter costs may give a higher deduction (7 CFR 273.9(d)(6)(i))", or add an input for verified costs and take the higher deduction. Either is favour-only. It does not reduce any benefit.
+- **Candidate engine ticket (needs a human decision, `engine/` only, not in this PR):** *Homeless households with higher shelter costs.* When `homeless_shelter_deduction` is true and `shelter_costs_cents` is above zero, the engine ignores the costs. 7 CFR 273.9(d)(6)(i) lets the household claim actual costs instead "if actual costs are higher and verified". On 98 rows (77 in class 2 and the 21 class 4 rows with shelter costs) the excess shelter deduction would pay more, by up to $701 a month, and on 3 rows it changes ineligible to eligible. Options for the human: return INCONCLUSIVE with the reason "verified actual shelter costs may give a higher deduction (7 CFR 273.9(d)(6)(i))", or add an input for verified costs and take the higher deduction. Either is favour-only. It does not reduce any benefit.
 
 ## What E2 does not show
 

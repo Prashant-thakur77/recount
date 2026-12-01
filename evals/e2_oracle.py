@@ -614,14 +614,14 @@ def triage(household: Household, options: Options, result: Result, row: dict[str
     if agrees(engine_outcome(result), oracle):
         raise ValueError("triage is for disagreements: the engine and the oracle agree here")
     step = first_difference(result, row)
-    if not agrees(rederive(household, options, *ENGINE_CONFIG), engine_outcome(result)):
+    if not reproduces(rederive(household, options, *ENGINE_CONFIG), engine_outcome(result)):
         return f"unexplained: re-derivation does not reproduce the engine ({step})"
-    if not agrees(rederive(household, options, *ORACLE_CONFIG), oracle):
+    if not reproduces(rederive(household, options, *ORACLE_CONFIG), oracle):
         return f"unexplained: re-derivation does not reproduce the oracle ({step})"
     for name, config in CANDIDATES:
         if config[1] == "oracle" and not household.homeless_shelter_deduction:
             continue  # the homeless rule cannot explain a household without the flag
-        if agrees(rederive(household, options, *config), oracle):
+        if reproduces(rederive(household, options, *config), oracle):
             if name != "homeless":
                 return name
             return HOMELESS_HIGHER_COSTS if household.shelter_costs_cents else HOMELESS_NO_COSTS
@@ -655,11 +655,23 @@ def agrees(a: dict[str, Any], b: dict[str, Any]) -> bool:
     return bool(a["status"] == b["status"] and a["allotment_cents"] == b["allotment_cents"])
 
 
+def reproduces(derived: dict[str, Any], side: dict[str, Any]) -> bool:
+    """A re-derivation reproduces a side: same status and allotment and, when eligible, the
+    same net income. Stricter than `agrees`, so a mechanism that lands on the right allotment
+    through different arithmetic is not accepted."""
+    if not agrees(derived, side):
+        return False
+    return bool(
+        side["status"] != "ELIGIBLE" or derived["net_income_cents"] == side["net_income_cents"]
+    )
+
+
 @dataclass
 class Pair:
     compared: int = 0
     agree: int = 0
     not_compared: int = 0
+    not_mapped: int = 0
     disagreements: list[str] = field(default_factory=list)
 
     def add(self, same: bool, key: str) -> None:
@@ -676,6 +688,7 @@ class Pair:
             "disagree": self.compared - self.agree,
             "agreement_rate": round(self.agree / self.compared, 6) if self.compared else None,
             "not_compared_inconclusive": self.not_compared,
+            "not_compared_unmappable": self.not_mapped,
             "first_disagreements": self.disagreements[:10],
         }
 
@@ -688,11 +701,15 @@ class ClassStats:
     engine_higher: int = 0
     total_difference_cents: int = 0
     largest_difference_cents: int = 0
+    with_shelter_costs: int = 0
     populations: Counter[str] = field(default_factory=Counter)
     examples: list[dict[str, Any]] = field(default_factory=list)
 
-    def add(self, population: str, engine: dict[str, Any], oracle: dict[str, Any]) -> None:
+    def add(
+        self, population: str, household: Household, engine: dict[str, Any], oracle: dict[str, Any]
+    ) -> None:
         self.rows += 1
+        self.with_shelter_costs += household.shelter_costs_cents > 0
         self.populations[population] += 1
         self.status_differs += engine["status"] != oracle["status"]
         difference = oracle["allotment_cents"] - engine["allotment_cents"]
@@ -710,6 +727,7 @@ class ClassStats:
             "engine_allotment_higher": self.engine_higher,
             "net_difference_cents_oracle_minus_engine": self.total_difference_cents,
             "largest_absolute_difference_cents": self.largest_difference_cents,
+            "rows_with_shelter_costs": self.with_shelter_costs,
             "examples": self.examples,
         }
 
@@ -810,8 +828,10 @@ def evaluate(seed: int, count: int) -> dict[str, Any]:
             row = oracle_rows.get(key)
             oracle = oracle_outcome(row) if row is not None else None
             for name, side in (("engine_oracle", mine), ("reference_oracle", theirs)):
-                if side["status"] == "INCONCLUSIVE" or oracle is None:
+                if side["status"] == "INCONCLUSIVE":
                     pairs[name].not_compared += 1
+                elif oracle is None:
+                    pairs[name].not_mapped += 1
                 else:
                     pairs[name].add(agrees(side, oracle), key)
             if mine["status"] == "INCONCLUSIVE":
@@ -820,13 +840,13 @@ def evaluate(seed: int, count: int) -> dict[str, Any]:
                 continue
             utility_rows += row["snap_utility_allowance"] != 0
             rederived["rows"] += 1
-            rederived["engine"] += agrees(rederive(household, options, *ENGINE_CONFIG), mine)
-            rederived["oracle"] += agrees(rederive(household, options, *ORACLE_CONFIG), oracle)
+            rederived["engine"] += reproduces(rederive(household, options, *ENGINE_CONFIG), mine)
+            rederived["oracle"] += reproduces(rederive(household, options, *ORACLE_CONFIG), oracle)
             if agrees(mine, oracle):
                 continue
             why = triage(household, options, results[key], row)
             stats = classes.setdefault(why, ClassStats())
-            stats.add(population, mine, oracle)
+            stats.add(population, household, mine, oracle)
             first_status_change = mine["status"] != oracle["status"] and not any(
                 example["engine"]["status"] != example["oracle"]["status"]
                 for example in stats.examples
@@ -871,6 +891,74 @@ def evaluate(seed: int, count: int) -> dict[str, Any]:
     }
 
 
+def headline(report: dict[str, Any]) -> list[dict[str, Any]]:
+    """The numbers to quote in a sentence, each copied from the report's own fields."""
+    golden, generated = report["results"]["golden"], report["results"]["corpus"]
+    classes = report["engine_oracle_classes"]
+    unexplained = sum(v["rows"] for k, v in classes.items() if k.startswith("unexplained"))
+    engine_reference = generated["engine_reference"]["agreement_rate"]
+    golden_engine_reference = golden["engine_reference"]["agreement_rate"]
+    return [
+        {
+            "label": "Engine = reference agreement, seeded corpus",
+            "value": engine_reference,
+            "unit": "rate",
+            "target": 1.0,
+            "met": engine_reference == 1.0,
+        },
+        {
+            "label": "Engine = reference agreement, golden households",
+            "value": golden_engine_reference,
+            "unit": "rate",
+            "target": 1.0,
+            "met": golden_engine_reference == 1.0,
+        },
+        {
+            "label": "Engine vs oracle agreement, seeded corpus (no target set)",
+            "value": generated["engine_oracle"]["agreement_rate"],
+            "unit": "rate",
+        },
+        {
+            "label": "Engine vs oracle agreement, golden households (no target set)",
+            "value": golden["engine_oracle"]["agreement_rate"],
+            "unit": "rate",
+        },
+        {
+            "label": "Engine/oracle disagreements, seeded corpus",
+            "value": generated["engine_oracle"]["disagree"],
+            "unit": "count",
+        },
+        {
+            "label": "Corpus households compared with the oracle",
+            "value": generated["engine_oracle"]["compared"],
+            "unit": "count",
+        },
+        {
+            "label": "Corpus households not compared (engine INCONCLUSIVE)",
+            "value": generated["engine_oracle"]["not_compared_inconclusive"],
+            "unit": "count",
+        },
+        {"label": "Disagreement classes", "value": len(classes), "unit": "count"},
+        {
+            "label": "Disagreements with no checked mechanism",
+            "value": unexplained,
+            "unit": "count",
+            "target": 0,
+            "met": unexplained == 0,
+        },
+        {
+            "label": "FY2027 parameter values that differ from the oracle's",
+            "value": report["parameters"]["differing"],
+            "unit": "count",
+        },
+        {
+            "label": "Oracle",
+            "value": f"{report['oracle']['package']} {report['oracle']['version']}",
+            "unit": "text",
+        },
+    ]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--seed", type=int, default=20270)
@@ -881,6 +969,7 @@ def main(argv: list[str] | None = None) -> int:
         report = evaluate(args.seed, args.count)
         report["state_checks"] = state_checks()
         report["parameters"] = parameter_comparison()
+        report["headline"] = headline(report)
     except ModuleNotFoundError as exc:
         if exc.name and exc.name.startswith("policyengine"):
             print(

@@ -287,6 +287,14 @@ def test_both_mechanisms_together_get_their_own_class() -> None:
     assert _triage(household, oracle) == COMBINED
 
 
+def test_a_mechanism_must_reproduce_the_net_income_not_just_the_allotment() -> None:
+    g06 = _household(earned_income_cents=80_000, homeless_shelter_deduction=True)
+    oracle = rederive(g06, Options(), *ORACLE_CONFIG)
+    assert _triage(g06, oracle) == HOMELESS_NO_COSTS
+    wrong_net = {**oracle, "net_income_cents": oracle["net_income_cents"] + 100}
+    assert _triage(g06, wrong_net).startswith("unexplained: re-derivation does not reproduce")
+
+
 def test_triage_refuses_rows_that_agree() -> None:
     g02 = _household()
     with pytest.raises(ValueError):
@@ -342,6 +350,11 @@ def test_every_engine_oracle_class_in_the_results_is_triaged_in_disagreements_md
     for name, stats in results["engine_oracle_classes"].items():
         assert not name.startswith("unexplained"), f"{stats['rows']} rows are unexplained"
         assert f"`{name}`" in triaged, f"class not triaged in disagreements.md: {name}"
+    assert isinstance(results["question"], str)
+    from evals.e2_oracle import headline
+
+    assert results["headline"] == headline(results)
+    assert all(item["unit"] in ("rate", "count", "cents", "text") for item in results["headline"])
     assert results["results"]["golden"]["engine_reference"]["agreement_rate"] == 1.0
     assert results["results"]["corpus"]["engine_reference"]["agreement_rate"] == 1.0
 
