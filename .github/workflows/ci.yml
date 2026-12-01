@@ -73,6 +73,29 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: uv run --frozen python -m tools.verify.commits "$BASE_SHA" "$HEAD_SHA"
 
+  qc-fidelity:
+    # E1 recomputed with the engine in this commit: fails if the exact-match or within-$5 rate on
+    # QC FY2024 falls below evals/baseline.json (SPEC 8.7). The data is the checksum-verified
+    # public-use file; the cached copy is checked against the baseline's data SHA-256 too.
+    runs-on: ubuntu-latest
+    env:
+      RECOUNT_REQUIRE_QC: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: qc
+        with:
+          path: data/qc/raw
+          key: qc-fy2024-${{ hashFiles('data/qc/CHECKSUMS') }}
+      - if: steps.qc.outputs.cache-hit != 'true'
+        run: make qc-download
+      - run: uv run --frozen python -m evals.e1_qc_fidelity --out "$RUNNER_TEMP/e1.json" --baseline evals/baseline.json
+      - run: uv run --frozen pytest -q tests/evals
+
   e2e:
     runs-on: ubuntu-latest
     steps:
