@@ -45,8 +45,15 @@ COMPARE_BAD = json.dumps(
 class FakeRun:
     """Stands in for subprocess.run: answers each step by its name, records every call."""
 
-    def __init__(self, outputs: dict[str, tuple[int, str]]) -> None:
+    def __init__(
+        self,
+        outputs: dict[str, tuple[int, str]],
+        diff: str = "engine/recount_engine/money.py\nREADME.md",
+        untracked: str = "",
+    ) -> None:
         self.outputs = outputs
+        self.diff = diff
+        self.untracked = untracked
         self.calls: list[list[str]] = []
 
     def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -54,7 +61,12 @@ class FakeRun:
         assert "VIRTUAL_ENV" not in kwargs.get("env", {}) or cmd[0] == "git"
         joined = " ".join(cmd)
         if cmd[0] == "git":
-            out = "deadbeef" if "rev-parse" in cmd else "engine/recount_engine/money.py\nREADME.md"
+            if "rev-parse" in cmd:
+                out = "deadbeef"
+            elif "ls-files" in cmd:
+                out = self.untracked
+            else:
+                out = self.diff
             return subprocess.CompletedProcess(cmd, 0, out, "")
         for key, (code, out) in self.outputs.items():
             if key in joined:
@@ -72,6 +84,21 @@ def outputs(**overrides: tuple[int, str]) -> dict[str, tuple[int, str]]:
     }
     base.update(overrides)
     return base
+
+
+@pytest.fixture(autouse=True)
+def checkout(tmp_path: Path) -> Path:
+    """A minimal checkout: two parameter files and a golden set that calculates FY2027 only."""
+    params = tmp_path / "engine" / "params"
+    params.mkdir(parents=True)
+    for year in (2024, 2027):
+        (params / f"fy{year}.json").write_text(json.dumps({"fiscal_year": year}), "utf-8")
+    golden = tmp_path / "data" / "golden"
+    golden.mkdir(parents=True)
+    (golden / "households.yaml").write_text(
+        "cases:\n- id: g-1\n  household: {fiscal_year: 2027, unit_size: 1}\n", "utf-8"
+    )
+    return tmp_path
 
 
 def run_main(
@@ -116,10 +143,12 @@ def test_a_clean_run_passes_and_writes_the_documented_shape(
     assert data["skill"] == "golden-household-check" and data["ticket"] == "T-034"
     assert data["git_head"] == "deadbeef"
     assert data["inputs"] == {
-        "fiscal_years_changed": None,
-        "fiscal_years_checked": [2024, 2027],
+        "fiscal_years_changed": [],
+        "fiscal_years_with_parameters": [2024, 2027],
+        "fiscal_years_calculated": [2027],
         "base": "origin/main",
         "changed_files": ["README.md", "engine/recount_engine/money.py"],
+        "guarded_files": ["engine/recount_engine/money.py"],
         "touches_guarded_paths": True,
     }
     assert [s["name"] for s in data["steps"]] == [s.name for s in golden_check.steps()]
@@ -174,7 +203,7 @@ def test_without_a_base_the_changed_files_are_unknown_not_empty(
     assert data["inputs"]["changed_files"] is None
     assert data["inputs"]["touches_guarded_paths"] is None
     assert data["inputs"]["fiscal_years_changed"] == [2027]
-    assert data["inputs"]["fiscal_years_checked"] == [2024, 2027]
+    assert data["inputs"]["fiscal_years_with_parameters"] == [2024, 2027]
 
 
 def test_an_unresolvable_base_is_a_failure_not_an_empty_list(
@@ -286,3 +315,107 @@ def test_evidence_without_the_checked_commit_is_not_a_pass(
     assert golden_check.main(["--ticket", "T-034", "--root", str(tmp_path), "--out", str(out)]) == 1
     data = json.loads(out.read_text(encoding="utf-8"))
     assert data["git_head"] is None and data["pass"] is False
+
+
+# PR review findings (Qodo, PR #35)
+
+
+def test_evidence_names_only_the_years_a_golden_or_corpus_record_calculates(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    code, data = run_main(monkeypatch, tmp_path, FakeRun(outputs()))
+    assert code == golden_check.EXIT_PASS
+    assert data["inputs"]["fiscal_years_calculated"] == [2027]
+    assert "fiscal_years_checked" not in data["inputs"]
+
+
+def test_a_changed_year_nothing_calculates_means_stop_and_ask(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = FakeRun(outputs(), diff="engine/params/fy2024.json")
+    code, data = run_main(monkeypatch, tmp_path, fake, "--base", "origin/main")
+    assert code == golden_check.EXIT_STOP
+    assert data["inputs"]["fiscal_years_changed"] == [2024]
+    assert any("FY2024" in reason for reason in data["stop_and_ask"])
+
+
+def test_every_parameter_file_is_validated_including_a_new_year(tmp_path: Path) -> None:
+    (tmp_path / "engine" / "params" / "fy2031.json").write_text("{}", "utf-8")
+    (tmp_path / "engine" / "params" / "schema.json").write_text("{}", "utf-8")
+    (validate,) = [s for s in golden_check.steps(root=tmp_path) if s.name == "params_sources"]
+    assert validate.command[-3:] == (
+        "engine/params/fy2024.json",
+        "engine/params/fy2027.json",
+        "engine/params/fy2031.json",
+    )
+
+
+def test_no_parameter_files_is_a_failure(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    for path in (tmp_path / "engine" / "params").glob("fy*.json"):
+        path.unlink()
+    code, data = run_main(monkeypatch, tmp_path, FakeRun(outputs()))
+    assert code == golden_check.EXIT_FAIL
+    assert any("no parameter files" in failure for failure in data["failures"])
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "lookback/replay.py",
+        "api/auth/tokens.py",
+        ".github/workflows/ci.yml",
+        "evals/answer_keys/b1.sha256",
+        "reference/src/calc.ts",
+        "engine/params/fy2027.json",
+    ],
+)
+def test_every_guarded_path_is_recorded_as_guarded(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, path: str
+) -> None:
+    fake = FakeRun(outputs(), diff=f"README.md\n{path}")
+    _, data = run_main(
+        monkeypatch, tmp_path, fake, "--base", "origin/main", "--fiscal-year", "2027"
+    )
+    assert data["inputs"]["touches_guarded_paths"] is True
+    assert data["inputs"]["guarded_files"] == [path]
+
+
+def test_untracked_new_files_are_in_the_evidence(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = FakeRun(outputs(), diff="README.md", untracked="engine/recount_engine/new_rule.py")
+    _, data = run_main(monkeypatch, tmp_path, fake, "--base", "origin/main")
+    assert data["inputs"]["changed_files"] == ["README.md", "engine/recount_engine/new_rule.py"]
+    assert data["inputs"]["touches_guarded_paths"] is True
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"pytest": (0, "36 passed, 1 skipped in 0.5s\n")},
+        {"pytest": (0, "36 passed, 1 xfailed in 0.5s\n")},
+        {"vitest": (0, json.dumps({"numPassedTests": 18, "numFailedTests": 0,
+                                   "numPendingTests": 1, "numTodoTests": 0}))},
+        {"vitest": (0, json.dumps({"numPassedTests": 18, "numFailedTests": 0,
+                                   "numPendingTests": 0, "numTodoTests": 1}))},
+    ],
+)  # fmt: skip
+def test_a_skipped_golden_case_is_not_a_pass(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, override: dict[str, tuple[int, str]]
+) -> None:
+    code, data = run_main(monkeypatch, tmp_path, FakeRun(outputs(**override)))
+    assert code == golden_check.EXIT_FAIL and data["pass"] is False
+    assert any("skipped" in failure for failure in data["failures"])
+
+
+@pytest.mark.parametrize("base", ["--output=/tmp/x", "-p", "main; rm -rf /", "a b"])
+def test_an_unsafe_base_ref_is_refused(tmp_path: Path, base: str) -> None:
+    with pytest.raises(SystemExit):
+        golden_check.main(["--ticket", "T-034", "--root", str(tmp_path), "--base", base])
+
+
+def test_make_golden_passes_ticket_and_base_without_shell_interpolation() -> None:
+    makefile = (golden_check.ROOT / "Makefile").read_text(encoding="utf-8")
+    recipe = makefile.split("\ngolden:", 1)[1].split("\n\n", 1)[0]
+    assert "$(TICKET)" not in recipe and "$(BASE)" not in recipe
+    assert '"$$TICKET"' in recipe and '"$$BASE"' in recipe
