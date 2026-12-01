@@ -1,0 +1,327 @@
+"""E6: prompt rendering, answer parsing and scoring, with no model calls."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+from recount_engine import Household, Options
+
+from evals import e6_llm_baseline as e6
+
+ROOT = Path(__file__).resolve().parents[2]
+QC = ROOT / "data" / "qc" / "raw" / "qc_pub_fy2024.csv"
+needs_qc = pytest.mark.skipif(
+    not QC.exists() and not os.environ.get("RECOUNT_REQUIRE_QC"),
+    reason="QC FY2024 file not downloaded (make qc-download)",
+)
+
+
+def _household(**overrides: Any) -> Household:
+    values: dict[str, Any] = {
+        "fiscal_year": 2024, "area": "contiguous", "unit_size": 3,
+        "elderly_or_disabled_members": 1, "earned_income_cents": 163700,
+        "unearned_income_cents": 50000, "dependent_care_cents": 1250,
+        "child_support_paid_cents": 0, "medical_expenses_cents": 16500,
+        "shelter_costs_cents": 191200, "homeless_shelter_deduction": False,
+        "assets_cents": None, "categorically_eligible": True,
+    }  # fmt: skip
+    return Household(**{**values, **overrides})
+
+
+def _unit(unit_id: str, fsben: int, engine: int, outcome: str = "exact") -> e6.SampledUnit:
+    return e6.SampledUnit(unit_id, _household(), Options(), fsben, engine, outcome)
+
+
+# ---------------------------------------------------------------- prompt
+
+
+def test_the_committed_prompt_has_a_system_prompt_and_a_message_template() -> None:
+    system, template = e6.load_prompt()
+    assert "no tools" in system
+    assert "fiscal year 2024" in template and "48 contiguous States" in template
+    assert "ALLOTMENT: $<dollars>.<cents>" in template
+    assert "FSBEN" not in system + template
+
+
+def test_rendering_states_every_engine_input_in_dollars_and_cents() -> None:
+    _, template = e6.load_prompt()
+    text = e6.render(template, _household(), Options(child_support="deduction"))
+    for expected in (
+        "People in the SNAP unit: 3",
+        "elderly (60 or older) or disabled: 1",
+        "Gross earned income: $1,637.00",
+        "Gross unearned income: $500.00",
+        "Dependent care costs paid: $12.50",
+        "child support paid: $0.00",
+        "$35 threshold): $165.00",
+        "actual utility costs): $1,912.00",
+        "homeless shelter deduction: no",
+        "Countable resources (assets): not recorded",
+        "broad-based categorical eligibility): yes",
+    ):
+        assert expected in text
+    assert "{" not in text and "}" not in text
+
+
+def test_rendering_marks_unknown_and_negative_facts() -> None:
+    _, template = e6.load_prompt()
+    text = e6.render(
+        template,
+        _household(categorically_eligible=None, assets_cents=0, homeless_shelter_deduction=True),
+        Options(),
+    )
+    assert "eligibility): not recorded" in text
+    assert "(assets): $0.00" in text
+    assert "homeless shelter deduction: yes" in text
+    no = e6.render(template, _household(categorically_eligible=False), Options())
+    assert "eligibility): no" in no
+
+
+@pytest.mark.parametrize(
+    ("household", "options"),
+    [
+        (_household(area="hawaii"), Options()),
+        (_household(fiscal_year=2027), Options()),
+        (_household(utilities="state_sua"), Options()),
+        (_household(initial_month=True), Options()),
+        (_household(), Options(net_30pct_rounding="round_allotment_down")),
+        (_household(child_support_paid_cents=100), Options(child_support="exclusion")),
+    ],
+)
+def test_rendering_refuses_facts_the_prompt_cannot_state(
+    household: Household, options: Options
+) -> None:
+    _, template = e6.load_prompt()
+    with pytest.raises(ValueError):
+        e6.render(template, household, options)
+
+
+def test_a_prompt_file_without_two_blocks_is_refused(tmp_path: Path) -> None:
+    bad = tmp_path / "prompt.md"
+    bad.write_text("```text\nonly one\n```\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="two"):
+        e6.load_prompt(bad)
+
+
+# ---------------------------------------------------------------- parsing
+
+
+@pytest.mark.parametrize(
+    ("text", "cents"),
+    [
+        ("Working...\nALLOTMENT: $217.00", 21700),
+        ("ALLOTMENT: $1,751.00\n\n", 175100),
+        ("ALLOTMENT: $1751.05", 175105),
+        ("steps\n**ALLOTMENT: $23.00**", 2300),
+        ("steps\n`ALLOTMENT: $0.00`", 0),
+        ("ALLOTMENT:$45.10", 4510),
+    ],
+)
+def test_parse_reads_the_final_line(text: str, cents: int) -> None:
+    assert e6.parse_answer(text) == cents
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        None,
+        "",
+        "   \n  ",
+        "The allotment is $217.",
+        "ALLOTMENT: $217.00\nHope this helps.",
+        "ALLOTMENT: $217",
+        "ALLOTMENT: 217.00",
+        "ALLOTMENT: $217.0",
+        "ALLOTMENT: $200.00 to $217.00",
+        "ALLOTMENT: $-5.00",
+        "ALLOTMENT: $1,75.00",
+        "allotment: $217.00",
+        "ALLOTMENT: $217.00 per month",
+    ],
+)
+def test_malformed_answers_are_unparseable(text: str | None) -> None:
+    assert e6.parse_answer(text) is None
+
+
+# ---------------------------------------------------------------- sampling
+
+
+def test_draw_is_deterministic_sorted_and_without_replacement() -> None:
+    ids = [str(n) for n in range(1, 1001)]
+    first = e6.draw(ids, seed=7, size=50)
+    assert first == e6.draw(reversed(ids), seed=7, size=50)
+    assert first == sorted(first, key=int) and len(set(first)) == 50
+    assert first != e6.draw(ids, seed=8, size=50)
+
+
+@needs_qc
+def test_the_committed_sample_redraws_from_the_published_seed() -> None:
+    sample, units = e6.load_sample()
+    assert sample["seed"] == e6.SEED and len(units) == e6.SAMPLE_SIZE == 200
+    assert all(u.household.area == "contiguous" for u in units)
+
+
+@needs_qc
+def test_a_tampered_sample_is_refused(tmp_path: Path) -> None:
+    sample = json.loads(e6.SAMPLE.read_text(encoding="utf-8"))
+    sample["unit_ids"][0] = "1"
+    bad = tmp_path / "sample.json"
+    bad.write_text(json.dumps(sample), encoding="utf-8")
+    with pytest.raises(ValueError, match="committed unit ids"):
+        e6.load_sample(bad)
+
+
+# ---------------------------------------------------------------- scoring
+
+
+def test_metrics_count_unparseable_answers_as_wrong() -> None:
+    truth = {"1": 21700, "2": 2300, "3": 50000, "4": 10000}
+    answers: dict[str, int | None] = {"1": 21700, "2": 2700, "3": 48000, "4": None}
+    m = e6.metrics(answers, truth)
+    assert m["units"] == 4 and m["parsed"] == 3 and m["unparseable"] == 1
+    assert m["exact_matches"] == 1 and m["exact_match_rate"] == 0.25
+    assert m["within_5_dollars"] == 2 and m["within_5_dollars_rate"] == 0.5
+    assert m["mean_absolute_error_cents"] == 800  # (0 + 400 + 2000) / 3
+    assert m["mean_signed_error_cents"] == -533  # (0 + 400 - 2000) / 3, half away from zero
+    assert m["max_absolute_error_cents"] == 2000
+    assert m["below_fsben"] == 1 and m["above_fsben"] == 1
+
+
+def test_mean_cents_rounds_half_away_from_zero_in_integers() -> None:
+    assert e6.mean_cents([]) is None
+    assert e6.mean_cents([1, 2]) == 2 and e6.mean_cents([-1, -2]) == -2
+    assert e6.mean_cents([1, 1, 2]) == 1
+
+
+def test_harm_direction_against_the_engine() -> None:
+    engine = {"1": 20000, "2": 20000, "3": 20000, "4": 20000}
+    llm: dict[str, int | None] = {"1": 19900, "2": 20000, "3": 20100, "4": None}
+    h = e6.harm(llm, engine)
+    assert h["llm_pays_less_than_engine"] == 1 and h["llm_pays_less_than_engine_rate"] == 0.25
+    assert h["llm_pays_more_than_engine"] == 1 and h["llm_equals_engine"] == 1
+    assert h["llm_unparseable"] == 1
+
+
+def _records(texts: dict[str, str | None], messages: dict[str, str]) -> dict[str, dict[str, Any]]:
+    return {
+        k: {
+            "id": k,
+            "message_sha256": hashlib.sha256(messages[k].encode()).hexdigest(),
+            "response_sha256": None if text is None else "0" * 64,
+            "answer_text": text,
+            "model_output_tokens": {"model-x": 10},
+            "problems": [] if text is not None else ["timed out"],
+        }
+        for k, text in texts.items()
+    }
+
+
+def _evaluate(texts: dict[str, str | None], prompt_sha: str = "p") -> dict[str, Any]:
+    units = [_unit("1", 21700, 21700), _unit("2", 2300, 2400, "earned rounding")]
+    messages = {"1": "m1", "2": "m2"}
+    sample = {"method": "m", "seed": 1, "size": 2, "frame_units": 9, "sample_sha256": "s",
+              "data_sha256": "d"}  # fmt: skip
+    meta = {"prompt_sha256": "p", "model_requested": "model-x", "cli_version": "1.0"}
+    return e6.evaluate(sample, units, _records(texts, messages), meta, prompt_sha, messages)
+
+
+def test_evaluate_scores_both_answerers_and_computes_the_headline() -> None:
+    report = _evaluate({"1": "x\nALLOTMENT: $217.00", "2": "ALLOTMENT: $20.00"})
+    assert report["status"] == "COMPLETE"
+    assert report["llm"]["exact_matches"] == 1 and report["engine"]["exact_matches"] == 1
+    assert report["llm_vs_engine"]["llm_pays_less_than_engine"] == 1
+    assert report["by_e1_outcome"]["earned rounding"] == {
+        "units": 1,
+        "engine_exact": 0,
+        "llm_exact": 0,
+    }
+    headline = {h["label"]: h for h in report["headline"]}
+    gap = headline["Engine exact-match rate minus LLM exact-match rate"]
+    assert gap["value"] == 0.0 and gap["met"] is False
+    assert headline["Model id"] == {"label": "Model id", "value": "model-x", "unit": "text"}
+    assert all(h["unit"] in {"rate", "count", "cents", "text"} for h in report["headline"])
+
+
+def test_a_missing_response_makes_the_report_incomplete_not_better() -> None:
+    report = _evaluate({"1": "ALLOTMENT: $217.00", "2": None})
+    assert report["status"] == "INCOMPLETE" and report["incomplete_units"] == ["2"]
+    assert report["llm"]["unparseable"] == 1 and report["llm"]["exact_match_rate"] == 0.5
+    assert report["call_errors"] == {"timed out": 1}
+
+
+def test_answers_from_another_prompt_are_refused() -> None:
+    with pytest.raises(ValueError, match="different prompt"):
+        _evaluate({"1": "ALLOTMENT: $217.00", "2": "ALLOTMENT: $23.00"}, prompt_sha="other")
+
+
+# ---------------------------------------------------------------- the call (faked)
+
+
+def _raw(**overrides: Any) -> dict[str, Any]:
+    raw = {
+        "is_error": False, "subtype": "success", "num_turns": 1, "permission_denials": [],
+        "usage": {"server_tool_use": {"web_search_requests": 0, "web_fetch_requests": 0}},
+        "modelUsage": {"model-x": {"outputTokens": 50}}, "result": "ALLOTMENT: $1.00",
+    }  # fmt: skip
+    return {**raw, **overrides}
+
+
+def test_response_checks_reject_tools_errors_and_another_model() -> None:
+    assert e6.response_problems(_raw(), "model-x") == []
+    assert e6.response_problems(_raw(num_turns=3), "model-x")
+    assert e6.response_problems(_raw(is_error=True), "model-x")
+    assert e6.response_problems(_raw(permission_denials=[{"tool": "Bash"}]), "model-x")
+    used = _raw(usage={"server_tool_use": {"web_search_requests": 1}})
+    assert e6.response_problems(used, "model-x")
+    assert e6.response_problems(_raw(), "model-y")
+
+
+def test_cli_command_disables_every_tool() -> None:
+    command = e6.cli_command("cli", "model-x", "system")
+    assert command[command.index("--tools") + 1] == ""
+    assert "--strict-mcp-config" in command and "--safe-mode" in command
+    assert command[command.index("--model") + 1] == "model-x"
+
+
+def test_ask_retries_then_returns_a_clean_answer() -> None:
+    replies = [
+        subprocess.CompletedProcess([], 1, b"", b"rate limited"),
+        subprocess.CompletedProcess([], 0, json.dumps(_raw(is_error=True)).encode(), b""),
+        subprocess.CompletedProcess([], 0, json.dumps(_raw()).encode(), b""),
+    ]
+    sleeps: list[float] = []
+
+    def runner(command: list[str], stdin: str, cwd: Path) -> subprocess.CompletedProcess[bytes]:
+        assert stdin == "message" and not any(cwd.iterdir())
+        return replies.pop(0)
+
+    raw_bytes, raw, problems, attempts = e6.ask(
+        ["cli"], "message", "model-x", runner, sleeps.append
+    )
+    assert raw is not None and raw["result"] == "ALLOTMENT: $1.00" and raw_bytes
+    assert problems == [] and attempts == 3 and sleeps == [30, 90]
+
+
+def test_ask_gives_up_with_the_error_after_the_last_attempt() -> None:
+    def runner(command: list[str], stdin: str, cwd: Path) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess([], 1, b"", b"command not found")
+
+    raw_bytes, raw, problems, attempts = e6.ask(["cli"], "m", "model-x", runner, lambda s: None)
+    assert raw_bytes is None and raw is None and attempts == e6.MAX_ATTEMPTS
+    assert "command not found" in problems[0]
+
+
+def test_answer_records_hash_the_raw_response() -> None:
+    raw = _raw()
+    raw_bytes = json.dumps(raw).encode()
+    record = e6.answer_record("7", "msg", raw_bytes, raw, [], 1)
+    assert record["response_sha256"] == hashlib.sha256(raw_bytes).hexdigest()
+    assert record["message_sha256"] == hashlib.sha256(b"msg").hexdigest()
+    assert record["answer_text"] == "ALLOTMENT: $1.00"
+    assert record["model_output_tokens"] == {"model-x": 50}

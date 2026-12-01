@@ -23,6 +23,8 @@ test-results/
 # Data (raw downloads and generated stores are rebuilt by make targets)
 data/qc/raw/
 data/ledger.duckdb
+# Raw E6 CLI responses; their SHA-256 and answer text are committed in evals/e6/answers.jsonl
+evals/e6/responses/
 *.duckdb.wal
 
 # Secrets and local settings

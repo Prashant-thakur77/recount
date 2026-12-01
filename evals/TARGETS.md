@@ -22,3 +22,21 @@ Known before the run, and therefore not counted as a surprise either way: USDA's
 ## E2 to E7
 
 Targets for E2 to E7 are added here, each in a commit before its eval's first run (SPEC section 9).
+
+## E6: how well does an LLM alone compute the allotment? (QC FY2024, 200 units)
+
+Declared before any E6 model call, in the same commit as the prompt (`evals/e6/prompt.md`) and the sample (`evals/e6/sample.json`), committed 2026-12-02 IST.
+
+Method: 200 units, a simple random sample (not stratified) drawn with seed 302024 from the 42,683 E1-compared units in the 48 contiguous States and DC (`evals/e6/sample.json` lists the ids and the SHA-256 of their engine inputs). Each unit's facts, the same ones the engine receives, are sent to an LLM in one call with no tools, no parameter tables and no answer. The reply's last line must be `ALLOTMENT: $<dollars>.<cents>`; any other last line is unparseable and counts as wrong. Both the LLM's answer and the engine's answer (computed by running the engine) are judged against USDA's `FSBEN` on the same units.
+
+Targets (pass or fail, computed by the runner):
+
+- **Engine exact-cent match** with `FSBEN` on the 200 sampled units: at least **95%** (E1's target, applied to the sample).
+- **The engine's exact-match rate is higher than the LLM's** on the same units. This is the claim E6 tests; if it fails, that goes in `evals/NEGATIVE_RESULTS.md`.
+
+Declared expectations (guesses made before the run; an LLM result better than either is published in `evals/NEGATIVE_RESULTS.md` as a place where the LLM did better than expected):
+
+- LLM exact-cent match with `FSBEN` **below 80%**.
+- LLM within $5 of `FSBEN` **below 95%**.
+
+Reported without a target: mean absolute error in cents (engine and LLM), unparseable answers, and the number of units where the LLM's answer would pay less than the engine's (the harm direction).

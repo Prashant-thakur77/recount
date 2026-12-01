@@ -4,7 +4,7 @@ SHELL := /bin/bash
 UV ?= uv
 PY := $(UV) run --frozen
 
-.PHONY: help setup lint test verify compare web e2e registry regs-fetch params eval qc-download serve ledger-verify controls
+.PHONY: help setup lint test verify compare web e2e registry regs-fetch params eval e6 e6-run qc-download serve ledger-verify controls
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
@@ -48,6 +48,17 @@ params: ## Rebuild FY2027 (COLA memo) and FY2024 (QC Appendix F) parameters, the
 eval: ## Regenerate evals/results/*.json (E1 needs make qc-download first)
 	$(PY) python -m evals.e1_qc_fidelity
 	$(PY) python -m tools.compare_engines --seed $(SEED) --count $(COUNT) --out evals/results/engine_vs_reference.json
+	$(PY) python -m evals.e6_llm_baseline score
+
+e6: ## Score E6 from the committed LLM answers in evals/e6 (no model calls; needs make qc-download)
+	$(PY) python -m evals.e6_llm_baseline score
+
+LLM_CLI ?= claude
+LLM_MODEL ?= claude-opus-5-5
+LLM_CONCURRENCY ?= 2
+e6-run: ## Ask the LLM about every sampled E6 unit not yet answered (LLM_CLI, LLM_MODEL), then score
+	$(PY) python -m evals.e6_llm_baseline run --cli $(LLM_CLI) --model $(LLM_MODEL) --concurrency $(LLM_CONCURRENCY)
+	$(PY) python -m evals.e6_llm_baseline score
 
 qc-download: ## Download the USDA QC FY2024 file, verify its checksum, unpack to data/qc/raw
 	$(PY) python -m tools.qc.download
