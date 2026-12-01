@@ -50,3 +50,11 @@ Before loop 3 the base branch `t/48-reliability` moved (lookback state-machine c
 | Answers can cite the wrong benefit line (recommended) | The allotment is now an amount of the last benefit line only (the minimum top-up, the floor or 30% of net income), not of the maximum allotment. Test: "$673.00" cited to `SNAP.MAX_ALLOTMENT` declines |
 | Corrected inputs retain a false warning (informational) | Editing the household or the question clears the warning. Playwright test added |
 | Household details reach the model provider (still open) | Same stale re-attribution as loop 3: `tool_payload()` has not copied the household since loop 2 (`grep model_dump api/ask.py` finds nothing). Left for the PR review to confirm |
+
+| Loop | Result |
+|---|---|
+| 5 | 0 new, 1 still open, 2 resolved |
+
+Loop 5 found nothing new. The one finding still open, "Household details reach the model provider", describes code removed in loop 2 (`tool_payload()` no longer copies `Household.model_dump()`, and `test_the_tool_result_is_the_engine_output_in_dollars` checks that no `household` block or `categorically_eligible` field reaches the model). The local review keeps it attributed to the old line; the PR review is the arbiter.
+
+Local after loop 5: ruff, ruff format, mypy (strict), pytest and verify 8/8 clean; 25 Playwright tests pass; `docker build .` succeeds and the container answers `/api/health` ok and `POST /api/ask` 503 not_configured.
