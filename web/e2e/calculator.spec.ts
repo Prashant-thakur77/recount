@@ -69,3 +69,77 @@ test("an ineligible result also lists what is unknown", async ({ page }) => {
   await expect(page.getByText(/gross income above the 130% limit/)).toBeVisible();
   await expect(page.getByText(/assets unknown/)).toBeVisible();
 });
+
+test("a misplaced thousands separator is an error, never another amount", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Earned income", { exact: true }).fill("1,50");
+  await page.getByRole("button", { name: "Calculate" }).click();
+  await expect(page.getByRole("alert")).toContainText("Earned income");
+  await expect(page.getByTestId("allotment")).toHaveCount(0);
+});
+
+test("grouped thousands and a dollar sign are read as typed", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("People in the household").fill("1");
+  await page.getByLabel("Unearned income").fill(" $1,200.00 ");
+  await page.getByLabel("Countable assets").fill("0");
+  await page.getByRole("button", { name: "Calculate" }).click();
+  await expect(page.getByTestId("allotment")).toHaveText("$25.00 / month");
+});
+
+test("editing a household clears the result worked out for the old inputs", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Start from a demo household").selectOption("cbpp-3person-fy2027");
+  await expect(page.getByTestId("allotment")).toHaveText("$673.00 / month");
+  await page.getByLabel("Earned income", { exact: true }).fill("100");
+  await expect(page.getByTestId("allotment")).toHaveCount(0);
+});
+
+test("a calculation still in flight never appears beside edited inputs", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/calc", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/");
+  await page.getByLabel("Start from a demo household").selectOption("cbpp-3person-fy2027");
+  await page.getByLabel("Earned income", { exact: true }).fill("100");
+  await expect(page.getByRole("button", { name: "Calculate" })).toBeEnabled();
+
+  const answered = page.waitForResponse("**/api/calc");
+  release();
+  await answered;
+  await page.waitForTimeout(300); // give React time to show the stale answer, if it would
+  await expect(page.getByTestId("allotment")).toHaveCount(0);
+});
+
+test("a demo household's special facts and State options are sent, not replaced by defaults", async ({ page }) => {
+  await page.route("**/api/demo/fixtures", async (route) => {
+    const response = await route.fetch();
+    const fixtures = await response.json();
+    const base = fixtures[0];
+    const special = {
+      ...base,
+      id: "special-facts",
+      title: "Household with special facts",
+      household: { ...base.household, fiscal_year: 2026, program: "mfip", utilities: "state_sua", initial_month: true },
+      options: { ...base.options, income_rounding: "state_tanf_procedure" },
+    };
+    await route.fulfill({ response, json: [...fixtures, special] });
+  });
+  await page.goto("/");
+  const sent = page.waitForRequest("**/api/calc");
+  await page.getByLabel("Start from a demo household").selectOption("special-facts");
+  const body = (await sent).postDataJSON();
+  expect(body.household).toMatchObject({ fiscal_year: 2026, program: "mfip", utilities: "state_sua", initial_month: true });
+  expect(body.options).toMatchObject({ income_rounding: "state_tanf_procedure" });
+
+  await expect(page.getByText("Cannot be settled by the federal formula")).toBeVisible();
+  await expect(page.getByText(/Minnesota Family Investment Program/)).toBeVisible();
+  await expect(page.getByLabel("Program")).toHaveValue("mfip");
+  await expect(page.getByLabel("Utility costs")).toHaveValue("state_sua");
+  await expect(page.getByLabel(/initial month/i)).toBeChecked();
+  await expect(page.getByLabel("Rounding of income")).toHaveValue("state_tanf_procedure");
+  await expect(page.getByText(/Fiscal year 2026/)).toBeVisible();
+});
