@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fcntl
 import os
+import shutil
 from pathlib import Path
 
 import pytest
@@ -20,7 +21,7 @@ def test_snapshot_is_published_by_switching_a_symlink(tmp_path: Path) -> None:
     assert first.exists(), "the snapshot just replaced is kept for readers still using it"
     third = fetch_ecfr.write_snapshot(out, {"a.xml": b"third", "CHECKSUMS": b"third"})
     assert not first.exists() and second.exists() and third.exists()
-    assert sorted(p.name for p in tmp_path.iterdir()) == [".ecfr.lock", "ecfr", "ecfr-snapshots"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["ecfr", "ecfr-snapshots"]
 
 
 def test_failed_write_leaves_current_snapshot(
@@ -207,16 +208,72 @@ def test_required_citations_come_from_the_registry_sources() -> None:
     assert "7 CFR 273.10(e)(2)(ii)(A)(1)" in needed["273.10"]
 
 
-def test_reader_on_a_read_only_checkout_needs_no_lock(tmp_path: Path) -> None:
+def test_damaged_snapshot_is_rewritten_on_refetch(tmp_path: Path) -> None:
+    out = tmp_path / "ecfr"
+    target = fetch_ecfr.write_snapshot(out, {"a.xml": b"good"})
+    (target / "a.xml").write_bytes(b"damaged")
+    again = fetch_ecfr.write_snapshot(out, {"a.xml": b"good"})
+    assert again != target, "the repaired copy is published under a fresh name"
+    assert (out / "a.xml").read_bytes() == b"good"
+
+
+def test_oversized_gzip_is_refused() -> None:
+    import gzip
+
+    bomb = gzip.compress(b"\0" * (2 * 1024 * 1024))
+    with pytest.raises(fetch_ecfr.DownloadTooLarge):
+        fetch_ecfr.gunzip_limited(bomb, 1024 * 1024)
+    assert fetch_ecfr.gunzip_limited(gzip.compress(b"<?xml?>"), 1024) == b"<?xml?>"
+
+
+def test_reader_on_a_read_only_checkout_still_takes_the_shared_lock(tmp_path: Path) -> None:
     from tools.regs.sources import snapshot_lock
 
     out = tmp_path / "ro" / "ecfr"
     out.parent.mkdir()
     out.parent.chmod(0o555)
+    calls: list[int] = []
+    real = fcntl.flock
+
+    def recording_flock(fd: int, op: int) -> None:
+        calls.append(op)
+        real(fd, op)
+
     try:
-        with snapshot_lock(out, exclusive=False):
-            pass
-        with pytest.raises(OSError), snapshot_lock(out, exclusive=True):
-            pass
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(fcntl, "flock", recording_flock)
+            with snapshot_lock(out, exclusive=False):
+                pass
     finally:
         out.parent.chmod(0o755)
+    assert calls[0] == fcntl.LOCK_SH
+
+
+def test_truncated_gzip_is_refused() -> None:
+    import gzip
+
+    whole = gzip.compress(b"<?xml version='1.0'?><DIV8 N='273.9'/>" * 50)
+    with pytest.raises(fetch_ecfr.IncompleteDownload):
+        fetch_ecfr.gunzip_limited(whole[:-12], 1024 * 1024)
+
+
+def test_a_file_where_the_snapshot_directory_belongs_is_replaced(tmp_path: Path) -> None:
+    out = tmp_path / "ecfr"
+    target = fetch_ecfr.write_snapshot(out, {"a.xml": b"good"})
+    shutil.rmtree(target)
+    target.write_bytes(b"not a directory")
+    again = fetch_ecfr.write_snapshot(out, {"a.xml": b"good"})
+    assert again.is_dir() and (out / "a.xml").read_bytes() == b"good"
+
+
+def test_repair_never_deletes_the_live_snapshot_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "ecfr"
+    target = fetch_ecfr.write_snapshot(out, {"a.xml": b"good"})
+    (target / "a.xml").write_bytes(b"damaged")
+    monkeypatch.setattr(os, "replace", lambda src, dst: (_ for _ in ()).throw(OSError("x")))
+    with pytest.raises(OSError):
+        fetch_ecfr.write_snapshot(out, {"a.xml": b"good"})
+    monkeypatch.undo()
+    assert (out / "a.xml").read_bytes() == b"damaged", "the live link still resolves"

@@ -10,13 +10,14 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import gzip
 import hashlib
 import os
 import shutil
 import sys
 import tempfile
 import urllib.request
+import uuid
+import zlib
 from pathlib import Path
 
 import yaml
@@ -27,14 +28,42 @@ from tools.regs.sources import API, READER, SECTIONS, snapshot_lock
 USER_AGENT = "recount-registry-builder"
 
 
+# One section of 7 CFR 273 is well under 1 MB of XML; anything far larger is not a section.
+MAX_DOWNLOAD_BYTES = 8 * 1024 * 1024
+MAX_SECTION_BYTES = 8 * 1024 * 1024
+
+
+class DownloadTooLarge(ValueError):
+    pass
+
+
+class IncompleteDownload(ValueError):
+    pass
+
+
 def fetch(url: str) -> bytes:
+    """Download one section, refusing a response or a decompressed body over the size limits."""
     request = urllib.request.Request(
         url, headers={"Accept-Encoding": "gzip", "User-Agent": USER_AGENT}
     )
     with urllib.request.urlopen(request, timeout=60) as response:
-        body: bytes = response.read()
+        body: bytes = response.read(MAX_DOWNLOAD_BYTES + 1)
+        if len(body) > MAX_DOWNLOAD_BYTES:
+            raise DownloadTooLarge(f"{url}: response exceeds {MAX_DOWNLOAD_BYTES} bytes")
         if response.headers.get("Content-Encoding") == "gzip":
-            body = gzip.decompress(body)
+            body = gunzip_limited(body, MAX_SECTION_BYTES)
+    return body
+
+
+def gunzip_limited(data: bytes, limit: int) -> bytes:
+    """Decompress gzip data, refusing output larger than `limit` bytes."""
+    decompressor = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS)
+    body = decompressor.decompress(data, limit + 1)
+    if len(body) > limit or decompressor.unconsumed_tail:
+        raise DownloadTooLarge(f"decompressed response exceeds {limit} bytes")
+    if not decompressor.eof:
+        # The stream ended before its trailer, so its CRC and length were never checked.
+        raise IncompleteDownload("gzip response is truncated")
     return body
 
 
@@ -64,6 +93,13 @@ def write_snapshot(out: Path, files: dict[str, bytes]) -> Path:
         return _publish(out, snapshots, files)
 
 
+def _matches(directory: Path, files: dict[str, bytes]) -> bool:
+    present = {p.name for p in directory.iterdir()}
+    if present != set(files):
+        return False
+    return all((directory / name).read_bytes() == data for name, data in files.items())
+
+
 def _publish(out: Path, snapshots: Path, files: dict[str, bytes]) -> Path:
     parent = out.parent
     digest = hashlib.sha256()
@@ -71,6 +107,13 @@ def _publish(out: Path, snapshots: Path, files: dict[str, bytes]) -> Path:
         digest.update(name.encode() + b"\0" + hashlib.sha256(files[name]).digest())
     target = snapshots / digest.hexdigest()[:16]
 
+    if target.exists() or target.is_symlink():
+        intact = target.is_dir() and not target.is_symlink() and _matches(target, files)
+        if not intact:
+            # Something damaged sits at this snapshot's name, and it may be the live snapshot.
+            # Never delete it here: publish the good copy under a fresh name, switch the link,
+            # and let the cleanup below remove the damaged one once it is no longer live.
+            target = snapshots / f"{target.name}-{uuid.uuid4().hex[:8]}"
     if not target.exists():
         staging = Path(tempfile.mkdtemp(prefix=".partial-", dir=snapshots))
         try:
@@ -94,7 +137,10 @@ def _publish(out: Path, snapshots: Path, files: dict[str, bytes]) -> Path:
     keep = {live, target.resolve()} | ({previous} if previous else set())
     for old in snapshots.iterdir():
         if old.resolve() not in keep:
-            shutil.rmtree(old, ignore_errors=True)
+            if old.is_dir() and not old.is_symlink():
+                shutil.rmtree(old, ignore_errors=True)
+            else:
+                old.unlink(missing_ok=True)
     return target
 
 

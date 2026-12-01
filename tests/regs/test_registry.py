@@ -206,3 +206,12 @@ def test_every_excerpt_line_is_a_whole_paragraph_of_the_raw_xml() -> None:
             assert line in paragraphs[name], (entry["id"], line[:60])
         last = "(" + entry["citation"].rsplit("(", 1)[1]
         assert last in lines[0][:300], (entry["id"], last)
+
+
+@pytest.mark.parametrize(
+    "content", ["entries: 5\n", "- a\n", "entries:\n  - id: REG-273.9-x\n", "entries:\n  - 7\n"]
+)
+def test_malformed_sources_file_is_reported(repo_copy: Path, content: str) -> None:
+    (repo_copy / "regs" / "registry.sources.yaml").write_text(content, encoding="utf-8")
+    messages = [v.message for v in check_registry(repo_copy)]
+    assert any("cannot rebuild registry" in m for m in messages)

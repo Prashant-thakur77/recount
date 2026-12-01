@@ -31,7 +31,7 @@ entries:
   source_sha256: 3ffcd7414c0bec230772393aa497b4ef17c810e5df07e9d3b6d6020d533aa886
 - id: REG-273.9-a-1-i
   citation: 7 CFR 273.9(a)(1)(i)
-  title: Gross income standard, 48 States and DC
+  title: Gross income standard, 48 States, DC, Guam and the Virgin Islands
   text: (i) The income eligibility standards for the 48 contiguous States and the District of Columbia,
     Guam and the Virgin Islands shall be 130 percent of the Federal income poverty levels for the 48 contiguous
     States and the District of Columbia.
@@ -62,7 +62,7 @@ entries:
   source_sha256: 2844334a27728b7bf87ee638b1f5d4f0d99b82e131821379440778fbb8cd588c
 - id: REG-273.9-a-2-i
   citation: 7 CFR 273.9(a)(2)(i)
-  title: Net income standard, 48 States and DC
+  title: Net income standard, 48 States, DC, Guam and the Virgin Islands
   text: (i) The income eligibility standards for the 48 contiguous States and the District of Columbia,
     Guam and the Virgin Islands shall be the Federal income poverty levels for the 48 contiguous States
     and the District of Columbia.

@@ -152,6 +152,7 @@ def parse_section(xml_path: Path) -> tuple[str, str, list[Paragraph]]:
 
     paragraphs: list[Paragraph] = []
     path: list[tuple[int, str]] = []
+    previous_text: str | None = None
     for p in root.iter("P"):
         text = paragraph_text(p)
         markers = _leading_markers(_inner_xml(p))
@@ -160,12 +161,25 @@ def parse_section(xml_path: Path) -> tuple[str, str, list[Paragraph]]:
             # paragraph that is currently open.
             if path:
                 paragraphs.append(Paragraph(section, tuple(v for _, v in path), text))
+            previous_text = text
             continue
         for marker, has_heading in markers:
             level = _level_for(marker, path, has_heading)
-            path = [(lv, v) for lv, v in path if lv < level]
-            path.append((level, marker))
+            opened = {lv for lv, _ in path}
+            parent = [(lv, v) for lv, v in path if lv < level]
+            # "(1) Earned income shall include: (i) All wages ..." then a paragraph "(ii) ...":
+            # the inline "(i)" is citable too, and its text is the paragraph that contains it.
+            if (
+                level in (3, 6)
+                and level not in opened
+                and _ROMAN.get(marker, 0) > 1
+                and previous_text is not None
+                and "(i) " in previous_text
+            ):
+                paragraphs.append(Paragraph(section, (*(v for _, v in parent), "i"), previous_text))
+            path = [*parent, (level, marker)]
             paragraphs.append(Paragraph(section, tuple(v for _, v in path), text))
+        previous_text = text
     return section, heading, paragraphs
 
 

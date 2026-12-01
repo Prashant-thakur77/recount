@@ -79,3 +79,20 @@ The engine's asset test must cite 7 CFR 273.8, which was not saved. It is now pa
 Local loops on this work: trace for loop 8 found 4 (verbatim test reused the parser; incomplete downloads could publish; cleanup could race a slow reader; wrongly shaped `SOURCE.yaml` crashed verification). Fixed: an independent verbatim test over the raw XML; the fetcher requires every citation in `registry.sources.yaml`; readers hold a shared lock and refresh plus cleanup an exclusive one (a test shows a refresh waits for a reader); metadata shape errors are reported. Loop 9 found 1 more (read-only checkouts cannot take the lock), fixed: readers skip the lock when the lock file cannot be created. Loop 9 listed the four loop-8 findings as still open at their old line numbers; each has a fix and a test, so the local loop stopped and the PR review takes over.
 
 Local checks: `make lint` clean, `make test` 95 passed, `make verify` 4/4, registry up to date (51 entries).
+
+## PR review of `45a6956` (5 findings) and follow-up local loops 10 and 11
+
+| Finding | Fix |
+|---|---|
+| Readers can race a regulation refresh | The lock is now an `flock` on the `regs` directory through a read-only descriptor: every reader takes the shared lock without write access, and no lock file exists |
+| Refetching cannot repair damaged rules | A snapshot whose bytes no longer match is never reused. The good copy is published under a fresh name, the link is switched, and the damaged one is cleaned up once no longer live |
+| Territory income standards appear absent | Titles of 273.9(a)(1)(i) and (a)(2)(i) name Guam and the Virgin Islands |
+| Oversized downloads exhaust fetch memory | Responses capped at 8 MB, and gzip output capped at 8 MB |
+| The first wage rule cannot be cited | The parser indexes an inline first item (273.9(b)(1)(i)) with the paragraph that contains it |
+| (local) Incomplete gzip downloads can be saved | A gzip stream must reach its trailer, so its CRC is checked |
+| (local) A damaged snapshot can block refresh | A non-directory at a snapshot path is treated as damaged |
+| (local) Failed repairs break the live snapshot | Repairs no longer delete anything before the new copy is live (test) |
+| (local) Refreshes can leave the registry stale | `make regs-fetch` rebuilds the registry after fetching |
+| (local) Bad source entries crash verification | A malformed `registry.sources.yaml` is reported as a violation (tests) |
+
+Loop 11 again listed three loop-10 findings as still open at their old line numbers; each has a fix and a test. Handed to the PR review. Local checks: 106 passed, 4/4 invariants, registry up to date.

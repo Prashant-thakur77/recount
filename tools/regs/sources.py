@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -16,30 +17,29 @@ READER = "https://www.ecfr.gov/on/{date}/title-7/section-{section}"
 def snapshot_lock(out: Path, *, exclusive: bool) -> Iterator[None]:
     """Hold the snapshot lock: shared for readers, exclusive for a refresh and its cleanup.
 
-    A refresh can only delete an old snapshot once no reader holds the shared lock, so a build
-    or check never loses the snapshot it resolved. On systems without fcntl this is a no-op.
+    The lock is taken on the directory that holds the snapshots (`out.parent`) through a
+    read-only descriptor, so every reader can take it without write access and no lock file is
+    needed. A refresh can only delete an old snapshot once no reader holds the shared lock. On
+    systems without fcntl this is a no-op.
     """
     try:
         import fcntl
     except ImportError:  # not POSIX: there is no concurrent refresh to guard against here
         yield
         return
-    lock_path = out.parent / f".{out.name}.lock"
-    try:
-        if exclusive:
-            out.parent.mkdir(parents=True, exist_ok=True)
-        handle = open(lock_path, "a")  # noqa: SIM115 - closed in the finally below
-    except OSError:
-        if exclusive:
-            raise
-        # A read-only checkout cannot be refreshed, so a reader there needs no lock.
+    if exclusive:
+        out.parent.mkdir(parents=True, exist_ok=True)
+    elif not out.parent.is_dir():
+        # Nothing has been published here, so there is no snapshot a refresh could remove;
+        # the reader goes on and reports the missing files itself.
         yield
         return
+    descriptor = os.open(out.parent, os.O_RDONLY)
     try:
-        fcntl.flock(handle, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        fcntl.flock(descriptor, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
         try:
             yield
         finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+            fcntl.flock(descriptor, fcntl.LOCK_UN)
     finally:
-        handle.close()
+        os.close(descriptor)

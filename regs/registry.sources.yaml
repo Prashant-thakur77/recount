@@ -13,7 +13,7 @@ entries:
   # 7 CFR 273.9: income standards
   - id: REG-273.9-a-1-i
     citation: 7 CFR 273.9(a)(1)(i)
-    title: Gross income standard, 48 States and DC
+    title: Gross income standard, 48 States, DC, Guam and the Virgin Islands
   - id: REG-273.9-a-1-ii
     citation: 7 CFR 273.9(a)(1)(ii)
     title: Gross income standard, Alaska
@@ -22,7 +22,7 @@ entries:
     title: Gross income standard, Hawaii
   - id: REG-273.9-a-2-i
     citation: 7 CFR 273.9(a)(2)(i)
-    title: Net income standard, 48 States and DC
+    title: Net income standard, 48 States, DC, Guam and the Virgin Islands
   - id: REG-273.9-a-2-ii
     citation: 7 CFR 273.9(a)(2)(ii)
     title: Net income standard, Alaska

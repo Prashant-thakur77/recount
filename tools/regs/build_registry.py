@@ -145,7 +145,16 @@ def build_entries(regs_dir: Path) -> list[dict[str, Any]]:
 
 
 def _build_entries(regs_dir: Path) -> list[dict[str, Any]]:
-    sources = yaml.safe_load((regs_dir / SOURCES_FILE).read_text(encoding="utf-8"))["entries"]
+    loaded = yaml.safe_load((regs_dir / SOURCES_FILE).read_text(encoding="utf-8"))
+    sources = loaded.get("entries") if isinstance(loaded, dict) else None
+    if not isinstance(sources, list):
+        raise RegistryError(f"{SOURCES_FILE} must hold an 'entries' list")
+    for position, source in enumerate(sources, start=1):
+        if not isinstance(source, dict) or any(
+            not isinstance(source.get(key), str) or not source[key]
+            for key in ("id", "citation", "title")
+        ):
+            raise RegistryError(f"{SOURCES_FILE} entry {position} needs id, citation and title")
     sections = load_sections(regs_dir)
     entries: list[dict[str, Any]] = []
     seen: set[str] = set()

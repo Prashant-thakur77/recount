@@ -115,3 +115,22 @@ def test_roman_i_after_letter_h_is_told_apart_by_heading(tmp_path: Path) -> None
     assert index["7 CFR 273.95(h)(2)(i)"] == "(i) Excluded items;"
     assert index["7 CFR 273.95(h)(2)(ii)"] == "(ii) Fair sales."
     assert index["7 CFR 273.95(i)(1)"].startswith("(i) Non-household members.")
+
+
+def test_inline_first_item_is_citable(tmp_path: Path) -> None:
+    path = tmp_path / "273.94.xml"
+    path.write_text(
+        '<DIV8 N="273.94"><HEAD>x</HEAD><P>(b) <I>Income.</I> Defined.</P>'
+        "<P>(1) Earned income shall include: (i) All wages.</P><P>(ii) Self-employment.</P>"
+        "</DIV8>",
+        encoding="utf-8",
+    )
+    index = index_paragraphs(parse_section(path)[2])
+    assert index["7 CFR 273.94(b)(1)(i)"] == "(1) Earned income shall include: (i) All wages."
+    assert index["7 CFR 273.94(b)(1)(ii)"] == "(ii) Self-employment."
+
+
+def test_real_wage_paragraph_is_citable() -> None:
+    root = Path(__file__).resolve().parents[2]
+    index = index_paragraphs(parse_section(root / "regs" / "ecfr" / "273.9.xml")[2])
+    assert "(i) All wages and salaries of an employee" in index["7 CFR 273.9(b)(1)(i)"]
