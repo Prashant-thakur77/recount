@@ -22,8 +22,10 @@ _LINK = re.compile(
     r"(?<![\w-])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+#(\d+)\b", re.IGNORECASE
 )
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
-_FENCE = re.compile(r"^(`{3,}|~{3,}).*?^\1[ \t]*$", re.DOTALL | re.MULTILINE)
-_INLINE_CODE = re.compile(r"`[^`\n]*`")
+# CommonMark: a fence may be indented up to three spaces and closes with the same character at
+# least as many times; an inline code span closes with a run of exactly as many backticks.
+_FENCE = re.compile(r"^ {0,3}(([`~])\2{2,}).*?^ {0,3}\1\2*[ \t]*$", re.DOTALL | re.MULTILINE)
+_INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)", re.DOTALL)
 
 
 def linked_issues(body: str | None) -> list[int]:
@@ -65,6 +67,22 @@ def pr_context(repo: str, pr: int) -> dict[str, Any]:
     }
 
 
+def event_context(event_path: Path) -> dict[str, Any]:
+    """The same document from the workflow's event payload, without any token: the linked
+    issue numbers are known, their labels are not (`labels_known` is false), so no label can
+    excuse a reduction and the author counts as an agent."""
+    event = json.loads(event_path.read_text(encoding="utf-8"))
+    pr = event["pull_request"]
+    user = pr.get("user") or {}
+    return {
+        "repo": str((event.get("repository") or {}).get("full_name") or ""),
+        "pr": int(pr["number"]),
+        "author": {"login": str(user.get("login") or ""), "is_bot": user.get("type") == "Bot"},
+        "issues": {str(n): [] for n in linked_issues(pr.get("body"))},
+        "labels_known": False,
+    }
+
+
 def issue_labels(context: Mapping[str, Any] | None) -> dict[int, set[str]]:
     """Linked issue number -> its labels, from a `pr_context` document (empty when None)."""
     if not context:
@@ -88,8 +106,11 @@ def main(argv: list[str] | None = None) -> int:
     context.add_argument("--repo", required=True)
     context.add_argument("--pr", type=int, required=True)
     context.add_argument("--out", type=Path, required=True)
+    event = sub.add_parser("event", help="the same, from the event payload, without a token")
+    event.add_argument("--event", type=Path, required=True)
+    event.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
-    data = pr_context(args.repo, args.pr)
+    data = event_context(args.event) if args.command == "event" else pr_context(args.repo, args.pr)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(data, indent=2))

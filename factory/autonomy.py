@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from collections.abc import Iterable, Mapping
@@ -48,7 +49,7 @@ GUARDED = (
 )
 ANSWER_KEYS = "evals/answer_keys/"
 WORKFLOWS = ".github/workflows/"
-HANDS_OFF_DIRS = ("docs/", "evidence/", "web/", "tests/")
+HANDS_OFF_DIRS = ("docs/", "web/", "tests/")
 TEST_DIR_NAMES = frozenset({"tests", "test", "__tests__"})
 AGENT_LABELS = frozenset({"ready-for-agent", "agent-working"})
 MAX_PATHS_SHOWN = 25
@@ -168,8 +169,19 @@ def _triggers(doc: Mapping[Any, Any]) -> dict[str, Any]:
     return {str(event): config or {} for event, config in on.items()}
 
 
-def _truthy(value: Any) -> bool:
-    return value is True or (isinstance(value, str) and value.strip().lower() not in ("", "false"))
+def _never(value: Any) -> bool:
+    """A `continue-on-error` value that is certainly off: unset, false, or `${{ false }}`."""
+    if value is None or value is False:
+        return True
+    text = re.sub(r"\s+", "", str(value)).lower()
+    return text in ("", "false", "${{false}}")
+
+
+def _newly_ignores_errors(old: Any, new: Any) -> bool:
+    """`continue-on-error` changed to a value that may be on. An expression counts as possibly
+    on, since it can evaluate to true, so any change away from a certainly-off value, or from
+    one expression to another, is caught."""
+    return old != new and not _never(new)
 
 
 def _step_key(step: Mapping[str, Any]) -> str:
@@ -187,12 +199,21 @@ def _step_key(step: Mapping[str, Any]) -> str:
 WORKFLOW_SETTINGS = ("env", "defaults")
 JOB_SETTINGS = (
     "env", "defaults", "strategy", "container", "services", "timeout-minutes", "runs-on", "needs",
+    # A job that calls a reusable workflow: its target and its inputs.
+    "uses", "with", "secrets",
 )  # fmt: skip
 STEP_SETTINGS = ("with", "env", "working-directory", "shell", "timeout-minutes")
 
 
 def _changed(old: Mapping[str, Any], new: Mapping[str, Any], keys: Iterable[str]) -> list[str]:
     return [key for key in keys if old.get(key) != new.get(key)]
+
+
+_SHA = re.compile(r"@[0-9a-f]{40}$")
+
+
+def _pinned(step: Mapping[str, Any]) -> bool:
+    return "uses" in step and bool(_SHA.search(str(step["uses"]).split()[0]))
 
 
 def _steps(job: Mapping[str, Any]) -> list[Mapping[str, Any]]:
@@ -206,8 +227,9 @@ def workflow_weakenings(base: Mapping[str, str], head: Mapping[str, str | None])
     `base` maps each workflow path to its text at the base commit; `head` maps the same paths to
     their text at the head (None when deleted). A removed workflow, trigger or job; a changed
     trigger filter, condition, environment or runner setting; a new `continue-on-error`; and a
-    removed or edited step command or step input each count: any of them can turn a failing check
-    green. Adding jobs or steps does not, and neither does re-pinning the same action.
+    removed, edited or reordered step, step input or command; and an action that was pinned to a
+    commit SHA and no longer is, each count: any of them can turn a failing check green. Adding
+    jobs or steps does not, and neither does re-pinning the same action to another SHA.
     """
     found: list[str] = []
     for path, base_text in sorted(base.items()):
@@ -233,17 +255,18 @@ def workflow_weakenings(base: Mapping[str, str], head: Mapping[str, str | None])
             if not isinstance(new_job, dict):
                 found.append(f"{where} was removed")
                 continue
-            if _truthy(new_job.get("continue-on-error")) and not _truthy(
-                job.get("continue-on-error")
+            if _newly_ignores_errors(
+                job.get("continue-on-error"), new_job.get("continue-on-error")
             ):
                 found.append(f"{where} now continues on error")
             if new_job.get("if") != job.get("if"):
                 found.append(f"{where} changed its `if:` condition")
             for key in _changed(job, new_job, JOB_SETTINGS):
                 found.append(f"{where} changed its `{key}`")
-            new_steps: dict[str, list[Mapping[str, Any]]] = {}
-            for step in _steps(new_job):
-                new_steps.setdefault(_step_key(step), []).append(step)
+            new_steps: dict[str, list[tuple[int, Mapping[str, Any]]]] = {}
+            for index, step in enumerate(_steps(new_job)):
+                new_steps.setdefault(_step_key(step), []).append((index, step))
+            last_index = -1
             for step in _steps(job):
                 key = _step_key(step)
                 matches = new_steps.get(key)
@@ -251,11 +274,18 @@ def workflow_weakenings(base: Mapping[str, str], head: Mapping[str, str | None])
                 if not matches:
                     found.append(f"{where} lost or edited the step `{label}`")
                     continue
-                twin = matches.pop(0)
+                index, twin = matches.pop(0)
+                # Existing steps keep their order (a rollback moved before the deploy never runs
+                # when it should); new steps may go anywhere.
+                if index < last_index:
+                    found.append(f"{where} moved the step `{label}` earlier")
+                last_index = max(last_index, index)
+                if _pinned(step) and not _pinned(twin):
+                    found.append(f"{where} step `{label}` is no longer pinned to a commit SHA")
                 if twin.get("if") != step.get("if"):
                     found.append(f"{where} changed the `if:` of step `{label}`")
-                if _truthy(twin.get("continue-on-error")) and not _truthy(
-                    step.get("continue-on-error")
+                if _newly_ignores_errors(
+                    step.get("continue-on-error"), twin.get("continue-on-error")
                 ):
                     found.append(f"{where} step `{label}` now continues on error")
                 for key in _changed(step, twin, STEP_SETTINGS):
@@ -277,10 +307,18 @@ def check_evidence(
     compare: Mapping[str, Any] | None,
     e1: Mapping[str, Any] | None,
     baseline: Mapping[str, Any] | None,
+    expected: Mapping[str, bool] | None = None,
 ) -> None:
+    """Golden, engine-vs-reference and E1 below the bar raise to SUPERVISED; so does a report
+    that was asked for (`expected`) but never written."""
+    expected = expected or {}
     golden = (delta or {}).get("golden")
     if golden and golden["passed"] != golden["total"]:
         assessment.raise_to(Level.SUPERVISED, f"golden {golden['passed']}/{golden['total']}")
+    if compare is None and expected.get("compare"):
+        assessment.raise_to(Level.SUPERVISED, "no engine-vs-reference report (the run failed)")
+    if e1 is None and expected.get("e1"):
+        assessment.raise_to(Level.SUPERVISED, "no QC fidelity report (the run failed)")
     if compare and compare.get("disagree"):
         assessment.raise_to(
             Level.SUPERVISED, f"engine vs reference: {compare['disagree']} disagreements"
@@ -305,6 +343,8 @@ class Context:
     compare: Mapping[str, Any] | None = None
     e1: Mapping[str, Any] | None = None
     baseline: Mapping[str, Any] | None = None
+    # Reports the run asked for: a missing one means its producer crashed.
+    expected: Mapping[str, bool] = field(default_factory=dict)
 
 
 def assess(
@@ -321,7 +361,14 @@ def assess(
     check_delta(assessment, context.delta)
     check_answer_keys(assessment, context.changed, agent)
     check_workflows(assessment, weakenings)
-    check_evidence(assessment, context.delta, context.compare, context.e1, context.baseline)
+    check_evidence(
+        assessment,
+        context.delta,
+        context.compare,
+        context.e1,
+        context.baseline,
+        context.expected,
+    )
     if not assessment.reasons:
         assessment.reasons.append((Level.HANDS_OFF, "docs, UI or tests only"))
     return assessment
@@ -447,13 +494,14 @@ def main(argv: list[str] | None = None) -> int:
         delta=_read_json(args.delta),
         compare=_read_json(args.compare),
         e1=_read_json(args.e1),
+        expected={"compare": args.compare is not None, "e1": args.e1 is not None},
         baseline=_read_json(args.baseline),
     )
     assessment = assess(
         context,
         workflow_weakenings(*workflow_texts(args.base, args.head)),
-        # Without the PR context the author is unknown: assume an agent, the stricter case.
-        agent=is_agent(author_is_bot, labels) if pr else True,
+        # Without the PR context or its labels the author is unknown: assume an agent (stricter).
+        agent=is_agent(author_is_bot, labels) if pr.get("labels_known", bool(pr)) else True,
         at_least=Level[args.at_least],
     )
     card = render_card(context, assessment)

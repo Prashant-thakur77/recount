@@ -16,9 +16,13 @@ export interface Household {
   homeless_shelter_deduction: boolean;
   assets_cents: number | null;
   categorically_eligible: boolean | null;
+  program: "regular" | "mfip" | "ssi_cap";
+  utilities: "actual" | "state_sua";
+  initial_month: boolean;
 }
 
 export interface Options {
+  income_rounding: "whole_dollars" | "state_tanf_procedure";
   net_30pct_rounding: "round_30pct_up" | "round_allotment_down";
   child_support: "deduction" | "exclusion" | null;
 }

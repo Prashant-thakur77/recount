@@ -30,6 +30,38 @@ Command: `qodo review --base origin/t/25-reference-shelter-rounding --ticket <ti
 
 The PR's engine and its engine-vs-reference and E1 numbers run on the same runner as the later proof-card step. A deliberately malicious engine change could tamper with that runner. No token is present there, `engine/**` stays a guarded path that needs a human, and the comments job runs on a fresh runner.
 
+## PR review on #36 (Qodo, head `a0bb81e`) and local loops 4 to 7
+
+The base branch moved while this PR was open (the stack below it was merged down into `t/25-reference-shelter-rounding`). Loop 4 compared the old branch with the new base, so it reported the base's own new commits as removals (11 findings, all about files this PR never touched). `origin/t/25-reference-shelter-rounding` was merged into this branch (`1de116c`) and the loop was rerun.
+
+| Loop | Result | Trace |
+|---|---|---|
+| 4 | invalid: the base had moved, 11 findings about the base's own commits | not recorded (run against a stale merge) |
+| 5 | 5 new, 11 resolved (after the merge) | `80fac0ad69d9624d903610f24f8ab56c` |
+| 6 | 1 new, 1 still open (stale), 4 resolved | `0960955429705fd16684008df4707377` |
+| 7 | 0 new, 1 resolved, 1 still open (the stale bootstrap finding). The summary asked to compare `continue-on-error` values directly, which was then done (test) | `d2632bdc94e5b948e816595d25eab2b2` |
+
+| Finding | Where found | Fix |
+|---|---|---|
+| Code examples can waive benefit cuts (closing fence longer than the opening one) | PR review | Fences close with the same character at least as many times (test) |
+| Quoted issue links can approve reductions (multi-backtick spans, indented fences) | loop 5 | Code spans of any backtick length and fences indented up to three spaces are ignored (tests) |
+| Stuck engines delay the reduction gate | PR review | 1,200 s timeout on each engine subprocess; a timeout becomes the failure report (test) |
+| Reusable checks can be silently replaced | PR review | A job's `uses`, `with` and `secrets` count as job settings (test) |
+| Comparison crashes leave a green proof card | PR review | A report that was asked for but never written raises the card to SUPERVISED with the reason (test); `ci.yml`'s engine-vs-reference job stays the gate |
+| Evidence edits skip human review | loop 5 | `evidence/` is no longer Hands-off (test) |
+| Reordered rollback steps escape the gate | loop 5 | An existing step moved earlier counts as weakening; new steps may go anywhere (test) |
+| Mutable actions evade the workflow gate | loop 5 | An action that was pinned to a commit SHA and no longer is counts as weakening; SHA to SHA re-pins do not (test) |
+| Bootstrap code can read the job token | PR review, loops 5 to 7 | The token step now runs first and only runs the base's own `factory/github.py`. While the base has none (this PR only), the context comes from the event payload with no token: labels unknown, so no label can excuse a reduction and the author counts as an agent. Loops 6 and 7 still list the finding with its old wording ("extracts the PR head's factory/ directory, then runs its factory.github module with GH_TOKEN"), which no longer matches the workflow |
+| Checks can pass after failures are ignored (`${{ false }}`) | loop 6 | Any `continue-on-error` that is not certainly off counts as possibly on (tests) |
+
+PR review findings left as decisions for the maintainer:
+
+- **Pull requests can fake the reduction gate** (the `pull_request` workflow file comes from the PR). Inherent to `pull_request` workflows. Covered by the `.github/workflows/**` guard, the weakening check, and branch protection. Running the gate from `pull_request_target` or a repository ruleset's required workflow would close it; that is a repository setting, so it is your call.
+- **Proof cards can show forged pass rates** (engine-vs-reference and E1 run the PR's code). The card's numbers are information; the gates for them are `ci.yml`'s `engine-vs-reference` and `qc-fidelity` jobs. Any PR that changes those producers is SUPERVISED by the path rule.
+- **Edited golden answers can appear correct**. Golden on the card uses the head's golden file on purpose, so a corrected expected value (as in PR #24's G04) shows as passing. A change to `data/golden/households.yaml` is SUPERVISED by the path rule, so a person always sees it.
+
+Loops 6 and 7 made no progress on the one open finding, which is stale, so the loop stopped there (AGENTS.md: two loops without progress). It is listed here, not dismissed.
+
 ## Result
 
-Lint, mypy, 449 Python tests (83 in `tests/factory`) plus 32 vitest, and `make verify` pass.
+After merging the moved base: lint, mypy, 493 Python tests (99 in `tests/factory`) plus 32 vitest, and `make verify` pass.

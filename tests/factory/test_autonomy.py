@@ -41,7 +41,6 @@ def _level(*changed: str, **kwargs: Any) -> Level:
     "path",
     [
         "docs/SPEC.md",
-        "evidence/runs/T-025/review.md",
         "web/src/App.tsx",
         "tests/factory/test_autonomy.py",
         "api/tests/test_x.py",
@@ -73,7 +72,14 @@ def test_guarded_paths_are_supervised(path: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "path", ["AGENTS.md", "factory/delta_report.py", "tools/verify/checks.py", "Makefile"]
+    "path",
+    [
+        "AGENTS.md",
+        "factory/delta_report.py",
+        "tools/verify/checks.py",
+        "Makefile",
+        "evidence/runs/T-025/review.md",
+    ],
 )
 def test_anything_else_is_supervised(path: str) -> None:
     assert not is_hands_off(path)
@@ -243,3 +249,89 @@ def test_the_card_shows_level_delta_and_checks() -> None:
     assert "Golden: 18/18 · Engine vs reference: 0 disagreements" in card
     assert "QC fidelity: 96.37% (baseline 96.37%)" in card
     assert "Changed paths (2)" in card
+
+
+def test_a_report_that_was_asked_for_but_never_written_is_not_hands_off() -> None:
+    context = Context(changed=("docs/x.md",), delta=_delta(), expected={"compare": True})
+    assessment = assess(context)
+    assert assessment.level == Level.SUPERVISED
+    assert assessment.why() == ["no engine-vs-reference report (the run failed)"]
+    assert assess(Context(changed=("docs/x.md",), delta=_delta())).level == Level.HANDS_OFF
+
+
+REUSABLE = """
+on: pull_request
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+    with:
+      strict: true
+"""
+
+
+def test_a_reusable_workflow_job_cannot_be_repointed_or_softened() -> None:
+    def weak(head: str) -> list[str]:
+        return workflow_weakenings({"w.yml": REUSABLE}, {"w.yml": head})
+
+    assert weak(REUSABLE) == []
+    assert any("changed its `uses`" in x for x in weak(REUSABLE.replace("checks.yml", "noop.yml")))
+    assert any("changed its `with`" in x for x in weak(REUSABLE.replace("true", "false")))
+
+
+PINNED = """
+on: push
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: ./deploy.sh
+      - run: ./smoke.sh
+      - run: ./rollback.sh
+        if: failure()
+"""
+
+
+def _weak_deploy(head: str) -> list[str]:
+    return workflow_weakenings({"d.yml": PINNED}, {"d.yml": head})
+
+
+def test_moving_an_existing_step_earlier_is_weaker() -> None:
+    moved = PINNED.replace(
+        "      - run: ./deploy.sh\n", "      - run: ./rollback.sh\n        if: failure()\n"
+        "      - run: ./deploy.sh\n", 1
+    ).replace("      - run: ./smoke.sh\n      - run: ./rollback.sh\n        if: failure()\n",
+              "      - run: ./smoke.sh\n")  # fmt: skip
+    assert any("moved the step" in x for x in _weak_deploy(moved))
+    added = PINNED.replace(
+        "      - run: ./deploy.sh\n", "      - run: ./lint.sh\n      - run: ./deploy.sh\n"
+    )
+    assert _weak_deploy(added) == []
+
+
+def test_an_action_that_loses_its_sha_pin_is_weaker() -> None:
+    repinned = PINNED.replace("11d5960a326750d5838078e36cf38b85af677262", "a" * 40)
+    assert _weak_deploy(repinned) == []
+    floating = PINNED.replace("11d5960a326750d5838078e36cf38b85af677262", "main")
+    assert any("no longer pinned" in x for x in _weak_deploy(floating))
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "weaker"),
+    [
+        ("${{ false }}", "true", True),
+        ("false", "${{ github.event_name == 'push' }}", True),
+        ("${{ false }}", "false", False),
+        ("true", "true", False),
+        ("${{ github.event_name == 'push' }}", "true", True),
+        ("true", "false", False),
+    ],
+)
+def test_continue_on_error_expressions(old: str, new: str, weaker: bool) -> None:
+    def job(value: str) -> str:
+        return CI.replace(
+            "  unit:\n    runs-on", f"  unit:\n    continue-on-error: {value}\n    runs-on"
+        )
+
+    found = workflow_weakenings({"ci.yml": job(old)}, {"ci.yml": job(new)})
+    assert any("now continues on error" in x for x in found) is weaker
