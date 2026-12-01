@@ -4,7 +4,7 @@ SHELL := /bin/bash
 UV ?= uv
 PY := $(UV) run --frozen
 
-.PHONY: help setup lint test verify registry regs-fetch eval qc-download serve ledger-verify controls
+.PHONY: help setup lint test verify registry regs-fetch params eval qc-download serve ledger-verify controls
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
@@ -30,6 +30,9 @@ ECFR_DATE ?= 2026-11-01
 regs-fetch: ## Re-download 7 CFR 273.8, 273.9, 273.10, 273.17 and rebuild the registry
 	$(PY) python -m tools.regs.fetch_ecfr --date $(ECFR_DATE)
 	$(PY) python -m tools.regs.build_registry
+
+params: ## Rebuild engine/params/fy2027.json from the stored USDA memo
+	$(PY) python -m tools.params.cola_memo build
 
 # Targets below belong to later tickets. They fail loudly until those tickets land.
 eval: ## Regenerate evals/results/*.json

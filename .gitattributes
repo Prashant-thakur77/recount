@@ -1,2 +1,3 @@
 regs/ecfr-snapshots/*/*.xml -text
 regs/ecfr-snapshots/*/CHECKSUMS -text
+data/sources/**/*.pdf binary
