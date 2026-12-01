@@ -19,7 +19,7 @@ AGENTS.md rule 2 (Red Before Green):
 
 1. Write a test that reproduces the wrong amount with the household's inputs and asserts the correct amount in integer cents, citing the source (the decision, the regulation and the table) in the test.
 2. Run it and see it fail for the expected reason.
-3. Commit **only the test** as its own commit and push the branch: `git push -u origin <branch>`.
+3. Apply the local quality gate (`implement.md` section 5) to the test, then commit **only the test** as its own commit and push the branch: `git push -u origin <branch>`.
 4. Open the pull request now, so CI runs on the test commit, and wait for that run: `gh pr checks <pr> --watch`. CI must show the new test failing on the merge-base. Save the failing run's link in `evidence/runs/<ticket id>/red-green.md`.
 5. Do not touch the code under test in that commit.
 
@@ -28,11 +28,11 @@ AGENTS.md rule 2 (Red Before Green):
 1. Make the smallest change that makes the test pass. Fix only one engine per pull request (rule 4): if the reference engine needs the same fix, say so and stop for a second ticket.
 2. Run `make lint`, `make test`, `make verify` and the `golden-household-check` skill (`make golden TICKET=<ticket id> BASE=origin/<base>`). For `engine/` or `engine/params/` changes, also the `qc-fidelity` skill.
 3. **No Silent Reductions** (rule 1): if any household's benefit goes down in the golden set, the engine-vs-reference corpus or E1, stop. That needs a ticket labelled `reduces-benefit` and a human.
-4. Commit the fix, push, and record the green run's link in `red-green.md` under the red one.
+4. Apply the local quality gate (`implement.md` section 5) to the fix, then commit it, push, and record the green run's link in `red-green.md` under the red one.
 
-## 4. Gate and pull request
+## 4. Pull request
 
-Apply the local Qodo gate from `implement.md` before pushing the fix, then update the pull request body: the Red and Green commits with their CI links, every acceptance criterion with evidence, the benefit delta, the proof card (SUPERVISED for `engine/**` or `reference/**`) and the quality gate. Then run the Review Resolver (`factory/prompts/resolve_findings.md`).
+Update the pull request body: the Red and Green commits with their CI links, every acceptance criterion with evidence, the benefit delta, the proof card (SUPERVISED for `engine/**` or `reference/**`) and the quality gate. Then run the Review Resolver (`factory/prompts/resolve_findings.md`).
 
 For an appeal, the lookback (the `lookback-audit` skill) runs after a human merges the fix. Do not start it yourself, and never merge.
 

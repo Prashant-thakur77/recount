@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
@@ -27,7 +28,11 @@ REPO = "owner/recount"
 
 
 def gh_issue(
-    number: int, title: str, *labels: str, body: str = "### Acceptance criteria\n1. x"
+    number: int,
+    title: str,
+    *labels: str,
+    body: str = "### Acceptance criteria\n1. x",
+    author: str = "owner",
 ) -> dict[str, Any]:
     return {
         "number": number,
@@ -35,6 +40,7 @@ def gh_issue(
         "body": body,
         "labels": [{"name": name} for name in (READY, *labels)],
         "url": f"https://github.com/{REPO}/issues/{number}",
+        "author": {"login": author},
     }
 
 
@@ -48,7 +54,14 @@ class FakeShell(runner.Shell):
         agent: list[tuple[int, str] | type[BaseException]] | None = None,
         pr_after_run: int | None = None,
         fail: str | None = None,
+        branch_exists: bool = False,
+        labels_after: list[str] | None = None,
+        worktree_head: str = "",
     ) -> None:
+        self.branch_exists = branch_exists
+        self.labels_after = labels_after or []
+        self.worktree_head = worktree_head
+        self.envs: list[dict[str, str] | None] = []
         self.issues = issues
         self.prs = prs or []
         self.agent = list(agent or [])
@@ -65,11 +78,13 @@ class FakeShell(runner.Shell):
         cwd: Path | None = None,
         stdin: str | None = None,
         timeout: float | None = None,
+        env: dict[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
         refuse_merge(cmd)  # the same guard the real Shell applies
         words = list(cmd)
         self.calls.append(words)
         self.stdin.append(stdin)
+        self.envs.append(env)
         line = " ".join(words)
         if self.fail and line.startswith(self.fail):
             return subprocess.CompletedProcess(words, 1, "", "boom")
@@ -81,9 +96,18 @@ class FakeShell(runner.Shell):
             return subprocess.CompletedProcess(words, 0, json.dumps(out), "")
         if line.startswith("gh pr list"):
             return subprocess.CompletedProcess(words, 0, json.dumps(self.prs), "")
+        if line.startswith("gh issue view"):
+            labels = [{"name": name} for name in self.labels_after]
+            return subprocess.CompletedProcess(words, 0, json.dumps({"labels": labels}), "")
+        if line.startswith("git rev-parse --verify"):
+            return subprocess.CompletedProcess(words, 0 if self.branch_exists else 1, "", "")
+        if words[:2] == ["git", "-C"] and "rev-parse" in words:
+            return subprocess.CompletedProcess(words, 0, self.worktree_head + "\n", "")
         if words[0] == "claude":
             self.agent_runs += 1
             outcome = self.agent.pop(0) if self.agent else (0, json.dumps({"is_error": False}))
+            if outcome is OSError:
+                raise OSError("claude: not found")
             if isinstance(outcome, type):
                 raise outcome(words, timeout or 0)
             code, text = outcome
@@ -270,7 +294,11 @@ def test_a_dry_run_reads_but_changes_nothing(tmp_path: Path) -> None:
     shell = FakeShell([gh_issue(7, "T-007 API"), gh_issue(8, "T-008 UI", NEEDS_HUMAN)])
     run, lines = make_runner(shell, tmp_path, dry_run=True)
     assert run.poll() == 7
-    assert {" ".join(c[:3]) for c in shell.calls} == {"gh issue list", "gh pr list"}
+    assert {" ".join(c[:3]) for c in shell.calls} == {
+        "gh issue list",
+        "gh pr list",
+        "git rev-parse --verify",
+    }
     assert not (tmp_path / "recount-7-api").exists()
     text = "\n".join(lines)
     assert "DRY RUN" in text and "#8 T-008 UI: skip (labelled needs-human)" in text
@@ -352,7 +380,8 @@ def test_the_agent_is_denied_merge_and_push_to_main() -> None:
 
 
 def test_no_merge_command_is_written_anywhere_in_the_runner() -> None:
-    """Static check: outside docstrings, only the guard and the agent deny list mention merge."""
+    """Static check: outside docstrings, only the guard, its wrapper script and the agent's deny
+    list mention merge."""
     tree = ast.parse(Path(runner.__file__).read_text(encoding="utf-8"))
     allowed: set[int] = set()
     for node in ast.walk(tree):
@@ -361,7 +390,8 @@ def test_no_merge_command_is_written_anywhere_in_the_runner() -> None:
             "MergeRefused",
         }
         deny_list = isinstance(node, ast.Assign) and any(
-            isinstance(t, ast.Name) and t.id == "AGENT_DENIED_TOOLS" for t in node.targets
+            isinstance(t, ast.Name) and t.id in {"AGENT_DENIED_TOOLS", "_GUARD_SCRIPT"}
+            for t in node.targets
         )
         if (named or deny_list) and isinstance(node, ast.stmt):
             allowed.update(range(node.lineno, (node.end_lineno or node.lineno) + 1))
@@ -382,3 +412,126 @@ def test_no_merge_command_is_written_anywhere_in_the_runner() -> None:
         and node.lineno not in allowed
     ]
     assert offending == []
+
+
+# Hardening: trusted authors, the agent's guard and environment, stale state
+
+
+def test_issues_from_untrusted_authors_are_skipped() -> None:
+    issues = [
+        Issue.from_gh(gh_issue(1, "T-001 From the owner")),
+        Issue.from_gh(gh_issue(2, "T-002 From a stranger", "appeal", author="stranger")),
+    ]
+    reasons = {
+        d.issue.number: d.skip_reason for d in runner.decide(issues, [], frozenset({"owner"}))
+    }
+    assert reasons == {1: None, 2: "opened by stranger, not a trusted author"}
+
+
+def test_main_trusts_only_the_repository_owner_by_default(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    shell = FakeShell([gh_issue(7, "T-007 Outsider", author="someone")])
+    root = tmp_path / "recount"
+    root.mkdir()
+    runner.main(["--repo", REPO, "--root", str(root), "--dry-run", "--once"], shell=shell)
+    assert "#7 T-007 Outsider: skip (opened by someone, not a trusted author)" in (
+        capsys.readouterr().out
+    )
+    assert not shell.commands("gh issue edit")
+
+
+def test_the_agent_gets_a_reduced_environment_with_the_guard_first(tmp_path: Path) -> None:
+    env = runner.agent_env(
+        tmp_path, {"PATH": "/usr/bin", "HOME": "/h", "AWS_SECRET_ACCESS_KEY": "x"}
+    )
+    assert env == {"PATH": f"{tmp_path}{os.pathsep}/usr/bin", "HOME": "/h"}
+
+
+def test_the_agent_run_uses_the_guarded_environment(tmp_path: Path) -> None:
+    shell = FakeShell([gh_issue(7, "T-007 API")], pr_after_run=40)
+    run, _ = make_runner(shell, tmp_path)
+    run.poll()
+    env = shell.envs[[c[0] for c in shell.calls].index("claude")]
+    assert env is not None
+    assert env["PATH"].split(os.pathsep)[0] == str(tmp_path / ".factory-guard")
+    assert "VIRTUAL_ENV" not in env
+
+
+def test_the_guard_wrappers_refuse_a_merge_from_inside_the_agent(tmp_path: Path) -> None:
+    """The agent's git and gh are wrappers: a chained `... && git merge x` is refused too."""
+    bin_dir = runner.install_guard(tmp_path / "guard", os.environ.get("PATH", os.defpath))
+    git = bin_dir / "git"
+    assert git.is_file() and os.access(git, os.X_OK)
+    refused = subprocess.run(
+        [str(git), "merge", "origin/main"], capture_output=True, text=True, check=False
+    )
+    assert refused.returncode == runner.GUARD_EXIT and "never merges" in refused.stderr
+    allowed = subprocess.run([str(git), "--version"], capture_output=True, text=True, check=False)
+    assert allowed.returncode == 0 and allowed.stdout.startswith("git version")
+
+
+def test_the_agent_stopping_for_a_human_is_not_retried(tmp_path: Path) -> None:
+    shell = FakeShell([gh_issue(7, "T-007 API")], agent=[(0, "{}")], labels_after=[NEEDS_HUMAN])
+    run, _ = make_runner(shell, tmp_path)
+    run.poll()
+    assert len(shell.commands("claude")) == 1
+    assert not shell.commands("gh issue comment")
+    (release,) = [c for c in shell.commands("gh issue edit 7") if "--remove-label" in c]
+    assert release[-2:] == ["--remove-label", WORKING]
+
+
+def test_an_agent_that_cannot_start_goes_to_a_human(tmp_path: Path) -> None:
+    shell = FakeShell([gh_issue(7, "T-007 API")], agent=[OSError, OSError])
+    run, _ = make_runner(shell, tmp_path)
+    run.poll()
+    body = shell.stdin[shell.calls.index(shell.commands("gh issue comment 7")[0])]
+    assert body is not None and "could not be started" in body
+
+
+def test_an_existing_branch_gets_a_worktree_without_a_new_branch(tmp_path: Path) -> None:
+    shell = FakeShell([gh_issue(7, "T-007 API")], pr_after_run=40, branch_exists=True)
+    run, _ = make_runner(shell, tmp_path)
+    run.poll()
+    (add,) = shell.commands("git worktree add")
+    assert "-b" not in add and add[-1] == "t/7-api"
+
+
+def test_an_existing_worktree_on_the_branch_is_reused(tmp_path: Path) -> None:
+    (tmp_path / "recount-7-api").mkdir()
+    shell = FakeShell([gh_issue(7, "T-007 API")], pr_after_run=40, worktree_head="t/7-api")
+    run, lines = make_runner(shell, tmp_path)
+    run.poll()
+    assert not shell.commands("git worktree add")
+    assert any("reusing worktree ../recount-7-api on t/7-api" in line for line in lines)
+
+
+def test_a_stale_directory_is_never_used_for_the_ticket(tmp_path: Path) -> None:
+    (tmp_path / "recount-7-api").mkdir()
+    shell = FakeShell([gh_issue(7, "T-007 API")], worktree_head="t/3-something-else")
+    run, _ = make_runner(shell, tmp_path)
+    run.poll()
+    assert not shell.commands("claude")
+    body = shell.stdin[shell.calls.index(shell.commands("gh issue comment 7")[0])]
+    assert body is not None and "not a worktree on t/7-api" in body
+
+
+def test_a_truncated_list_is_refused_before_any_claim(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runner, "LIST_LIMIT", 2)
+    shell = FakeShell([gh_issue(7, "T-007 A"), gh_issue(8, "T-008 B")])
+    run, _ = make_runner(shell, tmp_path)
+    with pytest.raises(RuntimeError, match="list limit"):
+        run.poll()
+    assert not shell.commands("gh issue edit")
+
+
+def test_a_second_runner_on_the_same_host_is_refused(tmp_path: Path) -> None:
+    lock = tmp_path / ".factory-runner.lock"
+    with (
+        runner.single_runner(lock),
+        pytest.raises(SystemExit, match="another factory runner"),
+        runner.single_runner(lock),
+    ):
+        pass
