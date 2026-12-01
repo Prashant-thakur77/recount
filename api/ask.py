@@ -6,12 +6,13 @@ the model only explains the lines it gets back.
 
 After the model answers, the answer is checked in code before anyone sees it:
 
-- the calculator must have run successfully in this conversation;
+- the calculator must have run successfully in this conversation, on the household attached to
+  the request (the tool takes no input, so the model never supplies a number);
 - every line id (SNAP.*, ROUND.*) and registry excerpt id (REG-*) in the answer must appear in
   this conversation's tool results, and each [line | excerpt] citation must be a real pair;
-- every dollar amount in the answer must equal an amount in those tool results, and every
-  paragraph that states an amount must carry a citation;
-- the answer must not state eligibility as a determination or suggest lowering a benefit.
+- every dollar amount in a paragraph must be an amount of a line cited in that same paragraph
+  (its own amount, an amount in its note, or the allotment for a benefit line);
+- the answer must not speak of eligibility or suggest lowering a benefit.
 
 Anything else is replaced by a decline that says why. Nothing is stored.
 """
@@ -26,7 +27,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 import anthropic
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 from recount_engine import Household, Line, Options, Result, calculate
 
 MODEL = "claude-opus-5-5"
@@ -49,9 +50,15 @@ NOTICE = (
     "calculator's cited lines; a person decides the case."
 )
 
-Reason = Literal["no_tool_call", "tool_failed", "unverified", "incomplete", "unavailable"]
+Reason = Literal[
+    "no_household", "no_tool_call", "tool_failed", "unverified", "incomplete", "unavailable"
+]
 
 DECLINES: dict[Reason, str] = {
+    "no_household": (
+        "I can't answer without running the calculator, and it needs a household: fill in the "
+        "calculator first."
+    ),
     "no_tool_call": (
         "I can't answer without running the calculator, and it was not run for this question."
     ),
@@ -76,28 +83,37 @@ example $706.00). Never state a difference or total that the tool output does no
 3. Cite every statement that rests on the calculation with the line id and the excerpt id from \
 the tool output, in exactly this form: [SNAP.SHELTER_DED | REG-273.9-d-6-ii]. Every paragraph \
 that states an amount needs at least one citation. Use only ids that appear in the tool output.
-4. Do not say whether anyone is or is not eligible: the calculator's status is a calculation, \
-not a determination. Do not give legal advice. Never suggest lowering a benefit. If the question \
-asks what could change the amount, say that an advocate or caseworker should review the facts.
-5. Answer in plain language, in a few short paragraphs and no more than 200 words. No headings."""
+4. Cite, in the same paragraph, the line that shows each amount you state. For the monthly \
+allotment, cite the last benefit line.
+5. Do not use the words eligible, ineligible or qualify, and do not say whether anyone can get \
+SNAP: the calculator's status is a calculation, not a determination. Do not give legal advice. \
+Never suggest lowering a benefit. Describe the formula with words such as "subtracts" rather \
+than "reduces". If the question asks what could change the amount, say that an advocate or \
+caseworker should review the facts.
+6. Answer in plain language, in a few short paragraphs and no more than 200 words. No headings."""
 
 LINE_ID = re.compile(r"\b(?:SNAP|ROUND)\.[A-Z0-9_]+\b")
 EXCERPT_ID = re.compile(r"\bREG-[A-Za-z0-9.\-]*[A-Za-z0-9]")
 CITATION = re.compile(
     r"\[\s*((?:SNAP|ROUND)\.[A-Z0-9_]+)\s*\|\s*(REG-[A-Za-z0-9.\-]*[A-Za-z0-9])\s*\]"
 )
-AMOUNT = re.compile(r"\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?(?!\d|,\d)")
+_NUMBER = r"(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?!\d|,\d)"
+# "$706.00", "$ 706" and "706 dollars" / "706 USD" are all amounts the check must see.
+AMOUNTS = (
+    re.compile(r"\$\s?" + _NUMBER),
+    re.compile(r"\b" + _NUMBER + r"\s*(?:dollars?|USD|usd|bucks)\b"),
+)
 NOTE_NUMBER = re.compile(r"\b\d+\b(?!%)")
-DETERMINATION = re.compile(
-    r"\b(?:you|they|he|she|the household|this household|your household|the family)\s+"
-    r"(?:are|is|was|were|will be|would be)\s+(?:not\s+)?(?:eligible|ineligible)\b"
-    r"|\b(?:you|they|the household|this household|your household|the family)\s+"
-    r"(?:do(?:es)?\s+not\s+|don't\s+|doesn't\s+)?qualif(?:y|ies)\b",
-    re.IGNORECASE,
+# Any talk of eligibility reads as a determination; the model is told not to use these words.
+ELIGIBILITY = re.compile(r"\b(?:eligib\w*|ineligib\w*|qualif\w*)", re.IGNORECASE)
+_LESS = r"(?:lower\w*|reduc\w*|decreas\w*|cut\w*)"
+_HOW = (
+    r"(?:should|could|can|may|might|would|recommend\w*|suggest\w*|advis\w*|consider\w*|"
+    r"ask\w*|request\w*|report\w*|try|need\w* to)"
 )
 LOWERING = re.compile(
-    r"\b(?:should|recommend\w*|suggest\w*|advis\w*)\b[^.\n]{0,80}"
-    r"\b(?:lower\w*|reduc\w*|decreas\w*|cut\w*)\b[^.\n]{0,40}\b(?:benefit|allotment)s?\b",
+    rf"\b{_HOW}\b[^.\n]{{0,80}}\b{_LESS}\b[^.\n]{{0,40}}\b(?:benefit|allotment)s?\b"
+    rf"|\b(?:benefit|allotment)s?\b[^.\n]{{0,40}}\b{_HOW}\s+(?:be\s+)?{_LESS}\b",
     re.IGNORECASE,
 )
 
@@ -128,16 +144,20 @@ class _Seen:
     """Everything the calculator returned in this conversation."""
 
     lines: dict[tuple[str, str], Line] = field(default_factory=dict)
+    # The amounts (in cents) each cited [line | excerpt] pair can stand behind.
+    supports: dict[tuple[str, str], set[int]] = field(default_factory=dict)
     ids: set[str] = field(default_factory=set)
     excerpts: set[str] = field(default_factory=set)
-    amounts: set[int] = field(default_factory=set)
 
-    def add(self, payload_text: str, result: Result, amounts: set[int]) -> None:
+    def add(
+        self, payload_text: str, result: Result, supports: dict[tuple[str, str], set[int]]
+    ) -> None:
         for line in result.lines:
             self.lines.setdefault((line.id, line.excerpt_id), line)
+        for pair, amounts in supports.items():
+            self.supports.setdefault(pair, set()).update(amounts)
         self.ids.update(LINE_ID.findall(payload_text))
         self.excerpts.update(EXCERPT_ID.findall(payload_text))
-        self.amounts.update(amounts)
 
 
 def dollars(cents: int) -> str:
@@ -160,19 +180,24 @@ def _readable_note(note: str, amounts: set[int]) -> str:
     return NOTE_NUMBER.sub(swap, note).replace(" cents", "")
 
 
-def tool_payload(household: Household, result: Result) -> tuple[dict[str, Any], set[int]]:
-    """What the model sees from one calculation, and every amount in it (in cents)."""
-    amounts: set[int] = set()
+Supports = dict[tuple[str, str], set[int]]
+
+
+def tool_payload(household: Household, result: Result) -> tuple[dict[str, Any], Supports]:
+    """What the model sees from one calculation, and the amounts each line stands behind."""
     facts: dict[str, Any] = {}
     for name, value in household.model_dump().items():
         if name.endswith("_cents") and isinstance(value, int):
-            amounts.add(value)
             facts[name.removesuffix("_cents")] = dollars(value)
         else:
             facts[name] = value
+    supports: Supports = {}
     lines = []
     for line in result.lines:
+        amounts = supports.setdefault((line.id, line.excerpt_id), set())
         amounts.add(abs(line.amount_cents))
+        if line.kind == "benefit" and result.allotment_cents is not None:
+            amounts.add(result.allotment_cents)
         lines.append(
             {
                 "id": line.id,
@@ -188,7 +213,6 @@ def tool_payload(household: Household, result: Result) -> tuple[dict[str, Any], 
         )
     allotment = None
     if result.allotment_cents is not None:
-        amounts.add(result.allotment_cents)
         allotment = dollars(result.allotment_cents)
     payload = {
         "status": result.status.value,
@@ -201,48 +225,28 @@ def tool_payload(household: Household, result: Result) -> tuple[dict[str, Any], 
         "lines": lines,
         "household": facts,
     }
-    return payload, amounts
+    return payload, supports
 
 
-def tool_definition(household_attached: bool) -> dict[str, Any]:
-    description = (
-        "Runs Recount's SNAP calculator and returns the monthly allotment with every line of the "
-        "calculation. Each line has an id, a dollar amount, the regulation it rests on and a "
-        "registry excerpt id with the excerpt's text. This is the only source of amounts."
+# The tool takes no input: it always runs the household attached to the request, so no number
+# the model writes ever reaches the calculator.
+TOOL = {
+    "name": TOOL_NAME,
+    "description": (
+        "Runs Recount's SNAP calculator on the household attached to the question and returns "
+        "the monthly allotment with every line of the calculation. Each line has an id, a dollar "
+        "amount, the regulation it rests on and a registry excerpt id with the excerpt's text. "
+        "This is the only source of amounts. It takes no input."
+    ),
+    "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+}
+
+
+def _user_prompt(question: str) -> str:
+    return (
+        f"The household is attached. Call {TOOL_NAME} to run the calculator on it.\n\n"
+        f"<question>\n{question}\n</question>"
     )
-    if household_attached:
-        return {
-            "name": TOOL_NAME,
-            "description": description
-            + " The household is attached to the question, so the tool takes no input.",
-            "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
-        }
-    return {
-        "name": TOOL_NAME,
-        "description": description
-        + " Pass the household's facts exactly as the question states them; money is integer "
-        "cents per month.",
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "household": Household.model_json_schema(),
-                "options": Options.model_json_schema(),
-            },
-            "required": ["household"],
-            "additionalProperties": False,
-        },
-    }
-
-
-def _user_prompt(question: str, household_attached: bool) -> str:
-    if household_attached:
-        where = f"The household is attached. Call {TOOL_NAME} to run the calculator on it."
-    else:
-        where = (
-            f"No household is attached. If the question states the household's facts, call "
-            f"{TOOL_NAME} with them. If it does not, say which facts are needed."
-        )
-    return f"{where}\n\n<question>\n{question}\n</question>"
 
 
 def _decline(reason: Reason, detail: str = "", tool_calls: int = 0) -> AskResponse:
@@ -276,16 +280,19 @@ def verify(text: str, seen: _Seen, tool_calls: int) -> AskResponse:
     for excerpt_id in EXCERPT_ID.findall(text):
         if excerpt_id not in seen.excerpts:
             return unverified(f"{excerpt_id} is not in the calculator's output")
-    for match in AMOUNT.finditer(text):
-        whole = int(match.group(1).replace(",", ""))
-        cents = whole * 100 + int((match.group(2) or "").ljust(2, "0"))
-        if cents not in seen.amounts:
-            return unverified(f"{match.group(0)} is not an amount in the calculator's output")
     for paragraph in text.splitlines():
-        if AMOUNT.search(paragraph) and not CITATION.search(paragraph):
-            return unverified("a statement of an amount has no citation")
-    if DETERMINATION.search(text):
-        return unverified("it states eligibility as a determination")
+        cited: set[int] = set()
+        for pair in CITATION.findall(paragraph):
+            cited |= seen.supports.get(pair, set())
+        for stated, cents in _amounts(paragraph):
+            if cents is None:
+                return unverified(f"{stated} is not a dollars-and-cents amount")
+            if not cited:
+                return unverified("a statement of an amount has no citation")
+            if cents not in cited:
+                return unverified(f"{stated} is not an amount of the line cited beside it")
+    if ELIGIBILITY.search(text):
+        return unverified("it speaks of eligibility, which is a determination")
     if LOWERING.search(text):
         return unverified("it suggests lowering a benefit")
     citations: list[Citation] = []
@@ -306,18 +313,18 @@ def verify(text: str, seen: _Seen, tool_calls: int) -> AskResponse:
     )
 
 
-def _input_household(
-    tool_input: Any, household: Household | None, options: Options
-) -> tuple[Household, Options]:
-    """The household the calculator runs on. An attached household always wins."""
-    if household is not None:
-        return household, options
-    if not isinstance(tool_input, dict):
-        raise ValueError("the tool input is not an object")
-    return (
-        Household.model_validate(tool_input.get("household")),
-        Options.model_validate(tool_input.get("options") or {}),
-    )
+def _amounts(paragraph: str) -> list[tuple[str, int | None]]:
+    """Every amount stated in a paragraph, in cents; None when it is not dollars and cents."""
+    found: dict[int, tuple[str, int | None]] = {}
+    for pattern in AMOUNTS:
+        for match in pattern.finditer(paragraph):
+            decimals = match.group(2) or ""
+            cents = None
+            if len(decimals) <= 2:
+                whole = int(match.group(1).replace(",", ""))
+                cents = whole * 100 + int(decimals.ljust(2, "0"))
+            found.setdefault(match.start(1), (match.group(0).strip(), cents))
+    return [found[start] for start in sorted(found)]
 
 
 def ask(
@@ -336,11 +343,10 @@ def ask(
     `client` is an Anthropic client (or a test double with the same `beta.messages.create`).
     `transcript`, when given, receives each model turn and tool result for the evidence record.
     """
+    if household is None:
+        return _decline("no_household")  # nothing to run the calculator on: the model is not called
     log = transcript if transcript is not None else []
-    tool = tool_definition(household is not None)
-    messages: list[dict[str, Any]] = [
-        {"role": "user", "content": _user_prompt(question, household is not None)}
-    ]
+    messages: list[dict[str, Any]] = [{"role": "user", "content": _user_prompt(question)}]
     log.append({"role": "user", "content": messages[0]["content"]})
     seen = _Seen()
     calls = 0
@@ -355,7 +361,7 @@ def ask(
                 model=model,
                 max_tokens=MAX_TOKENS_PER_CALL,
                 system=SYSTEM,
-                tools=[tool],
+                tools=[TOOL],
                 messages=messages,
                 output_config={"effort": EFFORT},
                 betas=[FALLBACK_BETA],
@@ -393,19 +399,14 @@ def ask(
             if use.name != TOOL_NAME:
                 results.append(_error(use.id, f"unknown tool {use.name!r}"))
                 continue
+            # Whatever input the model sent is ignored: the attached household is the only one.
             try:
-                used, used_options = _input_household(use.input, household, options)
-            except (ValidationError, ValueError) as exc:
-                # The model mistyped the facts it was given; it may correct them and call again.
-                results.append(_error(use.id, f"invalid household: {exc}"))
-                continue
-            try:
-                result = calculator(used, used_options)
-                payload, amounts = tool_payload(used, result)
+                result = calculator(household, options)
+                payload, supports = tool_payload(household, result)
             except Exception as exc:  # the calculator itself failed: decline, never guess
                 return _decline("tool_failed", type(exc).__name__, calls)
             text = json.dumps(payload, ensure_ascii=False)
-            seen.add(text, result, amounts)
+            seen.add(text, result, supports)
             results.append({"type": "tool_result", "tool_use_id": use.id, "content": text})
         log.append({"role": "tool", "results": results})
         messages.append({"role": "user", "content": results})

@@ -109,3 +109,31 @@ test("editing the household clears an answer about the old one", async ({ page }
   await page.getByLabel("Earned income", { exact: true }).fill("100");
   await expect(page.getByTestId("ask-not-configured")).toHaveCount(0);
 });
+
+test("an answer still in flight never appears under an edited question", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/ask", async (route) => {
+    await held;
+    await route.fulfill({
+      json: {
+        status: "declined",
+        answer: "I can't answer without running the calculator, and it was not run for this question.",
+        reason: "no_tool_call",
+        citations: [],
+        tool_calls: 0,
+        notice: "Not an eligibility determination and not legal advice.",
+      },
+    });
+  });
+  await loadCbpp(page);
+  await page.getByLabel("Your question").fill("Why?");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await page.getByLabel("Your question").fill("Why not more?");
+  await expect(page.getByRole("button", { name: "Ask", exact: true })).toBeEnabled();
+  const answered = page.waitForResponse("**/api/ask");
+  release();
+  await answered;
+  await page.waitForTimeout(300); // give React time to show the stale answer, if it would
+  await expect(page.getByTestId("ask-declined")).toHaveCount(0);
+});

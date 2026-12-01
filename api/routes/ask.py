@@ -15,7 +15,7 @@ from functools import cache
 from typing import Annotated, Any
 
 import anthropic
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from recount_engine import Household, Options
@@ -29,7 +29,9 @@ NOT_CONFIGURED = (
     "(ANTHROPIC_API_KEY). The calculator and its cited lines still work."
 )
 RATE_LIMITED = "Too many questions in the last minute. Please try again shortly."
-ASKS_PER_MINUTE = 10
+ASKS_PER_MINUTE = 30  # for this process, across every caller: a ceiling on spend
+ASKS_PER_CALLER_PER_MINUTE = 5  # so one caller cannot use up everyone else's questions
+MAX_TRACKED_CALLERS = 10_000
 
 
 class AskRequest(BaseModel):
@@ -41,29 +43,52 @@ class AskRequest(BaseModel):
 
 
 class _Limiter:
-    """At most `limit` questions per rolling minute in this process."""
+    """Rolling one-minute limits in this process: one for each caller and one for all of them."""
 
-    def __init__(self, limit: int) -> None:
-        self.limit = limit
-        self._times: deque[float] = deque()
+    def __init__(self, total: int, per_caller: int) -> None:
+        self.total = total
+        self.per_caller = per_caller
+        self._all: deque[float] = deque()
+        self._callers: dict[str, deque[float]] = {}
         self._lock = threading.Lock()
 
-    def allow(self) -> bool:
+    @staticmethod
+    def _expire(times: deque[float], now: float) -> None:
+        while times and now - times[0] >= 60:
+            times.popleft()
+
+    def allow(self, caller: str) -> bool:
         now = time.monotonic()
         with self._lock:
-            while self._times and now - self._times[0] >= 60:
-                self._times.popleft()
-            if len(self._times) >= self.limit:
+            self._expire(self._all, now)
+            if len(self._callers) > MAX_TRACKED_CALLERS:
+                for name in [n for n, t in self._callers.items() if not t or now - t[-1] >= 60]:
+                    del self._callers[name]
+            mine = self._callers.setdefault(caller, deque())
+            self._expire(mine, now)
+            if len(mine) >= self.per_caller or len(self._all) >= self.total:
                 return False
-            self._times.append(now)
+            mine.append(now)
+            self._all.append(now)
             return True
 
     def reset(self) -> None:
         with self._lock:
-            self._times.clear()
+            self._all.clear()
+            self._callers.clear()
 
 
-limiter = _Limiter(ASKS_PER_MINUTE)
+limiter = _Limiter(ASKS_PER_MINUTE, ASKS_PER_CALLER_PER_MINUTE)
+
+
+def caller_of(request: Request) -> str:
+    """Who is asking. Behind the Lambda function URL, AWS appends the caller's address as the last
+    X-Forwarded-For entry (earlier entries are whatever the client sent, so they are ignored)."""
+    forwarded = request.headers.get("x-forwarded-for", "")
+    last = forwarded.split(",")[-1].strip()
+    if last:
+        return last
+    return request.client.host if request.client else "unknown"
 
 
 @cache
@@ -88,13 +113,17 @@ def get_client() -> Any | None:
     },
 )
 def ask_route(
-    request: AskRequest, client: Annotated[Any | None, Depends(get_client)]
+    request: AskRequest,
+    http: Request,
+    client: Annotated[Any | None, Depends(get_client)],
 ) -> AskResponse | JSONResponse:
     if client is None:
         return JSONResponse(
             status_code=503, content={"status": "not_configured", "message": NOT_CONFIGURED}
         )
-    if not limiter.allow():
+    if request.household is None:
+        return ask(request.question, None, request.options, client)  # a decline; no model call
+    if not limiter.allow(caller_of(http)):
         return JSONResponse(
             status_code=429, content={"status": "rate_limited", "message": RATE_LIMITED}
         )

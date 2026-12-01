@@ -6,7 +6,7 @@ Ticket: https://github.com/Prashant-thakur77/recount/issues/52
 
 What is verified without a key:
 
-- `tests/api/test_ask.py`: the tool-use loop and the answer check, with a scripted fake client (tool then cited answer; no tool call; unknown line, wrong pair, wrong amount, uncited amount, eligibility determination, lowering suggestion; failing calculator; unknown tool; call cap; refusal and cut-off; unreachable model; 503 without a key; input limits; rate limit).
+- `tests/api/test_ask.py`: the tool-use loop and the answer check, with a scripted fake client (tool then cited answer; model-sent numbers ignored; no household; no tool call; unknown line, wrong pair, wrong amount, amount not of the cited line, amount without a dollar sign, uncited amount, eligibility wording, lowering suggestions; failing calculator; unknown tool; call cap; deadline; refusal and cut-off; unreachable model; 503 without a key; input limits; per-caller and per-process rate limits).
 - `web/e2e/ask.spec.ts`: the real API answers 503 "not configured" and the page says so; a routed answer built from the real calculator's lines renders with each citation linked to its cited line; a decline renders as a decline.
 
 To finish the live path once a key is set (it calls the model three times on the CBPP demo household and writes `evidence/runs/T-033/live/q1.json` to `q3.json`, each with the question, every model turn, every tool result and the checked answer):

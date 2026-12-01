@@ -70,7 +70,14 @@ export function Ask({ request }: { request: Request }) {
             maxLength={1000}
             value={question}
             placeholder="Why is this benefit $673 and not more?"
-            onChange={(e) => setQuestion(e.target.value)}
+            onChange={(e) => {
+              // An answer belongs to the question it was asked for: editing retires it too.
+              latest.current += 1;
+              setOutcome(null);
+              setBusy(false);
+              setActive(null);
+              setQuestion(e.target.value);
+            }}
           />
         </div>
         <button type="submit" className="primary" disabled={busy}>

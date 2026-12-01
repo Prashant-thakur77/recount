@@ -15,7 +15,7 @@ Recount is not an eligibility determination system and not legal advice. All hou
 - **Regulation registry** (`regs/`): 7 CFR 273.8, 273.9, 273.10 and 273.17 fetched from eCFR, checksummed, with excerpts copied by a script, not typed.
 - **Reference engine** (`reference/`): an independent TypeScript implementation. CI compares it with the engine on golden households, boundary households and a seeded corpus of 10,000.
 - **API and UI** (`api/`, `web/`): FastAPI plus a React calculator, deployed as one container to AWS Lambda.
-- **Ask Recount** (`api/ask.py`, `POST /api/ask`, the Ask panel on the Calculator page): ask why a household's amount is what it is. An LLM answers only by running the calculator as a tool and explaining its cited lines; it never does the arithmetic. Before an answer is shown, code checks that every line id, excerpt id and dollar amount in it came from the calculator's output, and otherwise declines. It needs `ANTHROPIC_API_KEY`; without one (as on the current deployment) the endpoint answers 503 "not configured" and gives no answer.
+- **Ask Recount** (`api/ask.py`, `POST /api/ask`, the Ask panel on the Calculator page): ask why a household's amount is what it is. An LLM answers only by running the calculator as a tool and explaining its cited lines; it never does the arithmetic. Before an answer is shown, code checks that every line id and excerpt id in it came from the calculator's output and that every dollar amount belongs to a line cited beside it, and otherwise declines. It needs `ANTHROPIC_API_KEY`; without one (as on the current deployment) the endpoint answers 503 "not configured" and gives no answer.
 
 ## Run it
 

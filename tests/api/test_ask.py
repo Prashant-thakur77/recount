@@ -106,8 +106,8 @@ def test_the_tool_result_is_the_engine_output_in_dollars() -> None:
     assert "costs $1,283.00 - half of income $577.00 = $706.00" in result_block["content"]
 
 
-def test_model_supplied_numbers_never_replace_an_attached_household() -> None:
-    """The model asks for a richer household; the calculator still runs the attached one."""
+def test_model_supplied_numbers_never_reach_the_calculator() -> None:
+    """The model sends a different household; the calculator still runs the attached one."""
     seen: list[Household] = []
 
     def spy(household: Household, options: Options) -> Result:
@@ -121,24 +121,6 @@ def test_model_supplied_numbers_never_replace_an_attached_household() -> None:
     assert out.status == "answered"
 
 
-def test_without_an_attached_household_the_tool_takes_the_stated_facts() -> None:
-    tool_input = {"household": dict(CBPP["household"]), "options": dict(CBPP.get("options", {}))}
-    client = FakeClient(_message(_tool(tool_input)), _message(_text(GOOD_ANSWER)))
-    out = ask("Three people, $1,779 earned ...", None, Options(), client)
-    assert out.status == "answered"
-    schema = client.requests[0]["tools"][0]["input_schema"]
-    assert schema["required"] == ["household"]
-
-
-def test_a_mistyped_household_gets_an_error_result_and_no_amounts() -> None:
-    bad = {"household": {"fiscal_year": 2027, "unit_size": "three"}}
-    client = FakeClient(_message(_tool(bad)), _message(_text(GOOD_ANSWER)))
-    out = ask("Why?", None, Options(), client)
-    error = client.requests[1]["messages"][-1]["content"][0]
-    assert error["is_error"] is True
-    assert out.status == "declined" and out.reason == "no_tool_call"
-
-
 def test_the_request_asks_for_the_tool_with_capped_tokens() -> None:
     client = FakeClient(_message(_tool()), _message(_text(GOOD_ANSWER)))
     ask("Why?", HOUSEHOLD, OPTIONS, client)
@@ -147,6 +129,19 @@ def test_the_request_asks_for_the_tool_with_capped_tokens() -> None:
     assert first["max_tokens"] <= 8000
     assert [t["name"] for t in first["tools"]] == [TOOL_NAME]
     assert "Never do arithmetic" in first["system"]
+    assert first["tools"][0]["input_schema"] == {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": False,
+    }
+
+
+def test_without_a_household_it_declines_without_calling_the_model() -> None:
+    client = FakeClient()
+    out = ask("Three people earning $1,779 a month: why $673?", None, Options(), client)
+    assert out.status == "declined" and out.reason == "no_household"
+    assert out.answer.startswith("I can't answer without running the calculator")
+    assert client.requests == []
 
 
 # (b) without the tool: decline --------------------------------------------------------------
@@ -165,6 +160,11 @@ def test_an_answer_without_a_tool_call_is_declined() -> None:
 # (c) a citation or amount not in the tool output: decline -----------------------------------
 
 
+NET_INCOME = "[SNAP.NET_INCOME | REG-273.10-e-1-i-I]"
+GROSS = "[SNAP.GROSS_INCOME | REG-273.10-e-1-i-A]"
+MAXIMUM = "[SNAP.MAX_ALLOTMENT | REG-273.10-e-4-ii]"
+
+
 @pytest.mark.parametrize(
     ("answer", "why"),
     [
@@ -173,12 +173,19 @@ def test_an_answer_without_a_tool_call_is_declined() -> None:
         (f"The shelter deduction is $760.00 {SHELTER}.", "$760.00"),
         (f"The benefit is $100.00 below the maximum {SHELTER}.", "$100.00"),
         (f"The shelter deduction is $706.50 {SHELTER}.", "$706.50"),
+        (f"The shelter deduction is $706.567 {SHELTER}.", "not a dollars-and-cents amount"),
+        (f"The shelter deduction is 760 dollars {SHELTER}.", "760 dollars"),
         ("The shelter deduction is $706.00.", "cites no line"),
-        (f"Net income is $448.00 {SHELTER}.\nThe maximum is $808.00.", "has no citation"),
+        (f"Net income is $448.00 {NET_INCOME}.\nThe maximum is $808.00.", "has no citation"),
+        # A real amount, but not of the line cited beside it.
+        (f"30% of net income is $706.00 {NET_30}.", "not an amount of the line cited"),
         (f"See {SHELTER} and REG-273.17-a.", "REG-273.17-a"),
-        (f"You are eligible for $673.00 {NET_30}.", "determination"),
-        (f"The household does not qualify {SHELTER}.", "determination"),
+        (f"You are eligible for $673.00 {NET_30}.", "eligibility"),
+        (f"The household does not qualify {SHELTER}.", "eligibility"),
+        (f"This case is likely eligible {SHELTER}.", "eligibility"),
         (f"You should ask to lower the allotment {SHELTER}.", "lowering"),
+        (f"Reporting a change could reduce the allotment {SHELTER}.", "lowering"),
+        (f"The allotment could be lowered if costs fall {SHELTER}.", "lowering"),
         ("", "empty"),
     ],
 )  # fmt: skip
@@ -191,10 +198,12 @@ def test_an_unverifiable_answer_is_declined(answer: str, why: str) -> None:
     assert out.citations == []
 
 
-def test_amounts_from_the_household_facts_and_notes_are_allowed() -> None:
+def test_amounts_of_the_cited_lines_and_their_notes_are_allowed() -> None:
     answer = (
-        f"Earned income of $1,779.00 is counted {SHELTER}.\n"
-        f"Half of income, $577.00, is subtracted from costs of $1,283.00 {SHELTER}."
+        f"Gross income is $1,779.00 {GROSS}.\n"
+        f"Half of income, $577.00, is subtracted from costs of $1,283.00 {SHELTER}.\n"
+        f"The calculator subtracts 30% of net income, $135.00, from the maximum of $808.00, "
+        f"and each dollar of net income reduces the allotment {NET_30} {MAXIMUM}."
     )
     client = FakeClient(_message(_tool()), _message(_text(answer)))
     assert ask("Why?", HOUSEHOLD, OPTIONS, client).status == "answered"
@@ -342,6 +351,30 @@ def test_oversized_or_malformed_questions_are_rejected(
     assert all(not client.requests for client in fake)  # the model is never called
 
 
-def test_questions_are_rate_limited(fake: list[FakeClient]) -> None:
-    codes = [http.post("/api/ask", json=BODY).status_code for _ in range(11)]
-    assert codes == [200] * 10 + [429]
+def test_each_caller_is_rate_limited_without_blocking_others(fake: list[FakeClient]) -> None:
+    first = {"X-Forwarded-For": "198.51.100.7"}
+    codes = [http.post("/api/ask", json=BODY, headers=first).status_code for _ in range(6)]
+    assert codes == [200] * 5 + [429]
+    # A spoofed first entry does not make a new caller: AWS appends the real address last.
+    spoofed = {"X-Forwarded-For": "203.0.113.1, 198.51.100.7"}
+    assert http.post("/api/ask", json=BODY, headers=spoofed).status_code == 429
+    other = {"X-Forwarded-For": "198.51.100.8"}
+    assert http.post("/api/ask", json=BODY, headers=other).status_code == 200
+
+
+def test_the_process_has_a_ceiling_across_callers(fake: list[FakeClient]) -> None:
+    codes = [
+        http.post("/api/ask", json=BODY, headers={"X-Forwarded-For": f"192.0.2.{n}"}).status_code
+        for n in range(ask_route.ASKS_PER_MINUTE + 1)
+    ]
+    assert codes == [200] * ask_route.ASKS_PER_MINUTE + [429]
+
+
+def test_a_question_without_a_household_is_declined_without_the_model(
+    fake: list[FakeClient],
+) -> None:
+    body = {"question": "Why is my benefit $216?"}
+    response = http.post("/api/ask", json=body)
+    assert response.status_code == 200
+    assert response.json()["reason"] == "no_household"
+    assert all(not client.requests for client in fake)
