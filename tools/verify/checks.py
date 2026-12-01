@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import re
 import subprocess
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+
+from tools.verify.attribution import attribution_match
 
 
 @dataclass(frozen=True)
@@ -27,21 +29,19 @@ class Violation:
 
 Check = Callable[[Path], list[Violation]]
 
-# Files that must define these patterns in order to check for them.
-_ATTRIBUTION_EXEMPT = frozenset(
+# These files must spell out the patterns they detect, so the scan skips them.
+ATTRIBUTION_EXEMPT = frozenset(
     {
-        "tools/verify/checks.py",
+        "tools/verify/attribution.py",
         "tests/tools/test_verify_checks.py",
+        "tests/tools/test_verify_commits.py",
     }
-)
-
-_ATTRIBUTION_PATTERNS = (
-    re.compile(r"co-authored-by\s*:", re.IGNORECASE),
-    re.compile(r"generated (with|by) \[?claude", re.IGNORECASE),
 )
 
 CONSTRUCTED_DIRS = ("data/appeals", "evals/hostile")
 CONSTRUCTED_MARKER = "CONSTRUCTED"
+# Line 1 must open with the marker as a word, optionally after Markdown or comment punctuation.
+_CONSTRUCTED_LINE = re.compile(rf"^[\s#>*_/<!-]*{CONSTRUCTED_MARKER}\b")
 
 REQUIRED_AGENT_RULES = (
     "No Silent Reductions",
@@ -52,29 +52,9 @@ REQUIRED_AGENT_RULES = (
     "No Adverse Tools",
     "Constructed Means Labelled",
 )
+RULE_PARTS = ("Where", "Rule", "Why")
 
-_TEXT_SUFFIXES = frozenset(
-    {
-        ".md",
-        ".py",
-        ".ts",
-        ".tsx",
-        ".js",
-        ".mjs",
-        ".json",
-        ".yaml",
-        ".yml",
-        ".toml",
-        ".txt",
-        ".html",
-        ".css",
-        ".sh",
-        ".mmd",
-        ".cfg",
-        ".ini",
-    }
-)
-_TEXT_NAMES = frozenset({"Makefile", "Dockerfile", ".gitignore", "CHECKSUMS"})
+_BINARY_SNIFF_BYTES = 8192
 
 
 def tracked_files(root: Path) -> list[str]:
@@ -87,80 +67,101 @@ def tracked_files(root: Path) -> list[str]:
         ).stdout
     except (OSError, subprocess.CalledProcessError):
         return sorted(
-            str(p.relative_to(root))
+            p.relative_to(root).as_posix()
             for p in root.rglob("*")
             if p.is_file() and ".git" not in p.relative_to(root).parts
         )
     return sorted(name for name in out.decode().split("\0") if name)
 
 
-def _is_text(rel: str) -> bool:
-    p = Path(rel)
-    return p.suffix in _TEXT_SUFFIXES or p.name in _TEXT_NAMES
+class UnreadableFile(Exception):
+    pass
 
 
-def _read_lines(path: Path) -> Iterable[tuple[int, str]]:
+def read_text_lines(path: Path) -> list[str] | None:
+    """Lines of a text file, None for a binary file. Raises UnreadableFile otherwise."""
     try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return []
-    return enumerate(text.splitlines(), start=1)
+        data = path.read_bytes()
+    except OSError as exc:
+        raise UnreadableFile(str(exc)) from exc
+    if b"\0" in data[:_BINARY_SNIFF_BYTES]:
+        return None
+    try:
+        return data.decode("utf-8").splitlines()
+    except UnicodeDecodeError as exc:
+        raise UnreadableFile(f"not valid UTF-8: {exc}") from exc
 
 
 def check_no_attribution(root: Path) -> list[Violation]:
-    """No co-author trailers or "generated with" lines anywhere in tracked text files."""
+    """No co-author trailers, "generated with" credits or credit lines in any tracked file."""
     violations: list[Violation] = []
     for rel in tracked_files(root):
-        if rel in _ATTRIBUTION_EXEMPT or not _is_text(rel):
+        if rel in ATTRIBUTION_EXEMPT:
             continue
-        for number, line in _read_lines(root / rel):
-            if any(p.search(line) for p in _ATTRIBUTION_PATTERNS):
+        try:
+            lines = read_text_lines(root / rel)
+        except UnreadableFile as exc:
+            violations.append(Violation("no-attribution", rel, 0, f"cannot be scanned: {exc}"))
+            continue
+        for number, line in enumerate(lines or [], start=1):
+            match = attribution_match(line)
+            if match:
                 violations.append(
-                    Violation("no-attribution", rel, number, "attribution line is not allowed")
+                    Violation("no-attribution", rel, number, f"attribution line: {match!r}")
                 )
     return violations
 
 
 def check_constructed_label(root: Path) -> list[Violation]:
-    """Every constructed record says CONSTRUCTED on line 1 (AGENTS.md rule 7)."""
+    """Every constructed record opens with CONSTRUCTED on line 1 (AGENTS.md rule 7)."""
     violations: list[Violation] = []
-    files = set(tracked_files(root))
+    files = tracked_files(root)
     for directory in CONSTRUCTED_DIRS:
-        for rel in sorted(f for f in files if f.startswith(directory + "/")):
-            if not _is_text(rel) or Path(rel).name.startswith("README"):
+        for rel in (f for f in files if f.startswith(directory + "/")):
+            if Path(rel).name.startswith("README"):
                 continue
-            first = next(iter(_read_lines(root / rel)), (1, ""))[1]
-            if CONSTRUCTED_MARKER not in first:
+            try:
+                lines = read_text_lines(root / rel)
+            except UnreadableFile as exc:
+                violations.append(Violation("constructed-label", rel, 0, f"unreadable: {exc}"))
+                continue
+            first = (lines or [""])[0] if lines is not None else ""
+            if not _CONSTRUCTED_LINE.match(first):
                 violations.append(
                     Violation(
-                        "constructed-label",
-                        rel,
-                        1,
-                        f"line 1 must contain '{CONSTRUCTED_MARKER}'",
+                        "constructed-label", rel, 1, f"line 1 must open with '{CONSTRUCTED_MARKER}'"
                     )
                 )
     return violations
 
 
+def _rule_sections(text: str) -> dict[str, str]:
+    """Map each '### Rule N. Name' heading to the text up to the next heading."""
+    sections: dict[str, str] = {}
+    matches = list(re.finditer(r"^#+\s*Rule \d+\.\s*(.+?)\s*$", text, re.MULTILINE))
+    for i, match in enumerate(matches):
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        following = re.search(r"^#", text[match.end() : end], re.MULTILINE)
+        stop = match.end() + following.start() if following else end
+        sections[match.group(1)] = text[match.end() : stop]
+    return sections
+
+
 def check_agent_rules(root: Path) -> list[Violation]:
-    """AGENTS.md keeps all seven product rules."""
+    """AGENTS.md keeps all seven product rules, each with a non-empty Where, Rule and Why."""
     agents = root / "AGENTS.md"
     if not agents.is_file():
         return [Violation("agent-rules", "AGENTS.md", 0, "file is missing")]
-    text = agents.read_text(encoding="utf-8")
-    return [
-        Violation("agent-rules", "AGENTS.md", 0, f"rule '{name}' is missing")
-        for name in REQUIRED_AGENT_RULES
-        if not re.search(rf"^#+\s*Rule \d+\.\s*{re.escape(name)}\s*$", text, re.MULTILINE)
-    ]
-
-
-ALL_CHECKS: dict[str, Check] = {
-    "no-attribution": check_no_attribution,
-    "constructed-label": check_constructed_label,
-    "agent-rules": check_agent_rules,
-}
-
-
-def run_all(root: Path) -> dict[str, list[Violation]]:
-    return {name: check(root) for name, check in ALL_CHECKS.items()}
+    sections = _rule_sections(agents.read_text(encoding="utf-8"))
+    violations: list[Violation] = []
+    for name in REQUIRED_AGENT_RULES:
+        body = sections.get(name)
+        if body is None:
+            violations.append(Violation("agent-rules", "AGENTS.md", 0, f"rule '{name}' is missing"))
+            continue
+        for part in RULE_PARTS:
+            if not re.search(rf"\*\*{part}:\*\*[ \t]*\S", body):
+                violations.append(
+                    Violation("agent-rules", "AGENTS.md", 0, f"rule '{name}' has no {part}")
+                )
+    return violations

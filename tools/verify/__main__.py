@@ -6,7 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from tools.verify.checks import run_all
+from tools.verify.suite import run_all
 
 
 def main(argv: list[str] | None = None) -> int:

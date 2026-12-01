@@ -9,13 +9,13 @@ Recount turns a won SNAP fair-hearing decision into a failing test, ships a revi
 ### Rule 1. No Silent Reductions
 
 - **Where:** any change under `engine/`, `engine/params/` or `lookback/`.
-- **Rule:** a change that lowers any household's benefit in the benefit-delta corpus must link a ticket labelled `reduces-benefit`, and a human must approve it before merge. The `benefit-delta` CI job enforces this.
+- **Rule:** a change that lowers any household's benefit in the benefit-delta corpus must link a ticket labelled `reduces-benefit`, and a human must approve it before merge. The `benefit-delta` CI job will enforce this once it lands (T-025); until then the maintainer checks it by hand on every pull request that touches these paths.
 - **Why:** a wrong reduction takes food money from a family who will probably never appeal.
 
 ### Rule 2. Red Before Green
 
 - **Where:** any pull request linked to an `appeal` or `bug` ticket.
-- **Rule:** push the reproducing test as its own commit first. CI must show that test failing on the merge-base before the fix commit lands. The `repro-first` CI job enforces this.
+- **Rule:** push the reproducing test as its own commit first. CI must show that test failing on the merge-base before the fix commit lands. The `repro-first` CI job will enforce this once it lands (T-026); until then the maintainer checks the red CI run by hand.
 - **Why:** a fix without a failing reproduction is a claim, not evidence.
 
 ### Rule 3. Cite or It Didn't Happen
