@@ -1,0 +1,74 @@
+---
+name: golden-household-check
+description: Use before committing, pushing or opening a pull request for any change that touches engine/, reference/ or engine/params/ (including fiscal-year parameter files). Runs the repository invariants, the Python and TypeScript golden households and the engine-vs-reference diff on the seeded corpus, and saves evidence/runs/<ticket>/golden.json. Pass means 100% exact golden results and 0 disagreements.
+---
+
+# Golden household check
+
+Recount has two independent engines (`engine/` in Python, `reference/` in TypeScript) and a set of golden households with cited sources (`data/golden/households.yaml`). This skill proves a change keeps every golden household exact in both engines and keeps the two engines in agreement. It is SPEC section 8.2.
+
+## When
+
+Any change touching `engine/`, `reference/` or `engine/params/`. Run it on the final state of the change, before the pull request, and again after any fix to review findings.
+
+## Inputs
+
+- **Ticket id**, for example `T-034`. The evidence goes to `evidence/runs/<ticket>/golden.json`.
+- **Fiscal year(s)** the change touches (`--fiscal-year 2027`). Default: every year that has a parameter file. The golden set covers all of them.
+- **Changed files**: listed automatically against `--base` (the branch the pull request targets).
+
+## Run it
+
+One command runs every step and writes the JSON:
+
+```bash
+unset VIRTUAL_ENV
+uv run --frozen python -m tools.skills.golden_check --ticket T-034 --base origin/main
+```
+
+It always runs all steps, even after a failure, so the evidence is complete. Exit status: `0` pass, `1` fail, `2` stop and ask the maintainer.
+
+## Steps (what the command runs)
+
+1. `make verify`: repository invariants (no attribution lines, constructed data labelled, AGENTS.md rules intact, every registry excerpt matches its eCFR source). The command also runs `python -m tools.params.validate engine/params/fy2027.json engine/params/fy2024.json`, the schema check that every parameter carries its `source`.
+2. Python golden: `uv run --frozen pytest engine/tests/test_engine_golden.py`. Every case must cite a source and match its expected allotment to the cent.
+3. TS golden: `cd reference && npx vitest run test/golden.test.ts`.
+4. Engine vs reference: `make compare` (golden households plus the seeded 10,000-household corpus, `SEED=20270 COUNT=10000`).
+5. Save `evidence/runs/<ticket>/golden.json`.
+
+To run a step by hand, use the command above exactly; do not change the seed or the corpus size to make a result go away.
+
+## golden.json
+
+```json
+{
+  "skill": "golden-household-check",
+  "ticket": "T-034",
+  "git_head": "<sha>",
+  "inputs": {"fiscal_years": [2024, 2027], "changed_files": ["..."], "touches_guarded_paths": true},
+  "steps": [{"name": "verify", "command": "make -s verify", "exit_code": 0, "seconds": 0.2, "output_tail": "..."}],
+  "python_golden": {"passed": 37, "failed": 0, "failures": []},
+  "ts_golden": {"passed": 19, "failed": 0, "failures": []},
+  "engine_vs_reference": {"compared": 10138, "agree": 10138, "disagree": 0, "first_disagreements": []},
+  "stop_and_ask": [],
+  "failures": [],
+  "pass": true
+}
+```
+
+## Stop and ask the maintainer when
+
+- a parameter has no source (the parameter validation fails), or
+- a golden case has no source URL, document or retrieved date (`test_every_case_cites_a_source_and_shows_its_working` fails), or
+- the engine and the reference disagree on any household (AGENTS.md: never edit one engine to agree with the other in the same pull request; rule 4).
+
+Do not add a source from memory, and do not change an expected golden value to make a test pass (AGENTS.md rule 3 and process rule 5).
+
+## Pass
+
+- every step exits 0;
+- Python golden and TS golden: 100% exact (0 failed, more than 0 passed);
+- engine vs reference: 0 disagreements;
+- `stop_and_ask` is empty.
+
+Put the `python_golden`, `ts_golden` and `engine_vs_reference` lines from the command's output in the pull request's proof card.
