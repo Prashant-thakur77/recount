@@ -11,6 +11,9 @@ entries:
     title: Maximum allowable financial resources
 
   # 7 CFR 273.9: income standards
+  - id: REG-273.9-a
+    citation: 7 CFR 273.9(a)
+    title: Which income standards apply (elderly or disabled, categorically eligible)
   - id: REG-273.9-a-1-i
     citation: 7 CFR 273.9(a)(1)(i)
     title: Gross income standard, 48 States, DC, Guam and the Virgin Islands

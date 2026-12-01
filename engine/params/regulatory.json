@@ -1,0 +1,25 @@
+{
+  "description": "Fixed numbers written into 7 CFR 273 itself (not the yearly COLA tables). Each value carries the registry excerpt it comes from and a quote that must appear verbatim in that excerpt; tests enforce this.",
+  "values": {
+    "earned_income_deduction_percent": {
+      "value": 20,
+      "excerpt_id": "REG-273.9-d-2",
+      "quote": "Twenty percent of gross earned income"
+    },
+    "medical_deduction_threshold_cents": {
+      "value": 3500,
+      "excerpt_id": "REG-273.9-d-3",
+      "quote": "medical expenses in excess of $35 per month"
+    },
+    "shelter_income_share_percent": {
+      "value": 50,
+      "excerpt_id": "REG-273.9-d-6-ii",
+      "quote": "in excess of 50 percent of the household's income after all other deductions"
+    },
+    "net_income_contribution_percent": {
+      "value": 30,
+      "excerpt_id": "REG-273.10-e-2-ii-A",
+      "quote": "reduced by 30 percent of the household's net monthly income"
+    }
+  }
+}
