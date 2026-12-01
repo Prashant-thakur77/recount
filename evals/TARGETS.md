@@ -6,7 +6,7 @@ Each target is committed before the eval it governs is first run, so the numbers
 
 Population: every unit in the USDA SNAP QC FY2024 public-use file, except MFIP units (`MN_FIP = 1`) and SSI-CAP units with standard benefits (`SSI_CAP` 2 or 3), which follow State formulas.
 
-Declared on 2026-12-02, before any E1 run:
+Declared before any E1 run, in commit "Declare the E1 targets before the first run" (committed 2026-12-02 02:16 IST, which is 2026-12-01 20:46 UTC, and pushed before the eval code existed):
 
 - **Exact match** (engine allotment equals `FSBEN` to the cent) on at least **95%** of compared units, where "compared" means units the engine does not return as INCONCLUSIVE.
 - **Within $5** on at least **98%** of compared units.

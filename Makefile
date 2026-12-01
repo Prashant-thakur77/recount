@@ -45,8 +45,9 @@ params: ## Rebuild FY2027 (COLA memo) and FY2024 (QC Appendix F) parameters, the
 	$(PY) python -m tools.params.validate engine/params/fy2027.json engine/params/fy2024.json
 
 # Targets below belong to later tickets. They fail loudly until those tickets land.
-eval: ## Regenerate evals/results/*.json
-	@echo "make eval: not implemented yet (T-011, T-027 to T-031)" >&2; exit 2
+eval: ## Regenerate evals/results/*.json (E1 needs make qc-download first)
+	$(PY) python -m evals.e1_qc_fidelity
+	$(PY) python -m tools.compare_engines --seed $(SEED) --count $(COUNT) --out evals/results/engine_vs_reference.json
 
 qc-download: ## Download the USDA QC FY2024 file, verify its checksum, unpack to data/qc/raw
 	$(PY) python -m tools.qc.download
