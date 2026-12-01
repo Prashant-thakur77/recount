@@ -28,3 +28,17 @@ Ticket: https://github.com/Prashant-thakur77/recount/issues/34
 | Replay totals omit the appellant's months | `determinations` counts everything classified (531,379); `qc_determinations` (531,372) and `appellant_determinations` (7) are reported separately |
 
 Full run (`make lookback`): 531,379 determinations, 30,533 underpaid, 72 inconclusive, 0 overpaid, 0 adverse actions, 0 envelope refusals; ledger 61,140 entries, chain intact.
+
+## PR review (Qodo, PR #38)
+
+The latest review of the head was skipped by Qodo; these findings come from its previous completed run and all still applied.
+
+| Finding | Fix |
+|---|---|
+| Households can receive the wrong window | Each household's window is fixed before any row is chosen (SPEC 6 step 3). The appellant's anchor is the earliest of the restoration request, the fair-hearing request (2024-08-01 for A-001) and the discovery, and the window follows that anchor's rule: by date for a request or hearing (REG-273.17-a-1), by month for discovery (REG-273.17-b). Every other household is anchored on the discovery by this run. No usable anchor, or a judicial action, gives INCONCLUSIVE. Both windows go into the run-start entry and `lookback.json`, and each issuance entry records the rule that admitted it. The 12-month limit is read from `lookback/restoration.json`, which is checked against its registry quote (tests) |
+| Agents can merge or close appeals | The `human` flag is gone. A move to `merged` or `closed` needs an actor on the appeal's list of people, and agent or bot names can never be listed. The move must name the PR and who merged it (or who approved), and that person must be the actor. Each refusal is ledgered (tests) |
+| Readers can lose a run during publishing | Publishing swaps the two folders in one atomic step (`renameat2` RENAME_EXCHANGE), so the published path always holds a complete run. Where that is unavailable, it falls back to two renames with rollback (tests for both) |
+| Review files can change undetected | The sha256 of `caseworker-queue.json`, `inconclusive.json` and `disagreements.json` goes into the run-end ledger entry and `lookback.json`; the API checks them |
+| Disputed rows get no human-review output | DISAGREE rows go to `disagreements.json` with both engines' answers and the issuance entry they point to. The caseworker queue lists them (PR #44) |
+
+Full run after these fixes (`make lookback`): the same totals as before (531,379 determinations; the appellant gets 7 rows and $7; 4,203 other households get 30,526 rows and $30,526; 72 inconclusive; 0 disagreements, 0 over-paid, 0 adverse actions, 0 envelope refusals). Ledger: 61,140 entries, chain intact, published anchor found. The review-file hashes match.
