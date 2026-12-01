@@ -38,3 +38,7 @@ data/ledger.duckdb
 
 # Local planning notes (kept out of the public repo)
 docs/PLAN.md
+data/lookback/
+evidence/runs/*/ledger.jsonl
+evidence/runs/.*/
+evidence/runs/.*.lock
