@@ -1,0 +1,559 @@
+{
+  "schema_version": 1,
+  "fiscal_year": 2027,
+  "effective_from": "2026-10-01",
+  "effective_to": "2027-09-30",
+  "money_unit": "cents",
+  "sources": {
+    "USDA-COLA-FY2027": {
+      "document": "SNAP - Fiscal Year 2027 Cost-of-Living Adjustments (memorandum to all State agencies)",
+      "issuer": "U.S. Department of Agriculture, Food and Nutrition Administration",
+      "dated": "2026-08-21",
+      "url": "https://www.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2027.pdf",
+      "retrieved": "2026-12-01",
+      "sha256": "67039672203fb2b706fcb6bb560e5026a3ae4570b52c2e6687abcefbd0d2bc8f",
+      "file": "data/sources/usda/fna.snap-cola2027.pdf"
+    }
+  },
+  "income_limits": {
+    "net_100_percent": {
+      "source": {
+        "source_id": "USDA-COLA-FY2027",
+        "document": "SNAP - Fiscal Year 2027 Cost-of-Living Adjustments (memorandum to all State agencies)",
+        "table": "Net Monthly Income Eligibility Standards (100 Percent of Poverty Level)",
+        "page": 3,
+        "url": "https://www.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2027.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "areas": {
+        "contiguous": {
+          "printed_column": "48 States, D.C., Guam, Virgin Islands",
+          "by_size": [
+            133000,
+            180400,
+            227700,
+            275000,
+            322400,
+            369700,
+            417000,
+            464400
+          ],
+          "each_additional": 47400
+        },
+        "guam": {
+          "printed_column": "48 States, D.C., Guam, Virgin Islands",
+          "by_size": [
+            133000,
+            180400,
+            227700,
+            275000,
+            322400,
+            369700,
+            417000,
+            464400
+          ],
+          "each_additional": 47400
+        },
+        "virgin_islands": {
+          "printed_column": "48 States, D.C., Guam, Virgin Islands",
+          "by_size": [
+            133000,
+            180400,
+            227700,
+            275000,
+            322400,
+            369700,
+            417000,
+            464400
+          ],
+          "each_additional": 47400
+        },
+        "alaska": {
+          "printed_column": "Alaska",
+          "by_size": [
+            166300,
+            225500,
+            284600,
+            343800,
+            403000,
+            462100,
+            521300,
+            580500
+          ],
+          "each_additional": 59200
+        },
+        "hawaii": {
+          "printed_column": "Hawaii",
+          "by_size": [
+            153000,
+            207500,
+            261900,
+            316300,
+            370700,
+            425100,
+            479500,
+            534000
+          ],
+          "each_additional": 54500
+        }
+      }
+    },
+    "gross_130_percent": {
+      "source": {
+        "source_id": "USDA-COLA-FY2027",
+        "document": "SNAP - Fiscal Year 2027 Cost-of-Living Adjustments (memorandum to all State agencies)",
+        "table": "Gross Monthly Income Eligibility Standards (130 Percent of Poverty Level)",
+        "page": 3,
+        "url": "https://www.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2027.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "areas": {
+        "contiguous": {
+          "printed_column": "48 States, D.C., Guam, Virgin Islands",
+          "by_size": [
+            172900,
+            234500,
+            296000,
+            357500,
+            419100,
+            480600,
+            542100,
+            603700
+          ],
+          "each_additional": 61600
+        },
+        "guam": {
+          "printed_column": "48 States, D.C., Guam, Virgin Islands",
+          "by_size": [
+            172900,
+            234500,
+            296000,
+            357500,
+            419100,
+            480600,
+            542100,
+            603700
+          ],
+          "each_additional": 61600
+        },
+        "virgin_islands": {
+          "printed_column": "48 States, D.C., Guam, Virgin Islands",
+          "by_size": [
+            172900,
+            234500,
+            296000,
+            357500,
+            419100,
+            480600,
+            542100,
+            603700
+          ],
+          "each_additional": 61600
+        },
+        "alaska": {
+          "printed_column": "Alaska",
+          "by_size": [
+            216200,
+            293100,
+            370000,
+            446900,
+            523800,
+            600800,
+            677700,
+            754600
+          ],
+          "each_additional": 77000
+        },
+        "hawaii": {
+          "printed_column": "Hawaii",
+          "by_size": [
+            198900,
+            269700,
+            340400,
+            411200,
+            481900,
+            552700,
+            623400,
+            694100
+          ],
+          "each_additional": 70800
+        }
+      }
+    },
+    "gross_165_percent_separate_elderly_disabled": {
+      "source": {
+        "source_id": "USDA-COLA-FY2027",
+        "document": "SNAP - Fiscal Year 2027 Cost-of-Living Adjustments (memorandum to all State agencies)",
+        "table": "Gross Monthly Income Eligibility Standards for Households Where Elderly Disabled Are a Separate Household (165 Percent of Poverty Level)",
+        "page": 3,
+        "url": "https://www.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2027.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "areas": {
+        "contiguous": {
+          "printed_column": "48 States, D.C., Guam, Virgin Islands",
+          "by_size": [
+            219500,
+            297600,
+            375700,
+            453800,
+            531900,
+            610000,
+            688100,
+            766200
+          ],
+          "each_additional": 78100
+        },
+        "guam": {
+          "printed_column": "48 States, D.C., Guam, Virgin Islands",
+          "by_size": [
+            219500,
+            297600,
+            375700,
+            453800,
+            531900,
+            610000,
+            688100,
+            766200
+          ],
+          "each_additional": 78100
+        },
+        "virgin_islands": {
+          "printed_column": "48 States, D.C., Guam, Virgin Islands",
+          "by_size": [
+            219500,
+            297600,
+            375700,
+            453800,
+            531900,
+            610000,
+            688100,
+            766200
+          ],
+          "each_additional": 78100
+        },
+        "alaska": {
+          "printed_column": "Alaska",
+          "by_size": [
+            274400,
+            372000,
+            469600,
+            567200,
+            664900,
+            762500,
+            860100,
+            957700
+          ],
+          "each_additional": 97700
+        },
+        "hawaii": {
+          "printed_column": "Hawaii",
+          "by_size": [
+            252500,
+            342300,
+            432100,
+            521900,
+            611600,
+            701400,
+            791200,
+            881000
+          ],
+          "each_additional": 89800
+        }
+      }
+    }
+  },
+  "max_allotment": {
+    "contiguous": {
+      "source": {
+        "source_id": "USDA-COLA-FY2027",
+        "document": "SNAP - Fiscal Year 2027 Cost-of-Living Adjustments (memorandum to all State agencies)",
+        "table": "Maximum SNAP Allotments for 48 States and D.C.",
+        "page": 4,
+        "url": "https://www.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2027.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "by_size": [
+        30600,
+        56200,
+        80800,
+        102300,
+        121700,
+        146300,
+        161600,
+        184100
+      ],
+      "each_additional": 22500,
+      "each_additional_through_size": 17,
+      "size_18_and_over": 388700
+    },
+    "guam": {
+      "source": {
+        "source_id": "USDA-COLA-FY2027",
+        "document": "SNAP - Fiscal Year 2027 Cost-of-Living Adjustments (memorandum to all State agencies)",
+        "table": "Maximum SNAP Allotments for Guam",
+        "page": 4,
+        "url": "https://www.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2027.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "by_size": [
+        45200,
+        82900,
+        119100,
+        150700,
+        179400,
+        215600,
+        238200,
+        271400
+      ],
+      "each_additional": 33100,
+      "each_additional_through_size": 17,
+      "size_18_and_over": 572900
+    },
+    "virgin_islands": {
+      "source": {
+        "source_id": "USDA-COLA-FY2027",
+        "document": "SNAP - Fiscal Year 2027 Cost-of-Living Adjustments (memorandum to all State agencies)",
+        "table": "Maximum SNAP Allotments for U.S. Virgin Islands",
+        "page": 4,
+        "url": "https://www.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2027.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "by_size": [
+        39400,
+        72300,
+        103900,
+        131500,
+        156500,
+        188000,
+        207800,
+        236700
+      ],
+      "each_additional": 28900,
+      "each_additional_through_size": 17,
+      "size_18_and_over": 499700
+    },
+    "alaska_urban": {
+      "source": {
+        "source_id": "USDA-COLA-FY2027",
+        "document": "SNAP - Fiscal Year 2027 Cost-of-Living Adjustments (memorandum to all State agencies)",
+        "table": "Maximum SNAP Allotments for Alaska",
+        "page": 5,
+        "url": "https://www.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2027.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "by_size": [
+        39200,
+        71800,
+        103200,
+        130600,
+        155500,
+        186800,
+        206400,
+        235200
+      ],
+      "each_additional": 28700,
+      "each_additional_through_size": 17,
+      "size_18_and_over": 496500
+    },
+    "alaska_rural_1": {
+      "source": {
+        "source_id": "USDA-COLA-FY2027",
+        "document": "SNAP - Fiscal Year 2027 Cost-of-Living Adjustments (memorandum to all State agencies)",
+        "table": "Maximum SNAP Allotments for Alaska",
+        "page": 5,
+        "url": "https://www.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2027.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "by_size": [
+        49900,
+        91600,
+        131600,
+        166600,
+        198200,
+        238200,
+        263200,
+        299900
+      ],
+      "each_additional": 36600,
+      "each_additional_through_size": 17,
+      "size_18_and_over": 633100
+    },
+    "alaska_rural_2": {
+      "source": {
+        "source_id": "USDA-COLA-FY2027",
+        "document": "SNAP - Fiscal Year 2027 Cost-of-Living Adjustments (memorandum to all State agencies)",
+        "table": "Maximum SNAP Allotments for Alaska",
+        "page": 5,
+        "url": "https://www.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2027.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "by_size": [
+        60800,
+        111500,
+        160200,
+        202700,
+        241300,
+        290000,
+        320400,
+        365000
+      ],
+      "each_additional": 44600,
+      "each_additional_through_size": 17,
+      "size_18_and_over": 770500
+    },
+    "hawaii": {
+      "source": {
+        "source_id": "USDA-COLA-FY2027",
+        "document": "SNAP - Fiscal Year 2027 Cost-of-Living Adjustments (memorandum to all State agencies)",
+        "table": "Maximum SNAP Allotments for Hawaii",
+        "page": 5,
+        "url": "https://www.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2027.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "by_size": [
+        49600,
+        91000,
+        130700,
+        165500,
+        196900,
+        236700,
+        261500,
+        297900
+      ],
+      "each_additional": 36400,
+      "each_additional_through_size": 17,
+      "size_18_and_over": 628900
+    }
+  },
+  "minimum_benefit": {
+    "source": {
+      "source_id": "USDA-COLA-FY2027",
+      "document": "SNAP - Fiscal Year 2027 Cost-of-Living Adjustments (memorandum to all State agencies)",
+      "table": "Minimum SNAP Allotments",
+      "page": 5,
+      "url": "https://www.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2027.pdf",
+      "retrieved": "2026-12-01"
+    },
+    "max_unit_size": 2,
+    "areas": {
+      "contiguous": 2500,
+      "guam": 3600,
+      "virgin_islands": 3200,
+      "alaska_urban": 3100,
+      "alaska_rural_1": 4000,
+      "alaska_rural_2": 4900,
+      "hawaii": 4000
+    },
+    "note": "Use the table value. Do not derive it from the rounded maximum allotment: for the 48 States and D.C., 8 percent of $306 rounds to $24, while the memo sets $25."
+  },
+  "standard_deduction": {
+    "source": {
+      "source_id": "USDA-COLA-FY2027",
+      "document": "SNAP - Fiscal Year 2027 Cost-of-Living Adjustments (memorandum to all State agencies)",
+      "table": "Standard Deductions",
+      "page": 6,
+      "url": "https://www.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2027.pdf",
+      "retrieved": "2026-12-01"
+    },
+    "applies_from_size_6": "the size-6 amount applies to every larger household",
+    "areas": {
+      "contiguous": {
+        "by_size": [
+          21700,
+          21700,
+          21700,
+          22900,
+          26800,
+          30800
+        ]
+      },
+      "alaska": {
+        "by_size": [
+          37100,
+          37100,
+          37100,
+          37100,
+          37100,
+          38500
+        ]
+      },
+      "hawaii": {
+        "by_size": [
+          30600,
+          30600,
+          30600,
+          30600,
+          30900,
+          35400
+        ]
+      },
+      "guam": {
+        "by_size": [
+          43500,
+          43500,
+          43500,
+          45700,
+          53600,
+          61400
+        ]
+      },
+      "virgin_islands": {
+        "by_size": [
+          19100,
+          19100,
+          19100,
+          22900,
+          26800,
+          30800
+        ]
+      }
+    }
+  },
+  "excess_shelter_cap": {
+    "source": {
+      "source_id": "USDA-COLA-FY2027",
+      "document": "SNAP - Fiscal Year 2027 Cost-of-Living Adjustments (memorandum to all State agencies)",
+      "table": "Maximum Excess Shelter Deductions",
+      "page": 6,
+      "url": "https://www.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2027.pdf",
+      "retrieved": "2026-12-01"
+    },
+    "areas": {
+      "contiguous": 76900,
+      "alaska": 122900,
+      "hawaii": 103600,
+      "guam": 90300,
+      "virgin_islands": 60600
+    }
+  },
+  "homeless_shelter_deduction": {
+    "source": {
+      "source_id": "USDA-COLA-FY2027",
+      "document": "SNAP - Fiscal Year 2027 Cost-of-Living Adjustments (memorandum to all State agencies)",
+      "table": "Maximum Homeless Shelter Deductions",
+      "page": 6,
+      "url": "https://www.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2027.pdf",
+      "retrieved": "2026-12-01"
+    },
+    "areas": {
+      "contiguous": 20566,
+      "alaska": 20566,
+      "hawaii": 20566,
+      "guam": 20566,
+      "virgin_islands": 20566
+    }
+  },
+  "asset_limits": {
+    "source": {
+      "source_id": "USDA-COLA-FY2027",
+      "document": "SNAP - Fiscal Year 2027 Cost-of-Living Adjustments (memorandum to all State agencies)",
+      "table": "Maximum Asset Limits",
+      "page": 7,
+      "url": "https://www.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2027.pdf",
+      "retrieved": "2026-12-01"
+    },
+    "general": 300000,
+    "elderly_or_disabled_member": 475000
+  }
+}

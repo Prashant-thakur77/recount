@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Prashant-thakur77/recount/engine/params/schema.json",
+  "title": "Recount SNAP parameters for one fiscal year",
+  "description": "All money is integer cents. Every table names the source document, table and page it was read from. JSON Schema accepts 30600.0 as an integer and cannot compare fields, so tools/params/validate.py adds a no-float check and the fiscal-year date check; always validate through it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "fiscal_year", "effective_from", "effective_to", "money_unit", "sources",
+    "income_limits", "max_allotment", "minimum_benefit", "standard_deduction",
+    "excess_shelter_cap", "homeless_shelter_deduction", "asset_limits"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "fiscal_year": {"type": "integer", "minimum": 2000, "maximum": 2100},
+    "effective_from": {"type": "string", "format": "date", "pattern": "^\\d{4}-10-01$"},
+    "effective_to": {"type": "string", "format": "date", "pattern": "^\\d{4}-09-30$"},
+    "money_unit": {"const": "cents"},
+    "sources": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"$ref": "#/$defs/document"}
+    },
+    "income_limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["net_100_percent", "gross_130_percent", "gross_165_percent_separate_elderly_disabled"],
+      "properties": {
+        "net_100_percent": {"$ref": "#/$defs/income_table"},
+        "gross_130_percent": {"$ref": "#/$defs/income_table"},
+        "gross_165_percent_separate_elderly_disabled": {"$ref": "#/$defs/income_table"}
+      }
+    },
+    "max_allotment": {
+      "type": "object",
+      "required": ["contiguous", "guam", "virgin_islands", "alaska_urban", "alaska_rural_1", "alaska_rural_2", "hawaii"],
+      "additionalProperties": {"$ref": "#/$defs/allotment_table"}
+    },
+    "minimum_benefit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "max_unit_size", "areas"],
+      "properties": {
+        "source": {"$ref": "#/$defs/source"},
+        "max_unit_size": {"type": "integer", "minimum": 1},
+        "areas": {"$ref": "#/$defs/cents_by_allotment_area"},
+        "note": {"type": "string"}
+      }
+    },
+    "standard_deduction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "areas"],
+      "properties": {
+        "source": {"$ref": "#/$defs/source"},
+        "applies_from_size_6": {"type": "string"},
+        "areas": {
+          "type": "object",
+          "required": ["contiguous", "alaska", "hawaii", "guam", "virgin_islands"],
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["by_size"],
+            "properties": {"by_size": {"$ref": "#/$defs/cents_list_6"}}
+          }
+        }
+      }
+    },
+    "excess_shelter_cap": {"$ref": "#/$defs/area_amounts"},
+    "homeless_shelter_deduction": {"$ref": "#/$defs/area_amounts"},
+    "asset_limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "general", "elderly_or_disabled_member"],
+      "properties": {
+        "source": {"$ref": "#/$defs/source"},
+        "general": {"$ref": "#/$defs/cents"},
+        "elderly_or_disabled_member": {"$ref": "#/$defs/cents"}
+      }
+    }
+  },
+  "$defs": {
+    "cents": {"type": "integer", "minimum": 0},
+    "cents_list_8": {"type": "array", "items": {"$ref": "#/$defs/cents"}, "minItems": 8, "maxItems": 8},
+    "cents_list_6": {"type": "array", "items": {"$ref": "#/$defs/cents"}, "minItems": 6, "maxItems": 6},
+    "cents_by_area": {
+      "type": "object",
+      "required": ["contiguous", "alaska", "hawaii", "guam", "virgin_islands"],
+      "additionalProperties": {"$ref": "#/$defs/cents"}
+    },
+    "cents_by_allotment_area": {
+      "type": "object",
+      "required": ["contiguous", "guam", "virgin_islands", "alaska_urban", "alaska_rural_1", "alaska_rural_2", "hawaii"],
+      "additionalProperties": {"$ref": "#/$defs/cents"}
+    },
+    "document": {
+      "type": "object",
+      "required": ["document", "issuer", "dated", "url", "retrieved", "sha256", "file"],
+      "properties": {
+        "document": {"type": "string", "minLength": 1},
+        "issuer": {"type": "string", "minLength": 1},
+        "dated": {"type": "string", "format": "date"},
+        "url": {"type": "string", "pattern": "^https://"},
+        "retrieved": {"type": "string", "format": "date"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "file": {"type": "string", "minLength": 1}
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_id", "document", "table", "page", "url", "retrieved"],
+      "properties": {
+        "source_id": {"type": "string", "minLength": 1},
+        "document": {"type": "string", "minLength": 1},
+        "table": {"type": "string", "minLength": 1},
+        "page": {"type": "integer", "minimum": 1},
+        "url": {"type": "string", "pattern": "^https://"},
+        "retrieved": {"type": "string", "format": "date"}
+      }
+    },
+    "income_table": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "areas"],
+      "properties": {
+        "source": {"$ref": "#/$defs/source"},
+        "areas": {
+          "type": "object",
+          "required": ["contiguous", "guam", "virgin_islands", "alaska", "hawaii"],
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["printed_column", "by_size", "each_additional"],
+            "properties": {
+              "printed_column": {"type": "string", "minLength": 1},
+              "by_size": {"$ref": "#/$defs/cents_list_8"},
+              "each_additional": {"$ref": "#/$defs/cents"}
+            }
+          }
+        }
+      }
+    },
+    "allotment_table": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "by_size", "each_additional", "each_additional_through_size", "size_18_and_over"],
+      "properties": {
+        "source": {"$ref": "#/$defs/source"},
+        "by_size": {"$ref": "#/$defs/cents_list_8"},
+        "each_additional": {"$ref": "#/$defs/cents"},
+        "each_additional_through_size": {"type": "integer", "minimum": 9},
+        "size_18_and_over": {"$ref": "#/$defs/cents"}
+      }
+    },
+    "area_amounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "areas"],
+      "properties": {
+        "source": {"$ref": "#/$defs/source"},
+        "areas": {"$ref": "#/$defs/cents_by_area"}
+      }
+    }
+  }
+}
