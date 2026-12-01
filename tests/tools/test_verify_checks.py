@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -198,7 +199,9 @@ def test_missing_agents_file_is_reported(tmp_path: Path) -> None:
 
 
 def test_cli_exit_code_reflects_violations(tmp_path: Path) -> None:
-    clean = _git_repo(tmp_path / "clean", {"AGENTS.md": _agents_md()})
+    clean = tmp_path / "clean"
+    shutil.copytree(REPO_ROOT / "regs", clean / "regs")
+    clean = _git_repo(clean, {"AGENTS.md": _agents_md()})
     dirty = _git_repo(tmp_path / "dirty", {"AGENTS.md": "nothing here\n"})
     assert main(["--root", str(clean)]) == 0
     assert main(["--root", str(dirty)]) == 1
