@@ -14,6 +14,9 @@ test("Who else: the totals equal lookback.json", async ({ page }) => {
   await page.goto("/#/who-else");
   await expect(page.getByRole("heading", { name: "Who else did the same bug under-pay?" })).toBeVisible();
   await expect(page.getByTestId("integrity")).toContainText("Checked on load");
+  if (summary.stage === "preview") {
+    await expect(page.getByTestId("preview")).toContainText("nothing here is proposed");
+  }
   await expect(page.getByTestId("other-households")).toHaveText(
     summary.other_households.households_underpaid.toLocaleString("en-US"),
   );

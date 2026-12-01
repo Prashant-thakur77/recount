@@ -172,6 +172,13 @@ function Overview({ summary, checks }: { summary: LookbackSummary; checks: Check
         This run's timeline is {summary.timeline}. The households come from USDA's public QC FY2024 sample; the appeal
         is constructed. Remedies are proposals for a person to approve.
       </p>
+      {summary.stage === "preview" ? (
+        <p className="notice preview" role="note" data-testid="preview">
+          <strong>Preview.</strong> The fix behind this run has not been merged yet
+          {summary.appeal_state_at_run ? ` (the appeal is at "${summary.appeal_state_at_run}")` : ""}, so nothing here is
+          proposed. Remedies are proposed only after a person merges the fix and the appeal's own record says so.
+        </p>
+      ) : null}
       <IntegrityNote checks={checks} />
       <dl className="tiles">
         <div className="tile tile-accent">

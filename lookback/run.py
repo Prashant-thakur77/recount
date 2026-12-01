@@ -43,6 +43,7 @@ from lookback.envelope import (
 )
 from lookback.history import Determination, generate, history_hash
 from lookback.ledger import Ledger
+from lookback.state_machine import Appeal
 from tools.compare_engines import reference_outcomes
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -96,9 +97,28 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fixed", required=True, help="the release with the fix")
     parser.add_argument("--limit", type=int, help="first N units only (for tests)")
     parser.add_argument("--out", type=Path, default=ROOT / "evidence" / "runs")
+    parser.add_argument(
+        "--appeal-ledger", type=Path, help="the appeal's state ledger; it must be at merged"
+    )
+    parser.add_argument(
+        "--preview",
+        action="store_true",
+        help="run before the fix is merged: published as a preview, no remedy is proposed",
+    )
     args = parser.parse_args(argv)
 
     appeal = load_appeal(args.appeal)
+    # Remedies are proposed only for an appeal whose fix a person has merged (the appeal's own
+    # ledger says `merged`, which the state machine records only after GitHub confirms who
+    # merged). Anything earlier is an explicit, labelled preview.
+    tracked: Appeal | None = None
+    if args.appeal_ledger is not None:
+        tracked = Appeal(args.appeal, Ledger(args.appeal_ledger))
+    args.appeal_state = tracked.state if tracked else None
+    if not args.preview and args.appeal_state != "merged":
+        print(f"refused: appeal {args.appeal} is at {args.appeal_state!r}, not merged; "
+              "a person merges the fix first (or run with --preview)")  # fmt: skip
+        return 1
     final = args.out / args.appeal
     args.out.mkdir(parents=True, exist_ok=True)
     # Everything is written to a staging folder and replaces the previous run only on success,
@@ -108,6 +128,17 @@ def main(argv: list[str] | None = None) -> int:
         code = _run(args, appeal, out)
         if code == 0:
             _publish(out, final)
+            if tracked is not None and not args.preview:
+                summary = json.loads((final / "lookback.json").read_text("utf-8"))
+                run_file = f"evidence/runs/{args.appeal}/lookback.json"
+                tracked.move("lookback", "lookback", evidence={
+                    "run": run_file, "ledger_head": summary["ledger_head"],
+                })  # fmt: skip
+                tracked.move("lookback", "remedy-proposed", evidence={
+                    "run": run_file, "remedy_rows": summary["remedy_rows"],
+                    "remedy_total_cents": summary["remedy_total_cents"],
+                    "remedies_csv_sha256": summary["remedies_csv_sha256"],
+                })  # fmt: skip
         return code
     finally:
         shutil.rmtree(out, ignore_errors=True)
@@ -403,6 +434,8 @@ def _run(args: argparse.Namespace, appeal: dict[str, Any], out: Path) -> int:
         "envelope_refusals": len(refused),
         "remedies_csv_sha256": hashlib.sha256(csv_bytes).hexdigest(),
         "review_files_sha256": {n: hashlib.sha256(b).hexdigest() for n, b in review_files.items()},
+        "stage": "preview" if args.preview else "proposed",
+        "appeal_state_at_run": getattr(args, "appeal_state", None),
     }
     end = ledger.append("lookback", "run-end", summary)
     summary["ledger_head"] = {"seq": end["seq"], "hash": end["hash"]}

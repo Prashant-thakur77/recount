@@ -107,6 +107,8 @@ export interface LookbackSummary {
   adverse_actions: number;
   envelope_refusals: number;
   ledger_head: { seq: number; hash: string };
+  stage?: "preview" | "proposed";
+  appeal_state_at_run?: string | null;
 }
 
 export interface Checks {

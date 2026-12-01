@@ -67,8 +67,10 @@
     "disagreements.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
     "needs-verification.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
   },
+  "stage": "preview",
+  "appeal_state_at_run": "guard",
   "ledger_head": {
     "seq": 90,
-    "hash": "919aa701da9271f92023fa798f4dd54d7d925c5bf6dda321c0f2bc976b2d1126"
+    "hash": "8c54cf680b65040f0f42a2e7def620d014fc91d258fd2b10f2fceea3ff5e0b88"
   }
 }
