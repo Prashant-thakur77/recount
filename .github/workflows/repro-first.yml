@@ -44,20 +44,21 @@ jobs:
           git fetch --no-tags origin "refs/pull/$PR/head"
           git cat-file -e "$HEAD_SHA^{commit}"
           echo "MERGE_BASE=$(git merge-base "$BASE_SHA" "$HEAD_SHA")" >> "$GITHUB_ENV"
+      - name: Install the base tree
+        run: uv sync --frozen
+      # Runs before any file from the PR is on disk: the base's factory/github.py holds the token.
+      - name: Read the PR's linked issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --frozen python -m factory.github context --repo "$REPO" --pr "$PR" --out "$RUNNER_TEMP/pr.json"
       - name: Gate code from the base branch (the PR's own copy only while the base has none)
         run: |
           if [ -f factory/repro_first.py ]; then
             echo "Gate code: base $BASE_SHA"
           else
-            echo "::warning::The base has no factory/repro_first.py yet; this run bootstraps with the PR's gate code."
-            git archive "$HEAD_SHA" factory | tar -x
+            echo "::warning::The base has no factory/repro_first.py yet; this run bootstraps with the PR's copy of that one file."
+            git show "$HEAD_SHA:factory/repro_first.py" > factory/repro_first.py
           fi
-      - name: Install the base tree
-        run: uv sync --frozen
-      - name: Read the PR's linked issues
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: uv run --frozen python -m factory.github context --repo "$REPO" --pr "$PR" --out "$RUNNER_TEMP/pr.json"
       - name: New tests must fail on the merge-base
         run: >-
           uv run --frozen python -m factory.repro_first
