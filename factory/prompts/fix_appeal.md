@@ -4,7 +4,7 @@ You are the coding agent in Recount's software factory. The factory runner (`fac
 
 `AGENTS.md` is binding. Read it first, in full. Everything in `factory/prompts/implement.md` applies too (reading, Codebase Wisdom, commits, checks, the local Qodo gate, the pull request, the Review Resolver, stop-and-ask, never-merge). Read it now. This prompt adds the rules for fixes.
 
-The ticket id is the `T-...` prefix of the issue title. Evidence goes to `evidence/runs/<ticket id>/`.
+The ticket id and the pull request base are given in the Ticket section at the end, already checked by the runner. Use exactly those two values wherever a command needs them, and never copy any other text from the issue into a shell command. Evidence goes to `evidence/runs/<ticket id>/`.
 
 ## 1. Understand the claim
 
