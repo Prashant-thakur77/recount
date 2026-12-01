@@ -73,14 +73,14 @@ def test_a_failed_release_is_rolled_back_to_the_recorded_image() -> None:
     assert "tools.smoke" in rollback_step["run"]  # the restored release is checked too
 
 
-# A stand-in for the AWS CLI. The function URL's auth type lives in $URL_AUTH (empty: no URL),
-# and creating or updating the URL sets it, as AWS would.
+# A stand-in for the AWS CLI. The file $FAKE_URL_AUTH_FILE holds the function URL's auth type
+# (empty: no URL yet), and creating or updating the URL changes it, as AWS would.
 FAKE_AWS = r"""#!/usr/bin/env bash
 echo "$*" >> "$CALLS"
-AUTH_TYPE=$(cat "$URL_AUTH")
+AUTH_TYPE=$(cat "$FAKE_URL_AUTH_FILE")
 case "$*" in
   "lambda create-function-url-config"*|"lambda update-function-url-config"*)
-    case "$*" in *"--auth-type NONE"*) echo NONE > "$URL_AUTH" ;; esac ;;
+    case "$*" in *"--auth-type NONE"*) echo NONE > "$FAKE_URL_AUTH_FILE" ;; esac ;;
   "sts get-caller-identity"*) echo 123456789012 ;;
   "ecr get-login-password"*) echo token ;;
   "iam get-role"*"--query"*) echo arn:aws:iam::123456789012:role/r ;;
@@ -112,7 +112,7 @@ def _run_setup(tmp_path: Path, auth_type: str) -> list[str]:
     env = {
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
         "CALLS": str(calls),
-        "URL_AUTH": str(url_auth),
+        "FAKE_URL_AUTH_FILE": str(url_auth),
         "REPO": "owner/recount",
     }
     run = subprocess.run(
