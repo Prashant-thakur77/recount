@@ -7,7 +7,8 @@ Each QC unit is mapped to an engine household with data/qc/codebook_map.yaml (ev
 looked up there by its role), run through the FY2024 engine, and compared with USDA's constructed
 benefit FSBEN. Every mismatch is assigned a cause: the first calculation step where the engine
 and USDA's constructed values differ. With --baseline, the run fails if the exact-match or
-within-$5 rate falls below the recorded baseline, or if the data file is not the baseline's.
+within-$5 rate falls below the recorded baseline, if fewer units are compared, or if the data
+file is not the baseline's.
 """
 
 from __future__ import annotations
@@ -138,6 +139,9 @@ def area_for(row: dict[str, str], c: Mapping[str, str] = COLUMNS) -> str | None:
 class Unit:
     row: dict[str, str]
     excluded: str | None = None
+    # Set when the row itself cannot settle a fact the engine needs. The unit stays in the
+    # population and is reported as INCONCLUSIVE with this reason, like the engine's own.
+    inconclusive: str | None = None
     household: Household | None = None
     options: Options = field(default_factory=Options)
 
@@ -150,7 +154,7 @@ def to_unit(row: dict[str, str], columns: Mapping[str, str] = COLUMNS) -> Unit:
         return Unit(row, excluded="SSI-CAP standard benefit")
     area = area_for(row, c)
     if area is None:
-        return Unit(row, excluded="Alaska tier could not be matched from BENMAX")
+        return Unit(row, inconclusive="Alaska allotment area could not be matched from BENMAX")
     size = integer(row, c["unit_size"])
     medical_over_35 = dollars(row, c["medical_expenses_over_35"])
     excluded_child_support = dollars(row, c["child_support_excluded"])
@@ -255,6 +259,9 @@ def evaluate(csv_path: Path = CSV, columns: Mapping[str, str] = COLUMNS) -> dict
         if unit.excluded:
             excluded[unit.excluded] += 1
             continue
+        if unit.inconclusive:
+            inconclusive[unit.inconclusive] += 1
+            continue
         assert unit.household is not None
         result = calculate(unit.household, unit.options)
         if result.status == Status.INCONCLUSIVE:
@@ -332,6 +339,11 @@ def evaluate(csv_path: Path = CSV, columns: Mapping[str, str] = COLUMNS) -> dict
 def baseline_problems(report: dict[str, Any], baseline: dict[str, Any]) -> list[str]:
     """Why this report falls short of the recorded baseline; empty when it does not."""
     problems = []
+    if report["compared"] < baseline["compared"]:
+        # Units that turn INCONCLUSIVE leave both denominators, which could flatter the rates.
+        problems.append(
+            f"{report['compared']} units compared, fewer than the baseline's {baseline['compared']}"
+        )
     if report["data"]["sha256"] != baseline["data_sha256"]:
         problems.append(
             f"data SHA-256 {report['data']['sha256']} is not the baseline's "
