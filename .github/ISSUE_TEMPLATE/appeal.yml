@@ -1,0 +1,93 @@
+name: Won appeal
+description: Record a fair-hearing decision that found the benefit was calculated wrongly.
+title: "Appeal: "
+labels: ["appeal", "ready-for-agent"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Recount turns this decision into a failing test, a reviewed fix and a lookback for every other household the same error affected.
+        Use constructed or de-identified details only. Never enter a real person's name or case number.
+  - type: checkboxes
+    id: constructed
+    attributes:
+      label: Data check
+      options:
+        - label: This record contains no real personal information (constructed or de-identified only).
+          required: true
+  - type: input
+    id: appeal_id
+    attributes:
+      label: Appeal ID
+      description: Recount's own ID, for example A-003.
+      placeholder: A-003
+    validations:
+      required: true
+  - type: dropdown
+    id: fiscal_year
+    attributes:
+      label: Fiscal year of the determination
+      options: ["2027", "2026", "2025", "2024"]
+    validations:
+      required: true
+  - type: textarea
+    id: household
+    attributes:
+      label: Household inputs
+      description: Unit size, elderly or disabled members, earned and unearned income, and each expense, in dollars per month.
+      render: yaml
+      placeholder: |
+        unit_size: 3
+        elderly_or_disabled: 0
+        earned_income: 1200.00
+        unearned_income: 0.00
+        shelter_costs: 950.00
+    validations:
+      required: true
+  - type: input
+    id: disputed_line
+    attributes:
+      label: Disputed line
+      description: The calculation line the decision found wrong.
+      placeholder: Excess shelter deduction
+    validations:
+      required: true
+  - type: input
+    id: issued_amount
+    attributes:
+      label: Amount issued (dollars per month)
+    validations:
+      required: true
+  - type: input
+    id: correct_amount
+    attributes:
+      label: Amount the decision says is correct (dollars per month)
+    validations:
+      required: true
+  - type: input
+    id: regulation
+    attributes:
+      label: Regulation cited in the decision
+      placeholder: 7 CFR 273.9(d)(6)(ii)
+    validations:
+      required: true
+  - type: textarea
+    id: decision_text
+    attributes:
+      label: Decision text
+      description: The finding and order sections of the decision.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Numbered. The defaults below apply to every appeal; add any the decision implies.
+      value: |
+        1. A test reproducing the issued amount for these inputs is pushed first and fails on the merge-base.
+        2. After the fix, the engine returns the correct amount and the explanation line cites the regulation from the registry.
+        3. Golden cases stay at 100% and the engine agrees with the reference engine on the seeded corpus.
+        4. The benefit-delta report shows no household loses money (or the ticket is labelled `reduces-benefit` and a human approved it).
+        5. After merge, lookback lists every other affected household inside the 12-month restoration window, with no adverse action.
+    validations:
+      required: true

@@ -1,0 +1,46 @@
+name: Feature
+description: A new capability from the plan's backlog.
+title: "T-0xx "
+labels: ["feature"]
+body:
+  - type: input
+    id: ticket
+    attributes:
+      label: Backlog ID
+      placeholder: T-007
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What the change delivers and for whom.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Numbered and checkable. Each one needs evidence in the pull request.
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Sources
+      description: Regulations, tables or documents the change depends on, with URLs.
+  - type: checkboxes
+    id: guarded
+    attributes:
+      label: Guarded paths
+      description: Tick each guarded path the change touches. A guarded pull request needs human approval.
+      options:
+        - label: "engine/**"
+        - label: "reference/**"
+        - label: "lookback/**"
+        - label: "api/auth/**"
+        - label: ".github/workflows/**"
+        - label: "evals/answer_keys/**"

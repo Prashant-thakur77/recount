@@ -1,0 +1,4 @@
+[checks]
+enable_auto_checks_feedback = false
+excluded_checks_list = ["lint"]
+persistent_comment = true

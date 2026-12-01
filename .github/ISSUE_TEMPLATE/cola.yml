@@ -1,0 +1,33 @@
+name: New fiscal-year parameters
+description: USDA published a new cost-of-living adjustment memo.
+title: "COLA FY"
+labels: ["cola"]
+body:
+  - type: input
+    id: fiscal_year
+    attributes:
+      label: Fiscal year
+      placeholder: "2028"
+    validations:
+      required: true
+  - type: input
+    id: memo_url
+    attributes:
+      label: Memo URL
+    validations:
+      required: true
+  - type: input
+    id: memo_sha256
+    attributes:
+      label: SHA-256 of the memo PDF
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      value: |
+        1. `engine/params/fy<YEAR>.json` holds every value from the memo, each with a source (memo, table, URL, retrieved date).
+        2. Schema validation and `make verify` pass.
+        3. The engine selects the new table for determinations on or after 1 October of that year and keeps the old table for earlier months.
+        4. One pull request per table; the rollout stops if any household's benefit drops.
+    validations:
+      required: true
