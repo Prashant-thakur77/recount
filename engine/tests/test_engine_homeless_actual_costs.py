@@ -186,7 +186,9 @@ homeless_households: st.SearchStrategy[dict[str, Any]] = st.builds(
 
 
 def _paid(result: Result) -> int:
-    return result.allotment_cents or 0 if result.status == Status.ELIGIBLE else 0
+    if result.status != Status.ELIGIBLE:
+        return 0  # an ineligible or unsettled result pays nothing
+    return result.allotment_cents or 0
 
 
 @settings(max_examples=500, deadline=None)
