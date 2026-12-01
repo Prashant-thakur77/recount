@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import copy
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -98,3 +100,103 @@ def test_engine_reads_fy2024_without_a_large_household_cap() -> None:
     params = load(2024)
     assert params.max_allotment("contiguous", 20).cents == 175100 + 12 * 21900
     assert load(2027).max_allotment("contiguous", 20).cents == 388700  # FY2027 keeps its cap
+
+
+def test_every_deduction_and_asset_value_is_printed(pages: dict[int, list[str]]) -> None:
+    """Sizes 3 to 5, the homeless shelter deduction and the asset limits, against their pages."""
+    std = PARAMS["standard_deduction"]
+    lines = pages[std["source"]["page"]]
+    cols = [std["areas"][a]["by_size"] for a in appendix_f.DEDUCTION_AREAS]
+    assert cols[0][1] == cols[0][0]  # sizes 1 and 2 share the printed "1 to 2 people" row
+    for size, label in ((3, "3 people"), (4, "4 people"), (5, "5 people")):
+        assert f"{label} " + " ".join(_d(c[size - 1]) for c in cols) in lines
+    homeless = PARAMS["homeless_shelter_deduction"]
+    lines = pages[homeless["source"]["page"]]
+    printed = " ".join(_d(homeless["areas"][a]) for a in appendix_f.DEDUCTION_AREAS)
+    assert f"Homeless household shelter deduction (dollars)a {printed}" in lines
+    limits = PARAMS["asset_limits"]
+    text = " ".join(pages[limits["source"]["page"]])
+    assert f"total countable assets of ${_d(limits['general'])} or less." in text
+    assert f"allowed up to ${_d(limits['elderly_or_disabled_member'])} in countable assets" in text
+
+
+def _appendix_pages() -> list[list[str]]:
+    """The stored Appendix F extract, one list of lines per page."""
+    text = (ROOT / "data/sources/usda/FY-2024-Tech-Doc.appendix-f.txt").read_text("utf-8")
+    pages: list[list[str]] = []
+    for line in text.splitlines()[1:]:
+        if line.startswith("=== pdf page "):
+            pages.append([])
+        else:
+            pages[-1].append(line)
+    return pages
+
+
+META = {"document": "doc", "url": "https://example.org", "retrieved": "2026-12-01"}
+GROSS = "Table F.1. SNAP gross income screen, FY 2024"
+
+
+def test_the_stored_extract_parses_to_the_committed_gross_limits() -> None:
+    table = appendix_f.income_table(_appendix_pages(), META, GROSS)
+    expected = PARAMS["income_limits"]["gross_130_percent"]["areas"]
+    assert {a: v["by_size"] for a, v in table["areas"].items()} == {
+        a: v["by_size"] for a, v in expected.items()
+    }
+
+
+def test_a_table_missing_its_rows_never_takes_the_next_tables_rows() -> None:
+    pages = _appendix_pages()
+    page = next(p for p in pages if GROSS in p)
+    start = page.index(GROSS)
+    end = page.index("Table F.2. SNAP net income screen, FY 2024")
+    page[:] = (
+        page[:start]
+        + [line for line in page[start:end] if not re.match(r"^[1-8] |^Each additional", line)]
+        + page[end:]
+    )
+    with pytest.raises(appendix_f.TechDocParseError):
+        appendix_f.income_table(pages, META, GROSS)
+
+
+def test_rows_must_follow_each_other_without_a_gap() -> None:
+    pages = _appendix_pages()
+    page = next(p for p in pages if GROSS in p)
+    page.insert(page.index("5 3,807 4,760 4,378"), "Unexpected line inside the table")
+    with pytest.raises(appendix_f.TechDocParseError):
+        appendix_f.income_table(pages, META, GROSS)
+
+
+@pytest.mark.parametrize(
+    ("through", "cap"),
+    [(17, None), (None, 388700)],
+    ids=["cutoff-without-cap", "cap-without-cutoff"],
+)
+def test_the_large_household_cap_fields_are_set_together(
+    through: int | None, cap: int | None
+) -> None:
+    for data in (
+        copy.deepcopy(PARAMS),
+        json.loads((ROOT / "engine/params/fy2027.json").read_text("utf-8")),
+    ):
+        data["max_allotment"]["contiguous"]["each_additional_through_size"] = through
+        data["max_allotment"]["contiguous"]["size_18_and_over"] = cap
+        assert validate_params(data), data["fiscal_year"]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ("max_allotment", "contiguous", "each_additional_through_size"),
+        ("income_limits", "gross_165_percent_separate_elderly_disabled"),
+    ],
+)
+def test_only_fy2024_may_leave_out_what_its_source_does_not_print(path: tuple[str, ...]) -> None:
+    """FY2024's Appendix F prints no large-household cap and no 165% table; other years do."""
+    data = json.loads((ROOT / "engine/params/fy2027.json").read_text("utf-8"))
+    node = data
+    for key in path[:-1]:
+        node = node[key]
+    node[path[-1]] = None
+    if path[-1] == "each_additional_through_size":
+        node["size_18_and_over"] = None
+    assert validate_params(data)
