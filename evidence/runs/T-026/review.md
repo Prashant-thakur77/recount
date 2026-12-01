@@ -7,6 +7,8 @@ Command: `qodo review --base origin/t/31-benefit-delta --ticket <ticket> --conte
 |---|---|---|
 | 1 | 2 new, both action_required | `32d4f539c48e1be016d1c1c112380980` |
 | 2 | 1 new, 2 still open (evidence files were untracked; the bootstrap still let PR files sit next to the token step) | `7d6c77ae28f461c6e3c2316c7a83bb63` |
+| 3 | 0 new, 1 resolved, 2 still open (stale, see below). Summary: "the one-file bootstrap preserves the base branch's context reader. Nothing to comment." | `f51124c379994bb2d3e21cbedf009aea` |
+| 4 (`--full`) | 0 new, 2 still open (stale). Summary: "I found no remaining merge-blocking issue in the workflow or gate." | `0cb98e6d6a26dbb301c0dccee017fb17` |
 
 ## Loop 1 findings and fixes
 
@@ -22,6 +24,15 @@ Command: `qodo review --base origin/t/31-benefit-delta --ticket <ticket> --conte
 | Pull requests can steal the job token (still open): skipping existing files does not stop a PR-added file from changing what the token step imports | action_required | The PR context is now read before any file from the PR is on disk, by the base's `factory/github.py`. The bootstrap then writes only `factory/repro_first.py` with `git show`, and only when the base lacks it |
 | T-026 quality-gate record is missing (still open) | action_required | The evidence files are committed |
 | Gate record never shows a passing run | remediation_recommended | Each loop is recorded in the table above, including the final one |
+
+## Stale findings (for the maintainer)
+
+Loops 3 and 4 made no progress on two stored findings, so the loop stopped there. Both describe code that no longer exists, and the reviewer's own summary on the same runs says nothing blocking remains:
+
+- "Pull requests can steal the job token": it says the bootstrap "archives the PR head's entire `factory/` directory". It now runs after the token step and writes only `factory/repro_first.py` with `git show` (`.github/workflows/repro-first.yml`, steps "Read the PR's linked issues" then "Gate code from the base branch").
+- "T-026 quality-gate record is missing": it says no `evidence/runs/T-026/` exists. This file is committed in that directory.
+
+They stay listed here instead of being dismissed. Review Resolver on the PR should confirm they are gone on the head commit.
 
 ## Result
 
