@@ -35,3 +35,6 @@ data/ledger.duckdb
 .vscode/
 .idea/
 .DS_Store
+
+# Local planning notes (kept out of the public repo)
+docs/PLAN.md
