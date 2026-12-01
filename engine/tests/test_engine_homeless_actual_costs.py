@@ -118,7 +118,7 @@ def test_verified_costs_can_make_the_household_eligible() -> None:
 
 # Two E2 rows (evals/disagreements.md, class "homeless deduction: oracle takes the higher excess
 # shelter deduction"). With their costs verified, the engine reaches the oracle's amount.
-E2_ROWS = [
+E2_ROWS: list[tuple[str, dict[str, Any], tuple[Status, int], tuple[Status, int]]] = [
     (
         "H00086",
         {
