@@ -196,9 +196,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check", action="store_true", help="fail if the registry is stale")
     args = parser.parse_args(argv)
 
-    content = render(build_entries(args.regs_dir))
     target = args.regs_dir / REGISTRY_FILE
-    if args.check:
+    # Hold the shared lock across building and writing, so a refresh cannot switch the snapshot
+    # between the two and leave the registry describing the old one.
+    with snapshot_lock(args.regs_dir / ECFR_DIR, exclusive=False):
+        return _write_or_check(args.regs_dir, target, check=args.check)
+
+
+def _write_or_check(regs_dir: Path, target: Path, *, check: bool) -> int:
+    content = render(_build_entries(regs_dir))
+    if check:
         current = target.read_text(encoding="utf-8") if target.exists() else ""
         if current != content:
             print(

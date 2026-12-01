@@ -277,3 +277,57 @@ def test_repair_never_deletes_the_live_snapshot_first(
         fetch_ecfr.write_snapshot(out, {"a.xml": b"good"})
     monkeypatch.undo()
     assert (out / "a.xml").read_bytes() == b"damaged", "the live link still resolves"
+
+
+def test_a_symlink_loop_in_snapshots_does_not_stop_refreshes(tmp_path: Path) -> None:
+    out = tmp_path / "ecfr"
+    fetch_ecfr.write_snapshot(out, {"a.xml": b"one"})
+    loop = tmp_path / "ecfr-snapshots" / "loop"
+    loop.symlink_to(loop)
+    fetch_ecfr.write_snapshot(out, {"a.xml": b"two"})
+    fetch_ecfr.write_snapshot(out, {"a.xml": b"three"})
+    assert (out / "a.xml").read_bytes() == b"three"
+    assert not loop.is_symlink()
+
+
+def test_registry_build_holds_the_lock_until_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tools.regs import build_registry
+
+    regs = tmp_path / "regs"
+    shutil.copytree(Path(__file__).resolve().parents[2] / "regs", regs, symlinks=True)
+    events: list[str] = []
+    real_flock = fcntl.flock
+    real_write = Path.write_text
+
+    def flock(fd: int, op: int) -> None:
+        events.append("unlock" if op == fcntl.LOCK_UN else "lock")
+        real_flock(fd, op)
+
+    def write_text(self: Path, data: str, *args: object, **kwargs: object) -> int:
+        if self.name == "registry.yaml":
+            events.append("write")
+        return real_write(self, data, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(fcntl, "flock", flock)
+    monkeypatch.setattr(Path, "write_text", write_text)
+    assert build_registry.main(["--regs-dir", str(regs)]) == 0
+    assert events.index("write") < max(i for i, e in enumerate(events) if e == "unlock")
+    assert events[0] == "lock"
+
+
+@pytest.mark.parametrize("damage", ["dangling", "loop", "directory"])
+def test_unreadable_entries_count_as_damage(tmp_path: Path, damage: str) -> None:
+    out = tmp_path / "ecfr"
+    target = fetch_ecfr.write_snapshot(out, {"a.xml": b"good"})
+    entry = target / "a.xml"
+    entry.unlink()
+    if damage == "dangling":
+        entry.symlink_to(target / "missing.xml")
+    elif damage == "loop":
+        entry.symlink_to(entry)
+    else:
+        entry.mkdir()
+    fetch_ecfr.write_snapshot(out, {"a.xml": b"good"})
+    assert (out / "a.xml").read_bytes() == b"good"

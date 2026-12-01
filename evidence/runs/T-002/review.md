@@ -96,3 +96,13 @@ Local checks: `make lint` clean, `make test` 95 passed, `make verify` 4/4, regis
 | (local) Bad source entries crash verification | A malformed `registry.sources.yaml` is reported as a violation (tests) |
 
 Loop 11 again listed three loop-10 findings as still open at their old line numbers; each has a fix and a test. Handed to the PR review. Local checks: 106 passed, 4/4 invariants, registry up to date.
+
+## PR review of `96df0cb` (2 findings) and local loop 12
+
+| Finding | Fix |
+|---|---|
+| A broken link blocks regulation refreshes | Cleanup compares snapshot entries by name (reading the live link, never resolving), so a symlink loop cannot stop it (test) |
+| Refreshes can leave the registry stale | `build_registry` holds the shared snapshot lock across building and writing (test checks the write happens before the unlock) |
+| (local) Damaged snapshots can block repair | Any entry that cannot be read as a regular file counts as damage, and a fresh copy is published (tests: dangling link, loop, directory) |
+
+Loop 12 still listed "Refreshes can leave the registry stale" at its old line; it is fixed and tested. Local checks: 111 passed, 4/4 invariants, registry up to date.

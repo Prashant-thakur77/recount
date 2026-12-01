@@ -94,10 +94,23 @@ def write_snapshot(out: Path, files: dict[str, bytes]) -> Path:
 
 
 def _matches(directory: Path, files: dict[str, bytes]) -> bool:
-    present = {p.name for p in directory.iterdir()}
-    if present != set(files):
+    """True only if `directory` holds exactly these files with these bytes.
+
+    Any entry that cannot be read as a regular file (a dangling link, a loop, a directory)
+    counts as damage, so the caller publishes a fresh copy instead of failing.
+    """
+    try:
+        present = {p.name for p in directory.iterdir()}
+        if present != set(files):
+            return False
+        return all(
+            (directory / name).is_file()
+            and not (directory / name).is_symlink()
+            and (directory / name).read_bytes() == data
+            for name, data in files.items()
+        )
+    except OSError:
         return False
-    return all((directory / name).read_bytes() == data for name, data in files.items())
 
 
 def _publish(out: Path, snapshots: Path, files: dict[str, bytes]) -> Path:
@@ -125,22 +138,25 @@ def _publish(out: Path, snapshots: Path, files: dict[str, bytes]) -> Path:
 
     if out.exists() and not out.is_symlink():
         raise FileExistsError(f"{out} is a real directory; expected a symlink to a snapshot")
-    previous = out.resolve() if out.exists() else None
+    previous = Path(os.readlink(out)) if out.is_symlink() else None
     link = parent / f".{out.name}.link-{target.name}"
     link.unlink(missing_ok=True)
     link.symlink_to(Path(SNAPSHOTS_DIR) / target.name, target_is_directory=True)
     os.replace(link, out)
 
     # Keep the live snapshot and the one it replaced: a reader that resolved the link just
-    # before the switch is still reading the previous snapshot. Older ones are removed.
-    live = out.resolve()
-    keep = {live, target.resolve()} | ({previous} if previous else set())
+    # before the switch is still reading the previous snapshot. Entries are compared by name and
+    # never resolved, so a damaged entry (even a symlink loop) cannot stop the cleanup.
+    keep = {target.name, Path(os.readlink(out)).name}
+    if previous is not None:
+        keep.add(previous.name)
     for old in snapshots.iterdir():
-        if old.resolve() not in keep:
-            if old.is_dir() and not old.is_symlink():
-                shutil.rmtree(old, ignore_errors=True)
-            else:
-                old.unlink(missing_ok=True)
+        if old.name in keep:
+            continue
+        if old.is_dir() and not old.is_symlink():
+            shutil.rmtree(old, ignore_errors=True)
+        else:
+            old.unlink(missing_ok=True)
     return target
 
 
