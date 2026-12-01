@@ -4,7 +4,7 @@ SHELL := /bin/bash
 UV ?= uv
 PY := $(UV) run --frozen
 
-.PHONY: help setup lint test verify compare golden skill-tables web e2e registry regs-fetch params eval qc-download serve ledger-verify controls
+.PHONY: help setup lint test verify compare golden skill-tables web e2e registry regs-fetch params eval qc-download serve ledger-verify controls runner runner-dry
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
@@ -35,6 +35,14 @@ compare: ## Engine vs reference on golden + a seeded corpus (SEED, COUNT)
 golden: ## golden-household-check skill: verify, both goldens, compare (TICKET=T-xxx, BASE=ref)
 	@test -n "$$TICKET" || { echo "usage: TICKET=T-034 [BASE=origin/main] make golden" >&2; exit 2; }
 	$(PY) python -m tools.skills.golden_check --ticket "$$TICKET" --base "$${BASE:-origin/main}"
+
+# Fixed flags only: other options (--base, --author) go on `python -m factory.runner` directly,
+# so no value from the environment or the command line is ever expanded by make here.
+runner: ## Factory runner: claim and work one ready-for-agent issue, then exit
+	$(PY) python -m factory.runner --once
+
+runner-dry: ## Factory runner dry run: print what one poll would do, change nothing
+	$(PY) python -m factory.runner --dry-run --once
 
 skill-tables: ## Regenerate the snap-rules skill's FY tables from engine/params
 	$(PY) python -m tools.skills.fy_tables
