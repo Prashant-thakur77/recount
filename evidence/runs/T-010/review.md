@@ -31,3 +31,9 @@ No finding was dismissed.
 | FY2027 validation weakened by the shared schema relaxation (`engine/params/schema.json`) | Fixed. A top-level `if fiscal_year == 2024 / else` keeps the large-household cap and the 165% table required as numbers and objects in every other year; only FY2024, whose Appendix F prints neither, may leave them null. Test: `test_only_fy2024_may_leave_out_what_its_source_does_not_print`. |
 
 Failing tests were committed first, then the fix. `make lint`, `make test` (Python), `make verify` clean. No engine output changed: `fy2024.json` and `fy2027.json` are unchanged and still validate.
+
+## PR review round 2 (Qodo)
+
+| Finding | Outcome |
+|---|---|
+| 2024 reference calculations crash (`engine/params/fy2024.json`), raised again | No change here, by design (AGENTS.md rule 4: `engine/` and `reference/` never change in the same pull request). The reference fix is PR #20 (`t/19-reference-null-cap`, stacked on this branch): failing test `20dbbca` (`reference/test/fy2024.test.ts`), then fix `c7cfb87` in `reference/src/tables.ts`, which checks for a null cap before comparing it with the household size or calling `BigInt`. On that branch the reference tests pass (31 of 31) and engine and reference agree. |

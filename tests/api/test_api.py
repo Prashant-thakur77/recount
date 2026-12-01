@@ -49,6 +49,50 @@ def test_health_lists_only_fiscal_years_the_engine_can_use(
     assert body["status"] == "degraded"
 
 
+def _value_paths(params: dict[str, Any]) -> list[tuple[str, ...]]:
+    """Every per-area or per-household-type value the engine can read from a parameter file."""
+    paths: list[tuple[str, ...]] = []
+    for kind in ("gross_130_percent", "net_100_percent"):
+        areas = params["income_limits"][kind]["areas"]
+        paths += [("income_limits", kind, "areas", area) for area in areas]
+    paths += [("max_allotment", area) for area in params["max_allotment"]]
+    for table in (
+        "minimum_benefit",
+        "standard_deduction",
+        "excess_shelter_cap",
+        "homeless_shelter_deduction",
+    ):
+        paths += [(table, "areas", area) for area in params[table]["areas"]]
+    paths += [("asset_limits", key) for key in ("general", "elderly_or_disabled_member")]
+    return paths
+
+
+def test_health_finds_a_missing_value_in_any_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each value the engine reads, removed in turn, makes its fiscal year unusable."""
+    good = json.loads((PARAMS_DIR / "fy2027.json").read_text(encoding="utf-8"))
+    (tmp_path / "fy2027.json").write_text(json.dumps(good), encoding="utf-8")
+    broken: dict[int, tuple[str, ...]] = {}
+    for year, path in enumerate(_value_paths(good), start=2040):
+        data = json.loads(json.dumps(good))
+        data["fiscal_year"] = year
+        node = data
+        for key in path[:-1]:
+            node = node[key]
+        del node[path[-1]]
+        (tmp_path / f"fy{year}.json").write_text(json.dumps(data), encoding="utf-8")
+        broken[year] = path
+    monkeypatch.setattr(health, "PARAMS_DIR", tmp_path)
+    calculate_module = importlib.import_module("recount_engine.calculate")
+    monkeypatch.setattr(calculate_module, "load", lambda year: load(year, tmp_path))
+
+    body = client.get("/api/health").json()
+    assert body["fiscal_years"] == [2027]
+    missed = {year: broken[year] for year in broken if year not in body["unusable_fiscal_years"]}
+    assert missed == {}
+
+
 def test_demo_fixture_returns_exact_cents() -> None:
     response = client.get("/api/demo/allotment", params={"fixture": "cbpp-3person-fy2027"})
     assert response.status_code == 200
