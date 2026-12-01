@@ -28,7 +28,7 @@ Before planning, investigate with Qodo Codebase Wisdom (the `qodo-codebase-wisdo
 ## 4. Check it
 
 1. `make lint`, `make test` and `make verify` must pass.
-2. If the change touches `engine/`, `reference/` or `engine/params/`, run the `golden-household-check` skill: `make golden TICKET=<ticket id> BASE=origin/<base>`. Exit 2 means stop and ask.
+2. If the change touches `engine/`, `reference/` or `engine/params/`, run the `golden-household-check` skill: `uv run --frozen python -m tools.skills.golden_check --ticket <ticket id> --base origin/<base>`. Exit 2 means stop and ask.
 3. If it touches `engine/` or `engine/params/`, run the `qc-fidelity` skill. A drop from `evals/baseline.json` is a stop.
 4. If any household's benefit goes down, stop: AGENTS.md rule 1 needs a `reduces-benefit` ticket and a human.
 

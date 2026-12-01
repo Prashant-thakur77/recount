@@ -26,7 +26,7 @@ AGENTS.md rule 2 (Red Before Green):
 ## 3. Green: the fix, in its own commit
 
 1. Make the smallest change that makes the test pass. Fix only one engine per pull request (rule 4): if the reference engine needs the same fix, say so and stop for a second ticket.
-2. Run `make lint`, `make test`, `make verify` and the `golden-household-check` skill (`make golden TICKET=<ticket id> BASE=origin/<base>`). For `engine/` or `engine/params/` changes, also the `qc-fidelity` skill.
+2. Run `make lint`, `make test`, `make verify` and the `golden-household-check` skill (`uv run --frozen python -m tools.skills.golden_check --ticket <ticket id> --base origin/<base>`). For `engine/` or `engine/params/` changes, also the `qc-fidelity` skill.
 3. **No Silent Reductions** (rule 1): if any household's benefit goes down in the golden set, the engine-vs-reference corpus or E1, stop. That needs a ticket labelled `reduces-benefit` and a human.
 4. Apply the local quality gate (`implement.md` section 5) to the fix, then commit it, push, and record the green run's link in `red-green.md` under the red one.
 
