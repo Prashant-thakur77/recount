@@ -54,7 +54,25 @@ def test_excluded_child_support_is_inconclusive_not_guessed() -> None:
 def test_alaska_tier_is_matched_from_benmax() -> None:
     unit = to_unit(_row(STATE="2", FSUSIZE="1", BENMAX="477"))
     assert unit.household is not None and unit.household.area == "alaska_rural_1"
-    assert to_unit(_row(STATE="2", BENMAX="12345")).excluded
+    unmatched = to_unit(_row(STATE="2", BENMAX="12345"))
+    assert unmatched.excluded is None and unmatched.household is None
+    assert unmatched.inconclusive and "Alaska" in unmatched.inconclusive
+
+
+def test_an_unmatched_alaska_unit_is_reported_as_inconclusive_not_excluded(tmp_path: Path) -> None:
+    """TARGETS.md declares only the MFIP and SSI-CAP exclusions; other units stay counted."""
+    sample = tmp_path / "sample.csv"
+    rows = [_row(), _row(HHLDNO="2", STATE="2", BENMAX="12345")]
+    sample.write_text(
+        ",".join(rows[0]) + "\n" + "".join(",".join(r.values()) + "\n" for r in rows),
+        encoding="utf-8",
+    )
+    report = e1.evaluate(sample)
+    assert report["excluded"] == {}
+    assert report["inconclusive"]["units"] == 1
+    assert report["inconclusive"]["share_of_eligible_population"] == 0.5
+    assert any("Alaska" in reason for reason in report["inconclusive"]["reasons"])
+    assert report["compared"] == 1
 
 
 def test_the_shelter_example_is_diagnosed_at_its_first_differing_step() -> None:
@@ -134,9 +152,12 @@ def test_the_report_names_the_file_it_read(tmp_path: Path) -> None:
 BASELINE: dict[str, Any] = json.loads((ROOT / "evals/baseline.json").read_text("utf-8"))
 
 
-def _report(exact: float, within5: float, sha: str) -> dict[str, Any]:
+def _report(
+    exact: float, within5: float, sha: str, compared: int = BASELINE["compared"]
+) -> dict[str, Any]:
     return {
         "data": {"sha256": sha},
+        "compared": compared,
         "unweighted": {"exact_match_rate": exact, "within_5_dollars_rate": within5},
     }
 
@@ -149,6 +170,13 @@ def test_a_lower_exact_match_rate_fails_the_baseline() -> None:
     assert e1.baseline_problems(lower, BASELINE)
     lower5 = _report(BASELINE["exact_match_rate"], BASELINE["within_5_dollars_rate"] - 0.01, sha)
     assert e1.baseline_problems(lower5, BASELINE)
+
+
+def test_fewer_compared_units_fail_the_baseline() -> None:
+    """Units that turn INCONCLUSIVE leave both rate denominators, so the count is checked too."""
+    sha = BASELINE["data_sha256"]
+    rates = (BASELINE["exact_match_rate"], BASELINE["within_5_dollars_rate"])
+    assert e1.baseline_problems(_report(*rates, sha, BASELINE["compared"] - 1), BASELINE)
 
 
 def test_a_different_data_file_fails_the_baseline() -> None:
