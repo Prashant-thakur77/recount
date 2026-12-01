@@ -428,12 +428,17 @@ def test_make_golden_passes_ticket_and_base_without_shell_interpolation() -> Non
     assert '"$$TICKET"' in recipe and '"$${BASE:-origin/main}"' in recipe
 
 
-def test_make_never_expands_a_hostile_value_from_the_environment(tmp_path: Path) -> None:
+@pytest.mark.parametrize("target", ["help", "golden"])
+def test_make_never_expands_a_hostile_value_from_the_environment(
+    tmp_path: Path, target: str
+) -> None:
+    """`make -n` expands every make reference in the recipe (running any `$(shell ...)`) but
+    runs no shell line, so a recipe that let make expand TICKET or BASE would leave a marker."""
     marker = tmp_path / "ran"
     hostile = f"$(shell touch {marker})"
     env = {**os.environ, "TICKET": hostile, "BASE": hostile}
     done = subprocess.run(
-        ["make", "-s", "-C", str(golden_check.ROOT), "help"],
+        ["make", "-n", "-s", "-C", str(golden_check.ROOT), target],
         env=env,
         capture_output=True,
         text=True,
