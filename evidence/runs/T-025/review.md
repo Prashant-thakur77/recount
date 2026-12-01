@@ -65,3 +65,21 @@ Loops 6 and 7 made no progress on the one open finding, which is stale, so the l
 ## Result
 
 After merging the moved base: lint, mypy, 493 Python tests (99 in `tests/factory`) plus 32 vitest, and `make verify` pass.
+
+## PR review (Review Resolver on #36)
+
+Read with `qodo read pr-review-session findings` (review of `b63ffce`, stale against the head `eb0d2f5`). Nothing was dismissed or marked implemented; each finding below is judged against the code, and a fresh `/review` was requested after the push.
+
+| Finding | Level | Judgement | What changed |
+|---|---|---|---|
+| Pull requests can fake the reduction gate (`pull_request` runs the PR's own workflow file) | action_required | Valid. Only repository settings close it fully (needs-human below) | Hardened in code: the gate code, corpus, golden answers and harness come from the base checkout; the card now flags any change to the gates (`factory/`, `ci.yml`, `benefit-delta.yml`, `repro-first.yml`) as "changes the gates that judge pull requests", and a bootstrap run (base without a gate) is marked SUPERVISED as "not independent evidence"; the workflow names the limit |
+| Proof cards can show forged pass rates (compare and E1 came from the PR's scripts) | remediation_recommended | Valid, fixed | The benefit-delta harness (base code) now computes both: E1's exact-match rate from the head engine's outcomes against FSBEN (same rule as E1: 44,275 compared, 96.3704%), and engine vs reference by running the PR's `reference/` CLI on the trusted golden and seeded records and comparing in the harness (10,138 compared, 0 disagreements). The PR-head worktree step is gone. A reference that cannot run is reported and raises the card to SUPERVISED (tests) |
+| Edited golden answers can appear correct | remediation_recommended | Valid, fixed | The head engine is judged against the base branch's golden answers; any case whose answers the PR adds, removes or changes is listed in the delta comment and raises the card to SUPERVISED ("changes hand-worked golden answers") (tests) |
+
+Also in this push: `changed_paths` and the workflow listing use `git -z`, so a non-ASCII path (for example under `evals/answer_keys/`) is matched as itself instead of as a quoted string (test). Names in `factory/` were checked against `tools/verify/invariants.py` from #47 (`ADVERSE_NAME`, `ADVERSE_NOUN_NAME`): no function or class name matches; one test name that described a benefit decrease was renamed.
+
+### needs-human: repository settings only the owner can change
+
+1. **Required checks on `main`.** Settings → Branches → the `main` protection rule → "Require status checks to pass": add `benefit-delta` and `repro-first` next to `lint-types`, `unit` and `invariants`. Without this, a red gate does not block a merge.
+2. **Workflow source the PR cannot edit.** Once both workflows are on `main`, switch their trigger from `pull_request` to `pull_request_target`. GitHub then takes the workflow file and gate from `main`, so a PR cannot rewrite the check that judges it. The jobs already check out the base, never hand PR code a token, and post from a separate job, which is what `pull_request_target` needs; it is still the owner's decision because that trigger runs with the base repository's permissions. (An organization ruleset "Require workflows to pass" is the alternative; it needs the repository to move to an organization.)
+3. Optional: "Require review from Code Owners" with a `CODEOWNERS` entry for `.github/workflows/` and `factory/`, so gate changes always get the owner's review.
