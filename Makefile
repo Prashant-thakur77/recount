@@ -4,10 +4,10 @@ SHELL := /bin/bash
 UV ?= uv
 PY := $(UV) run --frozen
 
-.PHONY: help setup lint test verify compare web e2e registry regs-fetch params eval qc-download serve ledger-verify controls
+.PHONY: help setup lint test verify compare e2 web e2e registry regs-fetch params eval qc-download serve ledger-verify controls
 
 help: ## List targets
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
 
 setup: ## Install Python and the Node reference engine
 	$(UV) sync --frozen
@@ -28,6 +28,9 @@ COUNT ?= 10000
 compare: ## Engine vs reference on golden + a seeded corpus (SEED, COUNT)
 	$(PY) python -m tools.compare_engines --seed $(SEED) --count $(COUNT)
 
+e2: ## E2: engine vs reference vs the policyengine-us oracle (eval-only "oracle" group)
+	$(PY) --group oracle python -m evals.e2_oracle --seed $(SEED) --count $(COUNT)
+
 verify: ## Repository invariants
 	$(PY) python -m tools.verify
 
@@ -45,9 +48,10 @@ params: ## Rebuild FY2027 (COLA memo) and FY2024 (QC Appendix F) parameters, the
 	$(PY) python -m tools.params.validate engine/params/fy2027.json engine/params/fy2024.json
 
 # Targets below belong to later tickets. They fail loudly until those tickets land.
-eval: ## Regenerate evals/results/*.json (E1 needs make qc-download first)
+eval: ## Regenerate evals/results/*.json (E1 needs make qc-download first; E2 installs the oracle group)
 	$(PY) python -m evals.e1_qc_fidelity
 	$(PY) python -m tools.compare_engines --seed $(SEED) --count $(COUNT) --out evals/results/engine_vs_reference.json
+	$(PY) --group oracle python -m evals.e2_oracle --seed $(SEED) --count $(COUNT)
 
 qc-download: ## Download the USDA QC FY2024 file, verify its checksum, unpack to data/qc/raw
 	$(PY) python -m tools.qc.download

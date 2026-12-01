@@ -50,6 +50,12 @@ strict = true
 files = ["tools", "tests", "api", "evals", "engine/recount_engine", "engine/tests"]
 plugins = ["pydantic.mypy"]
 
+# The E2 oracle (dependency group "oracle") ships no type information; it is eval-only.
+[[tool.mypy.overrides]]
+module = ["policyengine_us", "policyengine_us.*", "policyengine_core", "policyengine_core.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
+
 [tool.pytest.ini_options]
 testpaths = ["tests", "engine/tests"]
 pythonpath = ["."]
