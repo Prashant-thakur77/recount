@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 
 import { Calculator } from "./Calculator";
 import { Queue } from "./Queue";
+import { Reliability } from "./Reliability";
 import { WhoElse } from "./WhoElse";
 
 const PAGES = [
   { hash: "#/", label: "Calculator" },
   { hash: "#/who-else", label: "Who else" },
   { hash: "#/caseworker", label: "Caseworker queue" },
+  { hash: "#/reliability", label: "Reliability" },
 ] as const;
 
 type PageHash = (typeof PAGES)[number]["hash"];
@@ -64,6 +66,7 @@ export function App() {
         {page === "#/" ? <Calculator /> : null}
         {page === "#/who-else" ? <WhoElse /> : null}
         {page === "#/caseworker" ? <Queue /> : null}
+        {page === "#/reliability" ? <Reliability /> : null}
       </main>
 
       <footer className="footer">
