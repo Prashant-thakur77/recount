@@ -1,14 +1,19 @@
 {
   "skill": "golden-household-check",
   "ticket": "T-034",
-  "git_head": "3fb9ecb5f0dbf31d705277fd0a8563e3bcb36c84",
-  "started": "2026-12-01T21:10:18+00:00",
-  "finished": "2026-12-01T21:10:21+00:00",
+  "git_head": "a563f2dfbecb346d4c796d6a584db71bedec6460",
+  "started": "2026-12-01T21:13:44+00:00",
+  "finished": "2026-12-01T21:13:47+00:00",
   "inputs": {
-    "fiscal_years": [
+    "fiscal_years_changed": [
       2024,
       2027
     ],
+    "fiscal_years_checked": [
+      2024,
+      2027
+    ],
+    "base": "origin/t/25-reference-shelter-rounding",
     "changed_files": [
       ".agents/skills",
       ".claude/skills/golden-household-check/SKILL.md",
@@ -20,6 +25,8 @@
       ".claude/skills/snap-rules/references/fy-tables.md",
       ".claude/skills/snap-rules/references/rounding.md",
       "Makefile",
+      "evidence/runs/T-034/golden.json",
+      "evidence/runs/T-034/wisdom.md",
       "tests/skills/__init__.py",
       "tests/skills/test_golden_check.py",
       "tests/skills/test_skills.py",
@@ -51,16 +58,16 @@
       "command": "uv run --frozen pytest engine/tests/test_engine_golden.py -rfE",
       "cwd": ".",
       "exit_code": 0,
-      "seconds": 0.4,
-      "output_tail": ".....................................                                    [100%]\n37 passed in 0.16s"
+      "seconds": 0.3,
+      "output_tail": ".....................................                                    [100%]\n37 passed in 0.15s"
     },
     {
       "name": "ts_golden",
       "command": "npx vitest run test/golden.test.ts --reporter=json",
       "cwd": "reference",
       "exit_code": 0,
-      "seconds": 0.7,
-      "output_tail": "useholds\"],\"fullName\":\"golden households G10-ten-people\",\"status\":\"passed\",\"title\":\"G10-ten-people\",\"duration\":0.11513400000001184,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G11-twenty-people\",\"status\":\"passed\",\"title\":\"G11-twenty-people\",\"duration\":0.07441799999998011,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G12-alaska-rural-2\",\"status\":\"passed\",\"title\":\"G12-alaska-rural-2\",\"duration\":0.09109699999999066,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G13-net-test-fails\",\"status\":\"passed\",\"title\":\"G13-net-test-fails\",\"duration\":0.06390900000002375,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G14-medical-without-elderly-member\",\"status\":\"passed\",\"title\":\"G14-medical-without-elderly-member\",\"duration\":0.07889299999999366,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G15-medical-with-elderly-member\",\"status\":\"passed\",\"title\":\"G15-medical-with-elderly-member\",\"duration\":0.06883499999997866,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G16-assets-over-limit\",\"status\":\"passed\",\"title\":\"G16-assets-over-limit\",\"duration\":0.045672999999965214,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G17-child-support-deduction\",\"status\":\"passed\",\"title\":\"G17-child-support-deduction\",\"duration\":0.07126699999997754,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G18-child-support-option-unknown\",\"status\":\"passed\",\"title\":\"G18-child-support-option-unknown\",\"duration\":0.04949099999998907,\"failureMessages\":[],\"meta\":{}}],\"startTime\":1796159420029,\"endTime\":1796159420033.0713,\"status\":\"passed\",\"message\":\"\",\"name\":\"reference/test/golden.test.ts\"}]}"
+      "seconds": 0.8,
+      "output_tail": "households\"],\"fullName\":\"golden households G10-ten-people\",\"status\":\"passed\",\"title\":\"G10-ten-people\",\"duration\":0.1196069999999736,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G11-twenty-people\",\"status\":\"passed\",\"title\":\"G11-twenty-people\",\"duration\":0.06426499999997759,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G12-alaska-rural-2\",\"status\":\"passed\",\"title\":\"G12-alaska-rural-2\",\"duration\":0.08945299999999179,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G13-net-test-fails\",\"status\":\"passed\",\"title\":\"G13-net-test-fails\",\"duration\":0.06346399999995356,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G14-medical-without-elderly-member\",\"status\":\"passed\",\"title\":\"G14-medical-without-elderly-member\",\"duration\":0.06764100000003737,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G15-medical-with-elderly-member\",\"status\":\"passed\",\"title\":\"G15-medical-with-elderly-member\",\"duration\":0.07517400000000407,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G16-assets-over-limit\",\"status\":\"passed\",\"title\":\"G16-assets-over-limit\",\"duration\":0.04574200000001838,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G17-child-support-deduction\",\"status\":\"passed\",\"title\":\"G17-child-support-deduction\",\"duration\":0.06800799999996343,\"failureMessages\":[],\"meta\":{}},{\"ancestorTitles\":[\"golden households\"],\"fullName\":\"golden households G18-child-support-option-unknown\",\"status\":\"passed\",\"title\":\"G18-child-support-option-unknown\",\"duration\":0.04739099999994778,\"failureMessages\":[],\"meta\":{}}],\"startTime\":1796159625914,\"endTime\":1796159625917.1196,\"status\":\"passed\",\"message\":\"\",\"name\":\"reference/test/golden.test.ts\"}]}"
     },
     {
       "name": "engine_vs_reference",

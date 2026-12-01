@@ -14,7 +14,7 @@ Any change touching `engine/`, `reference/` or `engine/params/`. Run it on the f
 ## Inputs
 
 - **Ticket id**, for example `T-034`. The evidence goes to `evidence/runs/<ticket>/golden.json`.
-- **Fiscal year(s)** the change touches (`--fiscal-year 2027`), recorded as `fiscal_years_changed`. Every step still checks every year that has a parameter file (`fiscal_years_checked`): the golden set covers all of them.
+- **Fiscal year(s)** the change touches (`--fiscal-year 2027`), recorded as `fiscal_years_changed` (`null` when not given). Every step still checks every year that has a parameter file (`fiscal_years_checked`): the golden set covers all of them.
 - **Base**: the branch the pull request targets (`--base origin/main`, or `make golden TICKET=T-034 BASE=<ref>`). The changed files are listed against it. Without a base they are recorded as `null` (unknown); a base that cannot be resolved fails the check.
 
 ## Run it

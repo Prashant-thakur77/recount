@@ -223,10 +223,10 @@ def _tail(text: str, lines: int = 20, chars: int = 2000) -> str:
 
 def report(
     ticket: str,
-    fiscal_years: list[int],
+    fiscal_years: list[int] | None,
     base: str | None,
     changed: list[str] | None,
-    head: str,
+    head: str | None,
     results: list[dict[str, Any]],
     started: str,
     finished: str,
@@ -234,7 +234,9 @@ def report(
     verdict = evaluate(results)
     if base and changed is None:
         verdict["failures"].append(f"changed files: base ref {base!r} cannot be resolved")
-        verdict["pass"] = False
+    if not head:
+        verdict["failures"].append("git_head: the checked commit cannot be read (git rev-parse)")
+    verdict["pass"] = verdict["pass"] and not verdict["failures"]
     return {
         "skill": "golden-household-check",
         "ticket": ticket,
@@ -242,8 +244,8 @@ def report(
         "started": started,
         "finished": finished,
         "inputs": {
-            # The years the change touches. Every step checks every year regardless: the golden
-            # set and the parameter validation cover all of fiscal_years_checked.
+            # The years the change touches (None: not given). Every step checks every year
+            # regardless: the golden set and the parameter validation cover fiscal_years_checked.
             "fiscal_years_changed": fiscal_years,
             "fiscal_years_checked": DEFAULT_FISCAL_YEARS,
             "base": base,
@@ -279,7 +281,7 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         action="append",
         default=[],
-        help="fiscal year(s) the change touches (default: every year with a parameter file)",
+        help="fiscal year(s) the change touches (recorded only; every year is checked)",
     )
     parser.add_argument(
         "--base", default=None, help="ref the pull request targets; lists the changed files"
@@ -297,10 +299,10 @@ def main(argv: list[str] | None = None) -> int:
     results = [run_step(step, root) for step in steps(args.seed, args.count)]
     data = report(
         args.ticket,
-        sorted(set(args.fiscal_year or DEFAULT_FISCAL_YEARS)),
+        sorted(set(args.fiscal_year)) if args.fiscal_year else None,
         args.base,
         changed_files(root, args.base),
-        _git(root, "rev-parse", "HEAD") or "",
+        _git(root, "rev-parse", "HEAD"),
         results,
         started,
         _now(),

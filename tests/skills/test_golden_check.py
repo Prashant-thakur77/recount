@@ -116,7 +116,7 @@ def test_a_clean_run_passes_and_writes_the_documented_shape(
     assert data["skill"] == "golden-household-check" and data["ticket"] == "T-034"
     assert data["git_head"] == "deadbeef"
     assert data["inputs"] == {
-        "fiscal_years_changed": [2024, 2027],
+        "fiscal_years_changed": None,
         "fiscal_years_checked": [2024, 2027],
         "base": "origin/main",
         "changed_files": ["README.md", "engine/recount_engine/money.py"],
@@ -269,3 +269,20 @@ def test_the_local_checkout_path_is_kept_out_of_the_evidence(tmp_path: Path) -> 
         result = golden_check.run_step(golden_check.steps()[0], tmp_path)
     assert str(tmp_path) not in result["stdout"]
     assert result["stdout"] == "reference/test/x.ts failed"
+
+
+def test_evidence_without_the_checked_commit_is_not_a_pass(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake = FakeRun(outputs())
+
+    def no_head(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[:2] == ["git", "rev-parse"]:
+            return subprocess.CompletedProcess(cmd, 128, "", "fatal: not a git repository")
+        return fake(cmd, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", no_head)
+    out = tmp_path / "golden.json"
+    assert golden_check.main(["--ticket", "T-034", "--root", str(tmp_path), "--out", str(out)]) == 1
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["git_head"] is None and data["pass"] is False
