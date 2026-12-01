@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from lookback.cli import main
-from lookback.ledger import Ledger, verify
+from lookback.ledger import Ledger, LedgerError, canonical, head_path, verify
 
 
 @pytest.fixture
@@ -33,25 +33,25 @@ def test_a_clean_chain_verifies(ledger: Ledger) -> None:
 def _edit_hash_only(lines: list[str]) -> list[str]:
     entry = json.loads(lines[2])
     entry["hash"] = "f" * 64
-    lines[2] = json.dumps(entry)
+    lines[2] = canonical(entry).decode()
     return lines
 
 
 def _edit_payload(lines: list[str]) -> list[str]:
     entry = json.loads(lines[2])
     entry["payload"]["issued_cents"] = 1
-    lines[2] = json.dumps(entry)
+    lines[2] = canonical(entry).decode()
     return lines
 
 
 def _edit_payload_and_hashes(lines: list[str]) -> list[str]:
-    from lookback.ledger import canonical, entry_hash, sha256
+    from lookback.ledger import entry_hash, sha256
 
     entry = json.loads(lines[2])
     entry["payload"]["issued_cents"] = 1
     entry["payload_hash"] = sha256(canonical(entry["payload"]))
     entry["hash"] = entry_hash(entry)
-    lines[2] = json.dumps(entry)
+    lines[2] = canonical(entry).decode()
     return lines
 
 
@@ -126,9 +126,8 @@ def test_appending_many_entries_stays_linear(tmp_path: Path) -> None:
 
 
 def test_an_interrupted_append_is_flagged_then_repairable(ledger: Ledger) -> None:
-    from lookback.ledger import head_path
-
-    head_path(ledger.path).write_text('{"seq": 4, "hash": "stale"}\n', "utf-8")
+    fourth = ledger.entries()[3]  # the head still names entry 4: entry 5 landed, the head did not
+    head_path(ledger.path).write_text(json.dumps({"seq": 4, "hash": fourth["hash"]}), "utf-8")
     assert verify(ledger.path) is not None
     assert main(["ledger", "repair-head", str(ledger.path)]) == 0
     assert verify(ledger.path) is None
@@ -137,3 +136,100 @@ def test_an_interrupted_append_is_flagged_then_repairable(ledger: Ledger) -> Non
 def test_repair_is_refused_when_the_chain_itself_is_broken(ledger: Ledger) -> None:
     _rewrite(ledger, _edit_payload)
     assert main(["ledger", "repair-head", str(ledger.path)]) == 1
+
+
+def test_a_missing_head_with_a_cut_chain_is_detected(ledger: Ledger) -> None:
+    head_path(ledger.path).unlink()
+    _rewrite(ledger, lambda lines: lines[:2])
+    broken = verify(ledger.path)
+    assert broken is not None and "head file is missing" in broken.reason
+
+
+def test_an_append_cannot_re_anchor_a_cut_chain(ledger: Ledger) -> None:
+    _rewrite(ledger, lambda lines: lines[:3])
+    with pytest.raises(LedgerError, match="head records seq 5"):
+        Ledger(ledger.path).append("lookback", "issuance", {"unit": "X"}, ts="t")
+    head_path(ledger.path).unlink()
+    with pytest.raises(LedgerError, match="no head"):
+        Ledger(ledger.path).append("lookback", "issuance", {"unit": "X"}, ts="t")
+
+
+def test_repair_cannot_re_anchor_a_cut_chain(ledger: Ledger) -> None:
+    published = ledger.entries()[-1]["hash"]
+    _rewrite(ledger, lambda lines: lines[:3])
+    assert main(["ledger", "repair-head", str(ledger.path)]) == 1  # head is ahead of the chain
+    head_path(ledger.path).unlink()
+    assert main(["ledger", "repair-head", str(ledger.path)]) == 1  # no head, no anchor
+    assert main(["ledger", "repair-head", str(ledger.path), "--anchor", published]) == 1
+
+
+def test_a_published_anchor_catches_a_rewritten_tail(ledger: Ledger) -> None:
+    published = ledger.entries()[-1]["hash"]
+    assert main(["ledger", "verify", str(ledger.path), "--anchor", published]) == 0
+    # Cut the end and rewrite the head to match: the chain and head agree, the anchor does not.
+    _rewrite(ledger, lambda lines: lines[:3])
+    third = ledger.entries()[-1]
+    head_path(ledger.path).write_text(json.dumps({"seq": 3, "hash": third["hash"]}), "utf-8")
+    assert verify(ledger.path) is None
+    broken = verify(ledger.path, anchor=published)
+    assert broken is not None and "anchor" in broken.reason
+    assert main(["ledger", "verify", str(ledger.path), "--anchor", published]) == 1
+
+
+def test_appends_from_two_writers_keep_one_chain(tmp_path: Path) -> None:
+    path = tmp_path / "ledger.jsonl"
+    first, second = Ledger(path), Ledger(path)
+    for i in range(10):
+        (first if i % 2 else second).append("lookback", "issuance", {"i": i}, ts="t")
+    assert verify(path) is None
+    assert [e["seq"] for e in first.entries()] == list(range(1, 11))
+
+
+def test_concurrent_processes_keep_one_chain(tmp_path: Path) -> None:
+    import multiprocessing
+
+    path = tmp_path / "ledger.jsonl"
+    ctx = multiprocessing.get_context("spawn")
+    workers = [ctx.Process(target=_append_many, args=(path, w)) for w in range(4)]
+    for w in workers:
+        w.start()
+    for w in workers:
+        w.join(timeout=120)
+    assert all(w.exitcode == 0 for w in workers)
+    assert verify(path) is None and len(Ledger(path).entries()) == 100
+
+
+def _append_many(path: Path, worker: int) -> None:
+    book = Ledger(path)
+    for i in range(25):
+        book.append("lookback", "issuance", {"worker": worker, "i": i}, ts="t")
+
+
+def test_non_json_numbers_are_refused_on_append(tmp_path: Path) -> None:
+    book = Ledger(tmp_path / "ledger.jsonl")
+    with pytest.raises(ValueError):
+        book.append("lookback", "issuance", {"amount": float("nan")}, ts="t")
+    assert not book.path.exists() or book.path.read_text("utf-8") == ""
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda line: line.replace('{"action"', '{"actor":"someone else","action"', 1),
+        lambda line: line.replace('"issued_cents":10002', '"issued_cents":NaN', 1),
+        lambda line: line.replace(":", ": ", 1),
+    ],
+    ids=["duplicate-key", "nan", "re-encoded"],
+)
+def test_non_canonical_lines_are_tampering(ledger: Ledger, change: Callable[[str], str]) -> None:
+    _rewrite(ledger, lambda lines: [*lines[:2], change(lines[2]), *lines[3:]])
+    broken = verify(ledger.path)
+    assert broken is not None and broken.line == 3
+
+
+def test_deeply_nested_entries_are_reported_not_raised(tmp_path: Path) -> None:
+    path = tmp_path / "ledger.jsonl"
+    path.write_text("[" * 100000 + "]" * 100000 + "\n", encoding="utf-8")
+    broken = verify(path)
+    assert broken is not None and broken.line == 1
+    assert main(["ledger", "verify", str(path)]) == 1
