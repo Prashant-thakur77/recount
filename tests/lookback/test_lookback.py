@@ -325,3 +325,16 @@ def test_a_sample_run_writes_disagreements_and_hashes_its_review_files(tmp_path:
     assert summary["windows"]["appellant"]["rule"] == "REG-273.17-a-1"
     assert summary["appellant"]["remedy_rows"] == 7
     assert verify(run / "ledger.jsonl") is None
+
+
+def test_records_name_the_facts_a_release_did_not_evaluate() -> None:
+    from lookback.run import _ignored
+
+    plain = {"id": "a", "status": "ELIGIBLE", "allotment_cents": 24000, "reasons": []}
+    assert _ignored(plain, plain) == {}  # nothing added for a household with no newer fact
+    older = {**plain, "ignored_fields": ["shelter_costs_verified"]}
+    assert _ignored(older, plain) == {"issuing_release_ignored": ["shelter_costs_verified"]}
+    assert _ignored(older, older) == {
+        "issuing_release_ignored": ["shelter_costs_verified"],
+        "fixed_release_ignored": ["shelter_costs_verified"],
+    }
