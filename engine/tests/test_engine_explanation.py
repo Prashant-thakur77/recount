@@ -67,5 +67,18 @@ def test_cbpp_explanation_matches_the_published_steps() -> None:
     assert amounts["SNAP.NET_INCOME"] == 44800  # "$448"
     assert amounts["SNAP.NET_30PCT"] == -13500  # CBPP rounds to "about $134"; the rule rounds up
     shelter = next(line for line in result.lines if line.id == "SNAP.SHELTER_DED")
-    assert shelter.param == "fy2027.excess_shelter_cap.contiguous"
+    assert shelter.param == "regulatory.shelter_income_share_percent"  # $706 is under the cap
     assert shelter.rounding and "273.10(e)(1)(ii)(A)" in shelter.rounding
+
+
+def test_shelter_line_cites_the_cap_only_when_capped() -> None:
+    def shelter(elderly: int) -> str | None:
+        household = Household(
+            fiscal_year=2027, unit_size=2, elderly_or_disabled_members=elderly,
+            unearned_income_cents=200000, shelter_costs_cents=180000, assets_cents=0,
+        )  # fmt: skip
+        line = next(x for x in calculate(household).lines if x.id == "SNAP.SHELTER_DED")
+        return line.param
+
+    assert shelter(0) == "fy2027.excess_shelter_cap.contiguous"
+    assert shelter(1) == "regulatory.shelter_income_share_percent"

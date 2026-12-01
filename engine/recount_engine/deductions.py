@@ -111,7 +111,7 @@ def net_income(
                 "SNAP.SHELTER_DED",
                 -shelter_deduction,
                 rounding="ROUND.INCOME_WHOLE_DOLLAR",
-                param=cap.path,
+                param=cap.path if capped else "regulatory.shelter_income_share_percent",
                 note=f"costs {costs} - half of income {half} = {excess} cents; {outcome}",
             )
 

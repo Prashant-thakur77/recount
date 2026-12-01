@@ -71,9 +71,11 @@ def calculate(household: Household, options: Options | None = None) -> Result:
     computed = net_income(household, options, params, gross, earned, explanation)
     net_test(household, params, computed.net_income, explanation, findings)
 
-    if findings.inconclusive:
-        return result(Status.INCONCLUSIVE, None, explanation, findings)
+    # A definite failure settles the case even when something else is unknown: an unknown
+    # cannot make an ineligible household eligible. Unknowns stay listed for the reader.
     if findings.ineligible:
         return result(Status.INELIGIBLE, 0, explanation, findings)
+    if findings.inconclusive:
+        return result(Status.INCONCLUSIVE, None, explanation, findings)
     amount = allotment(household, options, params, computed.net_income, explanation)
     return result(Status.ELIGIBLE, amount, explanation, findings)

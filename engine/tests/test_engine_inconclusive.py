@@ -62,3 +62,12 @@ def test_more_elderly_members_than_people_is_rejected() -> None:
 
     with pytest.raises(ValidationError, match="cannot exceed unit_size"):
         Household(fiscal_year=2027, unit_size=1, elderly_or_disabled_members=2)
+
+
+def test_a_definite_failure_wins_over_an_unknown() -> None:
+    household = Household(
+        fiscal_year=2027, unit_size=1, unearned_income_cents=300000, categorically_eligible=False
+    )  # assets unknown, gross income definitely too high
+    result = calculate(household)
+    assert result.status == Status.INELIGIBLE and result.allotment_cents == 0
+    assert result.ineligible_reasons and result.inconclusive_reasons

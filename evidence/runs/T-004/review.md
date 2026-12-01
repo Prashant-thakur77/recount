@@ -26,3 +26,17 @@ Gate: met (no finding at or above Medium remains). No finding was dismissed.
 - `make lint`: ruff and mypy clean
 - `make test`: 287 passed (18 golden households, 4 property tests with hypothesis, wheel build from checkout and from sdist)
 - `make verify`: 4/4 invariants passed; registry up to date (52 entries)
+
+## PR review (Qodo on GitHub, PR #8) and Review Resolver
+
+Review of `becfadc` (same code as the rebased head `80405d1`): 3 open findings to fix, 1 already outdated, 2 informational.
+
+| Finding | Fix |
+|---|---|
+| Households that cannot qualify come back undecided | A definite ineligible finding decides the status even when another input is unknown; the unknowns stay listed (test) |
+| Uncapped shelter cites a cap as its source | The shelter line cites the cap only when the cap applied, otherwise the 50% income share (test) |
+| Root tests cannot import their tools | pytest adds the repo root to its path; `pytest tests/tools` passes on its own |
+| Explanation lines omit the parameter path they rest on | Marked outdated by Qodo; lines that use no table value carry no parameter path |
+| Source builds can bundle a stray regulation registry; failed wheel builds hide uv output | Informational, left unchanged and listed for the maintainer |
+
+Local review of these fixes: 0 new; only the informational item still listed. Local checks: 300 passed, 4/4 invariants.
