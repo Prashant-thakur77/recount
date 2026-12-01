@@ -14,12 +14,14 @@ Any change touching `engine/`, `reference/` or `engine/params/`. Run it on the f
 ## Inputs
 
 - **Ticket id**, for example `T-034`. The evidence goes to `evidence/runs/<ticket>/golden.json`.
-- **Fiscal year(s)** the change touches (`--fiscal-year 2027`), recorded as `fiscal_years_changed` (`null` when not given). Every step still checks every year that has a parameter file (`fiscal_years_checked`): the golden set covers all of them.
-- **Base**: the branch the pull request targets (`--base origin/main`, or `make golden TICKET=T-034 BASE=<ref>`). The changed files are listed against it. Without a base they are recorded as `null` (unknown); a base that cannot be resolved fails the check.
+- **Fiscal year(s)** the change touches (`--fiscal-year 2027`). Any changed `engine/params/fy<YEAR>.json` is added automatically. Recorded as `fiscal_years_changed` (`null` when neither is known).
+- **Base**: the branch the pull request targets (`--base origin/main`, or `TICKET=T-034 BASE=<ref> make golden`). The changed files, untracked new files included, are listed against it, and those under a guarded path (`engine/`, `reference/`, `lookback/`, `api/auth/`, `.github/workflows/`, `evals/answer_keys/`) are listed as `guarded_files`. Without a base they are recorded as `null` (unknown); a base that cannot be resolved, or that is not a plain git ref, fails the check.
+
+What each fiscal year gets: every `engine/params/fy*.json` is schema-validated (`fiscal_years_with_parameters`), but only the years some golden household or corpus record calculates (`fiscal_years_calculated`; today FY2027 only) are covered by the golden and engine-vs-reference steps. A changed year that nothing calculates is a stop-and-ask: add sourced golden cases, and run the `qc-fidelity` skill for FY2024.
 
 ## Run it
 
-One command runs every step and writes the JSON (`make golden TICKET=T-034 BASE=origin/main` does the same):
+One command runs every step and writes the JSON (`TICKET=T-034 BASE=origin/main make golden` does the same; pass the values through the environment, as here, because make expands anything given on its own command line):
 
 ```bash
 unset VIRTUAL_ENV
@@ -45,11 +47,12 @@ To run a step by hand, use the command above exactly; do not change the seed or 
   "skill": "golden-household-check",
   "ticket": "T-034",
   "git_head": "<sha>",
-  "inputs": {"fiscal_years_changed": [2027], "fiscal_years_checked": [2024, 2027], "base": "origin/main",
-             "changed_files": ["..."], "touches_guarded_paths": true},
+  "inputs": {"fiscal_years_changed": [2027], "fiscal_years_with_parameters": [2024, 2027],
+             "fiscal_years_calculated": [2027], "base": "origin/main",
+             "changed_files": ["..."], "guarded_files": ["..."], "touches_guarded_paths": true},
   "steps": [{"name": "verify", "command": "make -s verify", "exit_code": 0, "seconds": 0.2, "output_tail": "..."}],
-  "python_golden": {"passed": 37, "failed": 0, "failures": []},
-  "ts_golden": {"passed": 19, "failed": 0, "failures": []},
+  "python_golden": {"passed": 37, "failed": 0, "skipped": 0, "failures": []},
+  "ts_golden": {"passed": 19, "failed": 0, "skipped": 0, "failures": []},
   "engine_vs_reference": {"compared": 10138, "agree": 10138, "disagree": 0, "first_disagreements": []},
   "stop_and_ask": [],
   "failures": [],
@@ -61,14 +64,15 @@ To run a step by hand, use the command above exactly; do not change the seed or 
 
 - a parameter has no source (the parameter validation fails), or
 - a golden case has no source URL, document or retrieved date (`test_every_case_cites_a_source_and_shows_its_working` fails), or
-- the engine and the reference disagree on any household (AGENTS.md: never edit one engine to agree with the other in the same pull request; rule 4).
+- the engine and the reference disagree on any household (AGENTS.md: never edit one engine to agree with the other in the same pull request; rule 4), or
+- the change touches a fiscal year that no golden household or corpus record calculates.
 
 Do not add a source from memory, and do not change an expected golden value to make a test pass (AGENTS.md rule 3 and process rule 5).
 
 ## Pass
 
 - every step exits 0;
-- Python golden and TS golden: 100% exact (0 failed, more than 0 passed);
+- Python golden and TS golden: 100% exact (0 failed, 0 skipped or expected failures, more than 0 passed);
 - engine vs reference: 0 disagreements;
 - `stop_and_ask` is empty.
 

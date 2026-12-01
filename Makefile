@@ -28,10 +28,13 @@ COUNT ?= 10000
 compare: ## Engine vs reference on golden + a seeded corpus (SEED, COUNT)
 	$(PY) python -m tools.compare_engines --seed $(SEED) --count $(COUNT)
 
-BASE ?= origin/main
+# TICKET and BASE are read only by the shell, quoted, from the environment; this file never
+# expands them, so a value holding make or shell syntax runs nothing here, and golden_check
+# validates both. Pass values that come from an issue through the environment
+# (TICKET=T-034 make golden): make itself expands anything given on its command line.
 golden: ## golden-household-check skill: verify, both goldens, compare (TICKET=T-xxx, BASE=ref)
-	@test -n "$(TICKET)" || { echo "usage: make golden TICKET=T-034" >&2; exit 2; }
-	$(PY) python -m tools.skills.golden_check --ticket $(TICKET) --base $(BASE)
+	@test -n "$$TICKET" || { echo "usage: TICKET=T-034 [BASE=origin/main] make golden" >&2; exit 2; }
+	$(PY) python -m tools.skills.golden_check --ticket "$$TICKET" --base "$${BASE:-origin/main}"
 
 skill-tables: ## Regenerate the snap-rules skill's FY tables from engine/params
 	$(PY) python -m tools.skills.fy_tables

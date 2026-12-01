@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from pathlib import Path
@@ -191,3 +192,24 @@ def test_the_lookback_skill_says_what_is_not_implemented() -> None:
     text = (SKILLS / "lookback-audit" / "SKILL.md").read_text(encoding="utf-8")
     assert "not implemented" in text and "INCOMPLETE" in text
     assert not (ROOT / "lookback").exists() or "planned" in text
+
+
+def test_a_new_fiscal_year_file_gets_its_own_tables(tmp_path: Path) -> None:
+    params = ROOT / "engine" / "params"
+    for name in ("fy2027.json", "fy2024.json", "regulatory.json"):
+        (tmp_path / name).write_text((params / name).read_text(encoding="utf-8"), "utf-8")
+    data = json.loads((params / "fy2027.json").read_text(encoding="utf-8"))
+    data["fiscal_year"] = 2028
+    (tmp_path / "fy2028.json").write_text(json.dumps(data), "utf-8")
+    text = fy_tables.render(tmp_path)
+    assert text.index("## FY2028") < text.index("## FY2027") < text.index("## FY2024")
+
+
+def test_the_optional_size_6_note_may_be_absent(tmp_path: Path) -> None:
+    params = ROOT / "engine" / "params"
+    for name in ("fy2027.json", "fy2024.json", "regulatory.json"):
+        (tmp_path / name).write_text((params / name).read_text(encoding="utf-8"), "utf-8")
+    data = json.loads((params / "fy2024.json").read_text(encoding="utf-8"))
+    del data["standard_deduction"]["applies_from_size_6"]
+    (tmp_path / "fy2024.json").write_text(json.dumps(data), "utf-8")
+    assert "The last size listed applies to every larger unit" in fy_tables.render(tmp_path)

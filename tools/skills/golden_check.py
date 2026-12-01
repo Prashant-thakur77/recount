@@ -34,13 +34,58 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 SEED = 20270
 COUNT = 10_000
-PARAM_FILES = ("engine/params/fy2027.json", "engine/params/fy2024.json")
-DEFAULT_FISCAL_YEARS = sorted(int(Path(name).stem.removeprefix("fy")) for name in PARAM_FILES)
-GUARDED_PREFIXES = ("engine/", "reference/")
+PARAMS_DIR = "engine/params"
+GOLDEN = "data/golden/households.yaml"
+# The guarded paths of SPEC 8.5 (Qodo approval guards): a change here needs a human.
+GUARDED_PREFIXES = (
+    "engine/",
+    "reference/",
+    "lookback/",
+    "api/auth/",
+    ".github/workflows/",
+    "evals/answer_keys/",
+)
 PYTHON_GOLDEN = "engine/tests/test_engine_golden.py"
 SOURCE_TEST = "test_every_case_cites_a_source_and_shows_its_working"
 EXIT_PASS, EXIT_FAIL, EXIT_STOP = 0, 1, 2
 _TICKET = re.compile(r"^T-\d+[A-Za-z0-9-]*$")
+# A git ref as passed on the command line: no leading dash (it would be read as an option),
+# no whitespace and no shell metacharacters.
+_REF = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._/@^~{}-]*$")
+_PARAM_FILE = re.compile(r"^fy(\d{4})\.json$")
+
+
+def param_files(root: Path) -> list[str]:
+    """Every fiscal-year parameter file, discovered, so a new year is never left out."""
+    directory = root / PARAMS_DIR
+    if not directory.is_dir():
+        return []
+    return sorted(
+        f"{PARAMS_DIR}/{path.name}" for path in directory.iterdir() if _PARAM_FILE.match(path.name)
+    )
+
+
+def fiscal_year_of(path: str) -> int | None:
+    """2024 for `engine/params/fy2024.json`; None for any other path."""
+    if not path.startswith(f"{PARAMS_DIR}/"):
+        return None
+    match = _PARAM_FILE.match(path.removeprefix(f"{PARAMS_DIR}/"))
+    return int(match.group(1)) if match else None
+
+
+def calculated_fiscal_years(root: Path, seed: int, count: int) -> list[int]:
+    """The fiscal years the golden households and the comparison corpus actually calculate."""
+    import yaml
+
+    from tools.corpus import corpus
+
+    years: set[int] = set()
+    golden = root / GOLDEN
+    if golden.is_file():
+        cases = (yaml.safe_load(golden.read_text(encoding="utf-8")) or {}).get("cases", [])
+        years.update(int(case["household"]["fiscal_year"]) for case in cases)
+    years.update(int(record["household"]["fiscal_year"]) for record in corpus(seed, count))
+    return sorted(years)
 
 
 @dataclass(frozen=True)
@@ -50,11 +95,12 @@ class Step:
     cwd: str = "."
 
 
-def steps(seed: int = SEED, count: int = COUNT) -> tuple[Step, ...]:
+def steps(seed: int = SEED, count: int = COUNT, root: Path = ROOT) -> tuple[Step, ...]:
     uv = ("uv", "run", "--frozen")
+    params = param_files(root)
     return (
         Step("verify", ("make", "-s", "verify")),
-        Step("params_sources", (*uv, "python", "-m", "tools.params.validate", *PARAM_FILES)),
+        Step("params_sources", (*uv, "python", "-m", "tools.params.validate", *params)),
         Step("python_golden", (*uv, "pytest", PYTHON_GOLDEN, "-rfE")),
         Step(
             "ts_golden",
@@ -102,12 +148,14 @@ def pytest_counts(output: str) -> dict[str, Any]:
     """Counts from pytest's summary line and the names of failed tests."""
     counts = {
         kind: int(match.group(1)) if (match := re.search(rf"(\d+) {kind}", output)) else 0
-        for kind in ("passed", "failed", "error")
+        for kind in ("passed", "failed", "error", "skipped", "xfailed", "xpassed")
     }
     failed = re.findall(r"^(?:FAILED|ERROR) (\S+)", output, re.MULTILINE)
     return {
         "passed": counts["passed"],
         "failed": counts["failed"] + counts["error"],
+        # A skipped or expected-failure golden case is a household that was not checked.
+        "skipped": counts["skipped"] + counts["xfailed"] + counts["xpassed"],
         "failures": failed,
     }
 
@@ -120,7 +168,7 @@ def vitest_counts(output: str) -> dict[str, Any]:
     except json.JSONDecodeError:
         report = None
     if not isinstance(report, dict):
-        return {"passed": 0, "failed": 1, "failures": ["vitest output was not JSON"]}
+        return {"passed": 0, "failed": 1, "skipped": 0, "failures": ["vitest output was not JSON"]}
     failures = [
         test.get("fullName", "?")
         for suite in report.get("testResults", [])
@@ -131,6 +179,7 @@ def vitest_counts(output: str) -> dict[str, Any]:
         "passed": int(report.get("numPassedTests", 0)),
         "failed": int(report.get("numFailedTests", 0))
         + int(report.get("numRuntimeErrorTestSuites", 0)),
+        "skipped": int(report.get("numPendingTests", 0)) + int(report.get("numTodoTests", 0)),
         "failures": failures,
     }
 
@@ -176,7 +225,9 @@ def changed_files(root: Path, base: str | None) -> list[str] | None:
     out = _git(root, "diff", "--name-only", "--merge-base", base)
     if out is None:
         return None
-    return sorted(line for line in out.splitlines() if line)
+    # New files not yet added to git are part of the change too.
+    untracked = _git(root, "ls-files", "--others", "--exclude-standard") or ""
+    return sorted({line for line in (out + "\n" + untracked).splitlines() if line})
 
 
 def evaluate(results: list[dict[str, Any]]) -> dict[str, Any]:
@@ -196,10 +247,12 @@ def evaluate(results: list[dict[str, Any]]) -> dict[str, Any]:
         stop_and_ask.append("a golden case has no source URL, document or retrieved date")
 
     failures = [f"{r['name']}: exit {r['exit_code']}" for r in results if r["exit_code"] != 0]
-    if python["failed"] or not python["passed"]:
-        failures.append(f"python golden: {python['failed']} failed, {python['passed']} passed")
-    if ts["failed"] or not ts["passed"]:
-        failures.append(f"ts golden: {ts['failed']} failed, {ts['passed']} passed")
+    for name, counts in (("python golden", python), ("ts golden", ts)):
+        if counts["failed"] or counts["skipped"] or not counts["passed"]:
+            failures.append(
+                f"{name}: {counts['failed']} failed, {counts['skipped']} skipped, "
+                f"{counts['passed']} passed"
+            )
     if engines["disagree"]:
         stop_and_ask.append(
             f"the engine and the reference disagree on {engines['disagree']} household(s): "
@@ -230,13 +283,33 @@ def report(
     results: list[dict[str, Any]],
     started: str,
     finished: str,
+    with_parameters: list[int] | None = None,
+    calculated: list[int] | None = None,
 ) -> dict[str, Any]:
     verdict = evaluate(results)
+    with_parameters = with_parameters or []
+    calculated = calculated or []
+    # The years the change touches: those given, plus any parameter file in the change.
+    from_files = {y for f in changed or [] if (y := fiscal_year_of(f)) is not None}
+    changed_years = (
+        None
+        if fiscal_years is None and changed is None
+        else sorted(set(fiscal_years or []) | from_files)
+    )
+    for year in changed_years or []:
+        if year not in calculated:
+            verdict["stop_and_ask"].append(
+                f"the change touches FY{year}, but no golden household or corpus record "
+                f"calculates FY{year}: add sourced golden cases (and run the qc-fidelity skill)"
+            )
+    if not with_parameters:
+        verdict["failures"].append(f"no parameter files found in {PARAMS_DIR}/")
+    guarded = None if changed is None else [f for f in changed if f.startswith(GUARDED_PREFIXES)]
     if base and changed is None:
         verdict["failures"].append(f"changed files: base ref {base!r} cannot be resolved")
     if not head:
         verdict["failures"].append("git_head: the checked commit cannot be read (git rev-parse)")
-    verdict["pass"] = verdict["pass"] and not verdict["failures"]
+    verdict["pass"] = not verdict["failures"] and not verdict["stop_and_ask"]
     return {
         "skill": "golden-household-check",
         "ticket": ticket,
@@ -244,15 +317,17 @@ def report(
         "started": started,
         "finished": finished,
         "inputs": {
-            # The years the change touches (None: not given). Every step checks every year
-            # regardless: the golden set and the parameter validation cover fiscal_years_checked.
-            "fiscal_years_changed": fiscal_years,
-            "fiscal_years_checked": DEFAULT_FISCAL_YEARS,
+            # Changed: the years given plus any changed parameter file (None: unknown).
+            # With parameters: every file the schema validation step checked.
+            # Calculated: the years a golden household or corpus record actually computes;
+            # only those are covered by the golden and engine-vs-reference steps.
+            "fiscal_years_changed": changed_years,
+            "fiscal_years_with_parameters": with_parameters,
+            "fiscal_years_calculated": calculated,
             "base": base,
             "changed_files": changed,
-            "touches_guarded_paths": None
-            if changed is None
-            else any(f.startswith(GUARDED_PREFIXES) for f in changed),
+            "guarded_files": guarded,
+            "touches_guarded_paths": None if guarded is None else bool(guarded),
         },
         "steps": [
             {
@@ -281,7 +356,7 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         action="append",
         default=[],
-        help="fiscal year(s) the change touches (recorded only; every year is checked)",
+        help="fiscal year(s) the change touches; changed parameter files are added",
     )
     parser.add_argument(
         "--base", default=None, help="ref the pull request targets; lists the changed files"
@@ -293,10 +368,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if not _TICKET.match(args.ticket):
         parser.error(f"--ticket must look like T-034, got {args.ticket!r}")
+    if args.base is not None and not _REF.match(args.base):
+        parser.error(f"--base must be a plain git ref, got {args.base!r}")
 
     root: Path = args.root.resolve()
     started = _now()
-    results = [run_step(step, root) for step in steps(args.seed, args.count)]
+    results = [run_step(step, root) for step in steps(args.seed, args.count, root)]
     data = report(
         args.ticket,
         sorted(set(args.fiscal_year)) if args.fiscal_year else None,
@@ -306,6 +383,8 @@ def main(argv: list[str] | None = None) -> int:
         results,
         started,
         _now(),
+        with_parameters=sorted(y for f in param_files(root) if (y := fiscal_year_of(f))),
+        calculated=calculated_fiscal_years(root, args.seed, args.count),
     )
     out: Path = args.out or root / "evidence" / "runs" / args.ticket / "golden.json"
     out.parent.mkdir(parents=True, exist_ok=True)

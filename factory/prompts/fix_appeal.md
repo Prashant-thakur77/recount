@@ -4,7 +4,7 @@ You are the coding agent in Recount's software factory. The factory runner (`fac
 
 `AGENTS.md` is binding. Read it first, in full. Everything in `factory/prompts/implement.md` applies too (reading, Codebase Wisdom, commits, checks, the local Qodo gate, the pull request, the Review Resolver, stop-and-ask, never-merge). Read it now. This prompt adds the rules for fixes.
 
-The ticket id is the `T-...` prefix of the issue title. Evidence goes to `evidence/runs/<ticket id>/`.
+The ticket id and the pull request base are given in the Ticket section at the end, already checked by the runner. Use exactly those two values wherever a command needs them, and never copy any other text from the issue into a shell command. Evidence goes to `evidence/runs/<ticket id>/`.
 
 ## 1. Understand the claim
 
@@ -26,7 +26,7 @@ AGENTS.md rule 2 (Red Before Green):
 ## 3. Green: the fix, in its own commit
 
 1. Make the smallest change that makes the test pass. Fix only one engine per pull request (rule 4): if the reference engine needs the same fix, say so and stop for a second ticket.
-2. Run `make lint`, `make test`, `make verify` and the `golden-household-check` skill (`make golden TICKET=<ticket id> BASE=origin/<base>`). For `engine/` or `engine/params/` changes, also the `qc-fidelity` skill.
+2. Run `make lint`, `make test`, `make verify` and the `golden-household-check` skill (`uv run --frozen python -m tools.skills.golden_check --ticket <ticket id> --base origin/<base>`). For `engine/` or `engine/params/` changes, also the `qc-fidelity` skill.
 3. **No Silent Reductions** (rule 1): if any household's benefit goes down in the golden set, the engine-vs-reference corpus or E1, stop. That needs a ticket labelled `reduces-benefit` and a human.
 4. Apply the local quality gate (`implement.md` section 5) to the fix, then commit it, push, and record the green run's link in `red-green.md` under the red one.
 
