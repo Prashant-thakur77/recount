@@ -41,7 +41,6 @@ def _level(*changed: str, **kwargs: Any) -> Level:
     "path",
     [
         "docs/SPEC.md",
-        "evidence/runs/T-025/review.md",
         "web/src/App.tsx",
         "tests/factory/test_autonomy.py",
         "api/tests/test_x.py",
@@ -73,7 +72,14 @@ def test_guarded_paths_are_supervised(path: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "path", ["AGENTS.md", "factory/delta_report.py", "tools/verify/checks.py", "Makefile"]
+    "path",
+    [
+        "AGENTS.md",
+        "factory/delta_report.py",
+        "tools/verify/checks.py",
+        "Makefile",
+        "evidence/runs/T-025/review.md",
+    ],
 )
 def test_anything_else_is_supervised(path: str) -> None:
     assert not is_hands_off(path)
@@ -270,3 +276,41 @@ def test_a_reusable_workflow_job_cannot_be_repointed_or_softened() -> None:
     assert weak(REUSABLE) == []
     assert any("changed its `uses`" in x for x in weak(REUSABLE.replace("checks.yml", "noop.yml")))
     assert any("changed its `with`" in x for x in weak(REUSABLE.replace("true", "false")))
+
+
+PINNED = """
+on: push
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: ./deploy.sh
+      - run: ./smoke.sh
+      - run: ./rollback.sh
+        if: failure()
+"""
+
+
+def _weak_deploy(head: str) -> list[str]:
+    return workflow_weakenings({"d.yml": PINNED}, {"d.yml": head})
+
+
+def test_moving_an_existing_step_earlier_is_weaker() -> None:
+    moved = PINNED.replace(
+        "      - run: ./deploy.sh\n", "      - run: ./rollback.sh\n        if: failure()\n"
+        "      - run: ./deploy.sh\n", 1
+    ).replace("      - run: ./smoke.sh\n      - run: ./rollback.sh\n        if: failure()\n",
+              "      - run: ./smoke.sh\n")  # fmt: skip
+    assert any("moved the step" in x for x in _weak_deploy(moved))
+    added = PINNED.replace(
+        "      - run: ./deploy.sh\n", "      - run: ./lint.sh\n      - run: ./deploy.sh\n"
+    )
+    assert _weak_deploy(added) == []
+
+
+def test_an_action_that_loses_its_sha_pin_is_weaker() -> None:
+    repinned = PINNED.replace("11d5960a326750d5838078e36cf38b85af677262", "a" * 40)
+    assert _weak_deploy(repinned) == []
+    floating = PINNED.replace("11d5960a326750d5838078e36cf38b85af677262", "main")
+    assert any("no longer pinned" in x for x in _weak_deploy(floating))

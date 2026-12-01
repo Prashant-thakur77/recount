@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,8 @@ from factory.github import linked_issues
         ("```\nFixes #42\n```\nFixes #2", [2]),
         ("````\nFixes #42\n`````\nFixes #2", [2]),
         ("~~~\nCloses #4\n~~~~\nCloses #5", [5]),
+        ("``Closes #6`` and Closes #7", [7]),
+        ("  ```\n  Fixes #8\n  ```\nFixes #9", [9]),
         ("prefixes #4 and suffix-fixes #5", []),
         ("", []),
         (None, []),
@@ -64,3 +67,24 @@ def test_pr_context_reads_author_and_linked_issue_labels(monkeypatch: pytest.Mon
     assert github.issue_labels(context) == {31: {"feature", "ready-for-agent"}}
     assert github.issue_labels(None) == {}
     assert len(calls) == 2  # the commented-out #1 is never looked up
+
+
+def test_the_event_payload_gives_links_but_no_labels(tmp_path: Path) -> None:
+    event = tmp_path / "event.json"
+    event.write_text(
+        json.dumps(
+            {
+                "repository": {"full_name": "o/r"},
+                "pull_request": {
+                    "number": 36,
+                    "body": "Closes #31",
+                    "user": {"login": "someone", "type": "User"},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    context = github.event_context(event)
+    assert context["pr"] == 36 and context["issues"] == {"31": []}
+    assert context["labels_known"] is False
+    assert github.issue_labels(context) == {31: set()}

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from collections.abc import Iterable, Mapping
@@ -48,7 +49,7 @@ GUARDED = (
 )
 ANSWER_KEYS = "evals/answer_keys/"
 WORKFLOWS = ".github/workflows/"
-HANDS_OFF_DIRS = ("docs/", "evidence/", "web/", "tests/")
+HANDS_OFF_DIRS = ("docs/", "web/", "tests/")
 TEST_DIR_NAMES = frozenset({"tests", "test", "__tests__"})
 AGENT_LABELS = frozenset({"ready-for-agent", "agent-working"})
 MAX_PATHS_SHOWN = 25
@@ -197,6 +198,13 @@ def _changed(old: Mapping[str, Any], new: Mapping[str, Any], keys: Iterable[str]
     return [key for key in keys if old.get(key) != new.get(key)]
 
 
+_SHA = re.compile(r"@[0-9a-f]{40}$")
+
+
+def _pinned(step: Mapping[str, Any]) -> bool:
+    return "uses" in step and bool(_SHA.search(str(step["uses"]).split()[0]))
+
+
 def _steps(job: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     steps = job.get("steps") or []
     return [s for s in steps if isinstance(s, dict)]
@@ -208,8 +216,9 @@ def workflow_weakenings(base: Mapping[str, str], head: Mapping[str, str | None])
     `base` maps each workflow path to its text at the base commit; `head` maps the same paths to
     their text at the head (None when deleted). A removed workflow, trigger or job; a changed
     trigger filter, condition, environment or runner setting; a new `continue-on-error`; and a
-    removed or edited step command or step input each count: any of them can turn a failing check
-    green. Adding jobs or steps does not, and neither does re-pinning the same action.
+    removed, edited or reordered step, step input or command; and an action that was pinned to a
+    commit SHA and no longer is, each count: any of them can turn a failing check green. Adding
+    jobs or steps does not, and neither does re-pinning the same action to another SHA.
     """
     found: list[str] = []
     for path, base_text in sorted(base.items()):
@@ -243,9 +252,10 @@ def workflow_weakenings(base: Mapping[str, str], head: Mapping[str, str | None])
                 found.append(f"{where} changed its `if:` condition")
             for key in _changed(job, new_job, JOB_SETTINGS):
                 found.append(f"{where} changed its `{key}`")
-            new_steps: dict[str, list[Mapping[str, Any]]] = {}
-            for step in _steps(new_job):
-                new_steps.setdefault(_step_key(step), []).append(step)
+            new_steps: dict[str, list[tuple[int, Mapping[str, Any]]]] = {}
+            for index, step in enumerate(_steps(new_job)):
+                new_steps.setdefault(_step_key(step), []).append((index, step))
+            last_index = -1
             for step in _steps(job):
                 key = _step_key(step)
                 matches = new_steps.get(key)
@@ -253,7 +263,14 @@ def workflow_weakenings(base: Mapping[str, str], head: Mapping[str, str | None])
                 if not matches:
                     found.append(f"{where} lost or edited the step `{label}`")
                     continue
-                twin = matches.pop(0)
+                index, twin = matches.pop(0)
+                # Existing steps keep their order (a rollback moved before the deploy never runs
+                # when it should); new steps may go anywhere.
+                if index < last_index:
+                    found.append(f"{where} moved the step `{label}` earlier")
+                last_index = max(last_index, index)
+                if _pinned(step) and not _pinned(twin):
+                    found.append(f"{where} step `{label}` is no longer pinned to a commit SHA")
                 if twin.get("if") != step.get("if"):
                     found.append(f"{where} changed the `if:` of step `{label}`")
                 if _truthy(twin.get("continue-on-error")) and not _truthy(
@@ -472,8 +489,8 @@ def main(argv: list[str] | None = None) -> int:
     assessment = assess(
         context,
         workflow_weakenings(*workflow_texts(args.base, args.head)),
-        # Without the PR context the author is unknown: assume an agent, the stricter case.
-        agent=is_agent(author_is_bot, labels) if pr else True,
+        # Without the PR context or its labels the author is unknown: assume an agent (stricter).
+        agent=is_agent(author_is_bot, labels) if pr.get("labels_known", bool(pr)) else True,
         at_least=Level[args.at_least],
     )
     card = render_card(context, assessment)

@@ -54,6 +54,19 @@ jobs:
           git fetch --no-tags origin "refs/pull/$PR/head"
           git cat-file -e "$HEAD_SHA^{commit}"
           echo "MERGE_BASE=$(git merge-base "$BASE_SHA" "$HEAD_SHA")" >> "$GITHUB_ENV"
+      - name: Install the base tree
+        run: uv sync --frozen
+      # The token is only ever used by the base's own factory/github.py, before any PR file is on
+      # disk. While the base has none, labels stay unknown, which only makes the gate stricter.
+      - name: Read the PR's linked issues and author
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f factory/github.py ]; then
+            uv run --frozen python -m factory.github context --repo "$REPO" --pr "$PR" --out "$RUNNER_TEMP/pr.json"
+          else
+            echo "The base has no factory/github.py yet; linked issue labels stay unknown."
+          fi
       - name: Gate code from the base branch (the PR's own copy only while the base has none)
         run: |
           if [ -f factory/delta_report.py ]; then
@@ -62,12 +75,9 @@ jobs:
             echo "::warning::The base has no factory/ yet; this run bootstraps with the PR's gate code."
             git archive "$HEAD_SHA" factory | tar -x --skip-old-files
           fi
-      - name: Install the base tree
-        run: uv sync --frozen
-      - name: Read the PR's linked issues and author
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: uv run --frozen python -m factory.github context --repo "$REPO" --pr "$PR" --out "$RUNNER_TEMP/pr.json"
+          if [ ! -f "$RUNNER_TEMP/pr.json" ]; then
+            uv run --frozen python -m factory.github event --event "$GITHUB_EVENT_PATH" --out "$RUNNER_TEMP/pr.json"
+          fi
       - name: Download the QC FY2024 file (checksum verified)
         run: make qc-download
       - name: Benefit delta (fails on a reduction without reduces-benefit)
