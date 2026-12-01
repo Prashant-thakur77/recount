@@ -169,8 +169,18 @@ def _triggers(doc: Mapping[Any, Any]) -> dict[str, Any]:
     return {str(event): config or {} for event, config in on.items()}
 
 
-def _truthy(value: Any) -> bool:
-    return value is True or (isinstance(value, str) and value.strip().lower() not in ("", "false"))
+def _never(value: Any) -> bool:
+    """A `continue-on-error` value that is certainly off: unset, false, or `${{ false }}`."""
+    if value is None or value is False:
+        return True
+    text = re.sub(r"\s+", "", str(value)).lower()
+    return text in ("", "false", "${{false}}")
+
+
+def _newly_ignores_errors(old: Any, new: Any) -> bool:
+    """`continue-on-error` may now be on where it was certainly off before. An expression counts
+    as possibly on, since it can evaluate to true."""
+    return _never(old) and not _never(new)
 
 
 def _step_key(step: Mapping[str, Any]) -> str:
@@ -244,8 +254,8 @@ def workflow_weakenings(base: Mapping[str, str], head: Mapping[str, str | None])
             if not isinstance(new_job, dict):
                 found.append(f"{where} was removed")
                 continue
-            if _truthy(new_job.get("continue-on-error")) and not _truthy(
-                job.get("continue-on-error")
+            if _newly_ignores_errors(
+                job.get("continue-on-error"), new_job.get("continue-on-error")
             ):
                 found.append(f"{where} now continues on error")
             if new_job.get("if") != job.get("if"):
@@ -273,8 +283,8 @@ def workflow_weakenings(base: Mapping[str, str], head: Mapping[str, str | None])
                     found.append(f"{where} step `{label}` is no longer pinned to a commit SHA")
                 if twin.get("if") != step.get("if"):
                     found.append(f"{where} changed the `if:` of step `{label}`")
-                if _truthy(twin.get("continue-on-error")) and not _truthy(
-                    step.get("continue-on-error")
+                if _newly_ignores_errors(
+                    step.get("continue-on-error"), twin.get("continue-on-error")
                 ):
                     found.append(f"{where} step `{label}` now continues on error")
                 for key in _changed(step, twin, STEP_SETTINGS):

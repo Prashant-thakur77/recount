@@ -314,3 +314,22 @@ def test_an_action_that_loses_its_sha_pin_is_weaker() -> None:
     assert _weak_deploy(repinned) == []
     floating = PINNED.replace("11d5960a326750d5838078e36cf38b85af677262", "main")
     assert any("no longer pinned" in x for x in _weak_deploy(floating))
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "weaker"),
+    [
+        ("${{ false }}", "true", True),
+        ("false", "${{ github.event_name == 'push' }}", True),
+        ("${{ false }}", "false", False),
+        ("true", "true", False),
+    ],
+)
+def test_continue_on_error_expressions(old: str, new: str, weaker: bool) -> None:
+    def job(value: str) -> str:
+        return CI.replace(
+            "  unit:\n    runs-on", f"  unit:\n    continue-on-error: {value}\n    runs-on"
+        )
+
+    found = workflow_weakenings({"ci.yml": job(old)}, {"ci.yml": job(new)})
+    assert any("now continues on error" in x for x in found) is weaker
