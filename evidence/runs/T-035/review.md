@@ -32,3 +32,17 @@ Ticket: https://github.com/Prashant-thakur77/recount/issues/29. Command: `qodo r
 ## Loop 4: clean
 
 No findings; 2 resolved. No finding was dismissed. No Low findings are left.
+
+## Forward merge of t/28-skills (PR #35 review resolution)
+
+`t/28-skills` was merged in twice (`4c5d32d`, `de8a2d5`) as its review fixes landed. Gate: `qodo review --base origin/t/29-factory-runner`.
+
+| Loop | Finding | Level | Outcome |
+|---|---|---|---|
+| 1 | The Makefile's `golden: export TICKET := $(TICKET)` expanded caller values at parse time | action required | Fixed on `t/28-skills` (see `evidence/runs/T-034/review.md`) and merged in |
+| 2 | The prompts let the agent build a shell command from issue text (the ticket id and base), which `Bash(uv *)` would auto-approve; `make golden` still expands command-line values | remediation recommended | Failing tests first (`7c82dc7`), fixed in `ab98088`: the runner takes the ticket id from the title with a strict pattern, skips titles without one, puts the checked id and base in the prompt, and refuses a `--base` that is not a plain git ref; the prompts use exactly those values and call `python -m tools.skills.golden_check` instead of `make golden`. Command-line expansion is make's own behaviour; the skill says to pass the values through the environment |
+| 3 | none new | | clean; the informational `wisdom.md` note from T-034 stays open |
+
+`factory/` was also checked against `check_no_adverse_tools` from `t/46-invariants` (`tools/verify/invariants.py`): 0 violations, so nothing was renamed.
+
+Checks: `make lint`, `make test` (498 Python, 32 vitest), `make verify` pass.
