@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -416,7 +418,25 @@ def test_an_unsafe_base_ref_is_refused(tmp_path: Path, base: str) -> None:
 
 def test_make_golden_passes_ticket_and_base_without_shell_interpolation() -> None:
     makefile = (golden_check.ROOT / "Makefile").read_text(encoding="utf-8")
+    # Make itself never expands the values (a `$(shell ...)` inside one would run at parse
+    # time, for any target); only the shell reads them, quoted, from the environment.
+    for name in ("TICKET", "BASE"):
+        assert f"$({name})" not in makefile and f"${{{name}}}" not in makefile
+        assert not re.search(rf"^\S*:?\s*(?:export\s+)?{name}\s*[:?+]?=", makefile, re.M)
     block = makefile.split("\ngolden:", 1)[1].split("\n\n", 1)[0]
     recipe = "\n".join(line for line in block.splitlines() if line.startswith("\t"))
-    assert "$(TICKET)" not in recipe and "$(BASE)" not in recipe
-    assert '"$$TICKET"' in recipe and '"$$BASE"' in recipe
+    assert '"$$TICKET"' in recipe and '"$${BASE:-origin/main}"' in recipe
+
+
+def test_make_never_expands_a_hostile_value_from_the_environment(tmp_path: Path) -> None:
+    marker = tmp_path / "ran"
+    hostile = f"$(shell touch {marker})"
+    env = {**os.environ, "TICKET": hostile, "BASE": hostile}
+    done = subprocess.run(
+        ["make", "-s", "-C", str(golden_check.ROOT), "help"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0 and not marker.exists()
