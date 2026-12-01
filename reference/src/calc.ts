@@ -123,8 +123,10 @@ const netIncome: Step = (w) => {
   let shelter = 0n;
   const costs = h.shelter_costs_cents;
   if (!h.homeless_shelter_deduction && costs > 0n) {
-    const half = wholeDollars(adjusted * k.shelterSharePercent, 100n);
-    const excess = wholeDollars(max(0n, costs - half));
+    // One calculation, rounded once: costs minus the exact half of income (hundredths of a cent
+    // as the numerator over 100), then whole dollars. Never round the half first.
+    const over = costs * 100n - adjusted * k.shelterSharePercent;
+    const excess = over > 0n ? wholeDollars(over, 100n) : 0n;
     shelter = w.elderly ? excess : min(excess, t.shelterCap(h.area));
   }
   w.net = wholeDollars(max(0n, adjusted - shelter));
