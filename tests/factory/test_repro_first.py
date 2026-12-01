@@ -148,3 +148,12 @@ def test_a_new_test_with_a_non_ascii_name_is_found(repo: Path) -> None:
     report = check(repo, base, head, BUG)
     assert report["added_tests"] == ["tests/test_caf\u00e9.py"]
     assert [r["outcome"] for r in report["runs"]] == [FAILED]
+
+
+def test_a_bootstrap_verdict_says_it_is_not_independent(repo: Path) -> None:
+    base = _commit(repo, {"money.py": BUGGY})
+    head = _commit(repo, {"tests/test_money.py": REPRO, "money.py": FIXED})
+    report = {**check(repo, base, head, BUG), "gate_source": "pr"}
+    assert "not independent evidence" in repro_first.render_markdown(report)
+    report["gate_source"] = "base"
+    assert "Bootstrap" not in repro_first.render_markdown(report)

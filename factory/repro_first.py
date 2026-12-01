@@ -52,8 +52,11 @@ def _git(repo: Path, *args: str) -> bytes:
 
 def added_tests(repo: Path, merge_base: str, head: str) -> list[str]:
     """Test files that exist at `head` and not at `merge_base`."""
-    out = _git(repo, "diff", "--no-renames", "--name-only", "--diff-filter=A", merge_base, head)
-    return sorted(p for p in out.decode().splitlines() if p and is_test_file(p))
+    # -z: NUL-separated and never quoted, so a non-ASCII name is the name itself.
+    out = _git(
+        repo, "diff", "-z", "--no-renames", "--name-only", "--diff-filter=A", merge_base, head
+    )
+    return sorted(p for p in out.decode("utf-8").split("\0") if p and is_test_file(p))
 
 
 def repro_issues(labels: Mapping[int, set[str]]) -> list[int]:
@@ -233,6 +236,13 @@ def render_markdown(report: Mapping[str, Any]) -> str:
         "",
         f"**{'PASS' if v['ok'] else 'FAIL'}**: {v['reason']}.",
     ]
+    if report.get("gate_source") == "pr":
+        lines += [
+            "",
+            "**Bootstrap:** the base has no repro-first gate yet, so this verdict comes from the "
+            "PR's own copy of it and is not independent evidence. A person must check the red "
+            "run by hand, as before T-026.",
+        ]
     if report["runs"]:
         lines += ["", "| New test file | On the merge-base |", "|---|---|"]
         for run in report["runs"]:
@@ -251,12 +261,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--node-modules-from", type=Path, help="reuse this node_modules for TypeScript tests"
     )
+    parser.add_argument(
+        "--gate-source",
+        choices=["base", "pr"],
+        default="base",
+        help="where this gate's code came from; 'pr' is the one-time bootstrap",
+    )
     parser.add_argument("--out", type=Path)
     parser.add_argument("--markdown", type=Path)
     args = parser.parse_args(argv)
 
     labels = issue_labels(read_context(args.pr_context))
     report = check(ROOT, args.base, args.head, labels, args.node_modules_from)
+    report["gate_source"] = args.gate_source
     markdown = render_markdown(report)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)

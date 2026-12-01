@@ -6,6 +6,10 @@ name: repro-first
 #
 # Trust: the gate code comes from the base branch's checkout; the PR's new test files are read
 # from git objects and run without any token in their environment.
+#
+# Limit: a pull_request workflow file comes from the PR itself, and while the base has no gate
+# the PR's own copy runs (marked as a bootstrap in the summary). The owner closes both with
+# repository settings (see evidence/runs/T-026/review.md, needs-human).
 
 on:
   pull_request:
@@ -55,7 +59,9 @@ jobs:
         run: |
           if [ -f factory/repro_first.py ]; then
             echo "Gate code: base $BASE_SHA"
+            echo "GATE_SOURCE=base" >> "$GITHUB_ENV"
           else
+            echo "GATE_SOURCE=pr" >> "$GITHUB_ENV"
             echo "::warning::The base has no factory/repro_first.py yet; this run bootstraps with the PR's copy of that one file."
             git show "$HEAD_SHA:factory/repro_first.py" > factory/repro_first.py
           fi
@@ -63,6 +69,7 @@ jobs:
         run: >-
           uv run --frozen python -m factory.repro_first
           --base "$MERGE_BASE" --head "$HEAD_SHA" --pr-context "$RUNNER_TEMP/pr.json"
+          --gate-source "$GATE_SOURCE"
           --out "$RUNNER_TEMP/repro.json" --markdown "$RUNNER_TEMP/repro.md"
       - name: Job summary
         if: ${{ !cancelled() }}
