@@ -1,0 +1,75 @@
+name: benefit-delta
+
+# AGENTS.md rule 1 (No Silent Reductions) and the proof card (SPEC 8.4, 8.7). Replays the
+# benefit-delta corpus through the engine at the PR's merge-base and at its head, posts the delta
+# and the proof card as persistent PR comments, and fails on a reduction without a linked
+# `reduces-benefit` issue or a BLOCKED level.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: read
+
+concurrency:
+  group: benefit-delta-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  benefit-delta:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "20"
+      - name: Install the engine and the reference
+        run: |
+          uv sync --frozen
+          cd reference && npm ci
+      - name: Find the merge-base
+        run: echo "MERGE_BASE=$(git merge-base "$BASE_SHA" "$HEAD_SHA")" >> "$GITHUB_ENV"
+      - name: Download the QC FY2024 file (checksum verified)
+        run: make qc-download
+      - name: Benefit delta (fails on a reduction without reduces-benefit)
+        run: >-
+          uv run --frozen python -m factory.delta_report
+          --base "$MERGE_BASE" --head "$HEAD_SHA" --require-qc
+          --repo "$REPO" --pr "$PR" --post
+          --out "$RUNNER_TEMP/delta.json" --markdown "$RUNNER_TEMP/delta.md"
+      # The two steps below only gather numbers for the proof card. ci.yml's engine-vs-reference
+      # job gates disagreements; this step records them instead of stopping here.
+      - name: Engine vs reference, for the proof card
+        if: ${{ !cancelled() }}
+        run: |
+          status=0
+          uv run --frozen python -m tools.compare_engines --out "$RUNNER_TEMP/compare.json" > /dev/null || status=$?
+          echo "compare_engines exit $status (disagreements appear on the proof card)"
+      - name: E1 QC fidelity, for the proof card
+        if: ${{ !cancelled() }}
+        run: uv run --frozen python -m evals.e1_qc_fidelity --out "$RUNNER_TEMP/e1.json" > /dev/null
+      - name: Proof card (fails when the level is BLOCKED)
+        if: ${{ !cancelled() }}
+        run: >-
+          uv run --frozen python -m factory.autonomy
+          --base "$MERGE_BASE" --head "$HEAD_SHA"
+          --delta "$RUNNER_TEMP/delta.json" --compare "$RUNNER_TEMP/compare.json"
+          --e1 "$RUNNER_TEMP/e1.json"
+          --repo "$REPO" --pr "$PR" --post --out "$RUNNER_TEMP/card.md"
+      - name: Job summary
+        if: ${{ !cancelled() }}
+        run: cat "$RUNNER_TEMP/delta.md" "$RUNNER_TEMP/card.md" >> "$GITHUB_STEP_SUMMARY" 2> /dev/null || true
