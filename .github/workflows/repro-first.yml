@@ -1,0 +1,79 @@
+name: repro-first
+
+# AGENTS.md rule 2 (Red Before Green, SPEC 8.7). For a PR linked to an `appeal` or `bug` issue,
+# the test files the PR adds are run against the merge-base source and must fail there. The job
+# fails when there are no new tests or when none of them fails on the merge-base.
+#
+# Trust: the gate code comes from the base branch's checkout; the PR's new test files are read
+# from git objects and run without any token in their environment.
+#
+# Limit: a pull_request workflow file comes from the PR itself, and while the base has no gate
+# the PR's own copy runs (marked as a bootstrap in the summary). The owner closes both with
+# repository settings (see evidence/runs/T-026/review.md, needs-human).
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+concurrency:
+  group: repro-first-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  repro-first:
+    runs-on: ubuntu-latest
+    env:
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "20"
+      - name: Fetch the PR head and find the merge-base
+        run: |
+          git fetch --no-tags origin "refs/pull/$PR/head"
+          git cat-file -e "$HEAD_SHA^{commit}"
+          echo "MERGE_BASE=$(git merge-base "$BASE_SHA" "$HEAD_SHA")" >> "$GITHUB_ENV"
+      - name: Install the base tree
+        run: uv sync --frozen
+      # Runs before any file from the PR is on disk: the base's factory/github.py holds the token.
+      - name: Read the PR's linked issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --frozen python -m factory.github context --repo "$REPO" --pr "$PR" --out "$RUNNER_TEMP/pr.json"
+      - name: Gate code from the base branch (the PR's own copy only while the base has none)
+        run: |
+          if [ -f factory/repro_first.py ]; then
+            echo "Gate code: base $BASE_SHA"
+            echo "GATE_SOURCE=base" >> "$GITHUB_ENV"
+          else
+            echo "GATE_SOURCE=pr" >> "$GITHUB_ENV"
+            echo "::warning::The base has no factory/repro_first.py yet; this run bootstraps with the PR's copy of that one file."
+            git show "$HEAD_SHA:factory/repro_first.py" > factory/repro_first.py
+          fi
+      - name: New tests must fail on the merge-base
+        run: >-
+          uv run --frozen python -m factory.repro_first
+          --base "$MERGE_BASE" --head "$HEAD_SHA" --pr-context "$RUNNER_TEMP/pr.json"
+          --gate-source "$GATE_SOURCE"
+          --out "$RUNNER_TEMP/repro.json" --markdown "$RUNNER_TEMP/repro.md"
+      - name: Job summary
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f "$RUNNER_TEMP/repro.md" ]; then
+            cat "$RUNNER_TEMP/repro.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
