@@ -1,0 +1,153 @@
+name: benefit-delta
+
+# AGENTS.md rule 1 (No Silent Reductions) and the proof card (SPEC 8.4, 8.7). Replays the
+# benefit-delta corpus through the engine at the PR's merge-base and at its head, posts the delta
+# and the proof card as persistent PR comments, and fails on a reduction without a linked
+# `reduces-benefit` issue or a BLOCKED level.
+#
+# Trust: the gate code, the corpus and its mapping come from the base branch's checkout. The PR
+# is only read from git objects: its engine/, regs/ and reference/ run in subprocesses, and the
+# base's harness computes every number on the proof card (golden against the base's answers,
+# engine vs reference, E1). No step that runs the PR's code holds a token; the comments are
+# posted by a separate job that never checks the PR out.
+#
+# Limit: a pull_request workflow file comes from the PR itself, so a PR can edit this file.
+# The owner closes that with repository settings (see evidence/runs/T-025/review.md, needs-human).
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: read
+
+concurrency:
+  group: benefit-delta-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  benefit-delta:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    env:
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    outputs:
+      delta_md: ${{ steps.reports.outputs.delta_md }}
+      card_md: ${{ steps.reports.outputs.card_md }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "20"
+      - name: Fetch the PR head and find the merge-base
+        run: |
+          git fetch --no-tags origin "refs/pull/$PR/head"
+          git cat-file -e "$HEAD_SHA^{commit}"
+          echo "MERGE_BASE=$(git merge-base "$BASE_SHA" "$HEAD_SHA")" >> "$GITHUB_ENV"
+      - name: Install the base tree
+        run: uv sync --frozen
+      # The token is only ever used by the base's own factory/github.py, before any PR file is on
+      # disk. While the base has none, labels stay unknown, which only makes the gate stricter.
+      - name: Read the PR's linked issues and author
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f factory/github.py ]; then
+            uv run --frozen python -m factory.github context --repo "$REPO" --pr "$PR" --out "$RUNNER_TEMP/pr.json"
+          else
+            echo "The base has no factory/github.py yet; linked issue labels stay unknown."
+          fi
+      - name: Gate code from the base branch (the PR's own copy only while the base has none)
+        run: |
+          if [ -f factory/delta_report.py ]; then
+            echo "Gate code: base $BASE_SHA"
+            echo "GATE_SOURCE=base" >> "$GITHUB_ENV"
+          else
+            echo "GATE_SOURCE=pr" >> "$GITHUB_ENV"
+            echo "::warning::The base has no factory/ yet; this run bootstraps with the PR's gate code."
+            git archive "$HEAD_SHA" factory | tar -x --skip-old-files
+          fi
+          if [ ! -f "$RUNNER_TEMP/pr.json" ]; then
+            uv run --frozen python -m factory.github event --event "$GITHUB_EVENT_PATH" --out "$RUNNER_TEMP/pr.json"
+          fi
+      - name: Download the QC FY2024 file (checksum verified)
+        run: make qc-download
+      - name: Benefit delta (fails on a reduction without reduces-benefit)
+        if: ${{ !cancelled() }}
+        run: >-
+          uv run --frozen python -m factory.delta_report
+          --base "$MERGE_BASE" --head "$HEAD_SHA" --require-qc --reference
+          --pr-context "$RUNNER_TEMP/pr.json"
+          --out "$RUNNER_TEMP/delta.json" --markdown "$RUNNER_TEMP/delta.md"
+      - name: Proof card (fails when the level is BLOCKED)
+        if: ${{ !cancelled() }}
+        run: >-
+          uv run --frozen python -m factory.autonomy
+          --base "$MERGE_BASE" --head "$HEAD_SHA"
+          --delta "$RUNNER_TEMP/delta.json" --pr-context "$RUNNER_TEMP/pr.json"
+          --gate-source "$GATE_SOURCE"
+          --out "$RUNNER_TEMP/card.md"
+      - name: Hand the reports to the comment job
+        id: reports
+        if: ${{ !cancelled() }}
+        run: |
+          for name in delta card; do
+            file="$RUNNER_TEMP/$name.md"
+            [ -f "$file" ] || continue
+            cat "$file" >> "$GITHUB_STEP_SUMMARY"
+            delimiter="EOF_$(openssl rand -hex 16)"
+            { echo "${name}_md<<$delimiter"; cat "$file"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+          done
+
+  comments:
+    needs: benefit-delta
+    # A fork's token is read-only; its reports stay in the job summary of benefit-delta.
+    if: ${{ always() && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      DELTA_MD: ${{ needs.benefit-delta.outputs.delta_md }}
+      CARD_MD: ${{ needs.benefit-delta.outputs.card_md }}
+    steps:
+      - name: Post or update the benefit-delta and proof-card comments
+        run: |
+          missing=0
+          upsert() {
+            marker="$1"
+            body="$2"
+            if [ -z "$body" ]; then
+              echo "::error::no report for $marker was produced"
+              missing=1
+              return
+            fi
+            id=$(gh api --paginate "repos/$REPO/issues/$PR/comments" \
+              --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | tail -n 1)
+            if [ -n "$id" ]; then
+              gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$body" --silent
+              echo "updated comment $id ($marker)"
+            else
+              gh api -X POST "repos/$REPO/issues/$PR/comments" -f body="$body" --silent
+              echo "created a comment ($marker)"
+            fi
+          }
+          upsert "<!-- recount:benefit-delta -->" "$DELTA_MD"
+          upsert "<!-- recount:proof-card -->" "$CARD_MD"
+          exit "$missing"
