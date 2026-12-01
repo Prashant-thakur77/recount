@@ -133,6 +133,28 @@ def test_the_tagged_releases_issue_the_appealed_amounts() -> None:
     assert (before["allotment_cents"], after["allotment_cents"]) == (21600, 21700)
 
 
+@pytest.mark.skipif(not (ROOT / ".git").exists(), reason="needs the git history and tags")
+def test_a_release_older_than_a_household_fact_runs_without_it() -> None:
+    """T-013: a household that states verified shelter costs (7 CFR 273.9(d)(6)(i)) still runs
+    on a release that predates the fact; the release gives what it issued then and says so."""
+    household = {
+        "fiscal_year": 2027, "unit_size": 1, "earned_income_cents": 80000,
+        "shelter_costs_cents": 60000, "homeless_shelter_deduction": True, "assets_cents": 0,
+    }  # fmt: skip
+    try:
+        engine_at.extract("engine-v0.2.0")
+    except Exception as exc:
+        pytest.skip(f"releases not available: {exc}")
+    records = [
+        {"id": "unstated", "household": household},
+        {"id": "verified", "household": {**household, "shelter_costs_verified": True}},
+    ]
+    old = engine_at.run("engine-v0.2.0", records)  # a rejected field would raise here
+    assert old["verified"]["allotment_cents"] == old["unstated"]["allotment_cents"] == 24000
+    assert old["verified"]["ignored_fields"] == ["shelter_costs_verified"]
+    assert "ignored_fields" not in old["unstated"]
+
+
 def test_the_appellant_is_replayed_for_every_issued_month() -> None:
     from lookback.run import appellant_records, load_appeal
 
