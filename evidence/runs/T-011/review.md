@@ -32,3 +32,13 @@ Ticket: https://github.com/Prashant-thakur77/recount/issues/21
 | Custom-input reports name the wrong file (informational) | Fixed. `data.file` is the name of the CSV actually read. Test: `test_the_report_names_the_file_it_read`. |
 
 Failing tests were committed first, then the fix. E1 was re-run with `uv run --frozen python -m evals.e1_qc_fidelity --baseline evals/baseline.json` (exit 0): `evals/results/e1.json` is byte-identical (44,275 compared, exact match 0.917199, within $5 0.999932). `make lint`, `make test` (Python), `make verify` clean.
+
+## PR review round 2 (Qodo)
+
+| Finding | Outcome |
+|---|---|
+| Alaska units leave the E1 comparison (`evals/e1_qc_fidelity.py`) | Fixed. TARGETS.md declares only the MFIP and SSI-CAP exclusions, so an Alaska unit whose BENMAX matches no tier is no longer excluded: it stays in the population and is reported as INCONCLUSIVE with the reason "Alaska allotment area could not be matched from BENMAX", counted in the declared inconclusive share. Tests: `test_alaska_tier_is_matched_from_benmax` (updated to the new outcome) and `test_an_unmatched_alaska_unit_is_reported_as_inconclusive_not_excluded`. In the FY2024 file every Alaska unit matches a tier (0 unmatched), so E1's numbers do not change. |
+| Inconclusive results can hide regressions (`evals/e1_qc_fidelity.py`) | Fixed. `baseline_problems()` also fails when fewer units are compared than the baseline's `compared` (44,275), so units turning INCONCLUSIVE cannot shrink the denominators unnoticed. Test: `test_fewer_compared_units_fail_the_baseline`. |
+| Target declaration dates are in future (`evals/TARGETS.md`) | Not valid, as answered in round 1; dates left as they are. `4ab4ee5` is 2026-12-02 02:16:10 +05:30 (2026-12-01 20:46 UTC) and precedes the E1 commit `22c7706`; the review compares an IST date with a UTC day. TARGETS.md states that its dates are IST. |
+
+Failing tests were committed first. E1 re-run with `uv run --frozen python -m evals.e1_qc_fidelity --baseline evals/baseline.json` (exit 0): `evals/results/e1.json` is byte-identical (44,275 compared, exact 0.917199, within $5 0.999932, 6 inconclusive). `make lint`, `make test` (Python, with `RECOUNT_REQUIRE_QC=1`), `make verify` clean.

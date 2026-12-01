@@ -22,27 +22,35 @@ class Health(BaseModel):
 
 
 def _probes(fiscal_year: int) -> list[Household]:
-    """Households that read every table the engine uses, in every allotment area.
+    """Households that between them read every table the engine uses, in every allotment area.
 
-    Size 1 reads the first row of each table; size 20 reads the increments and the large-household
-    cap. The elderly member, medical costs, shelter costs and known assets reach the deductions and
-    the asset limit.
+    Size 1 reads the first row of each table and the minimum benefit; size 20 reads the
+    increments and the large-household cap. One household has an elderly member, medical and
+    shelter costs (the elderly asset limit, the medical and excess shelter deductions); the other
+    has none and takes the homeless shelter deduction (the general asset limit, the gross income
+    test and the homeless deduction). Both have known assets and income under every limit.
     """
-    return [
-        Household(
+
+    def probe(area: AllotmentArea, size: int, elderly: bool) -> Household:
+        return Household(
             fiscal_year=fiscal_year,
             area=area,
             unit_size=size,
-            elderly_or_disabled_members=1,
+            elderly_or_disabled_members=1 if elderly else 0,
             earned_income_cents=50_000,
             unearned_income_cents=20_000,
-            medical_expenses_cents=10_000,
-            shelter_costs_cents=60_000,
+            medical_expenses_cents=10_000 if elderly else 0,
+            shelter_costs_cents=60_000 if elderly else 0,
+            homeless_shelter_deduction=not elderly,
             assets_cents=0,
             categorically_eligible=False,
         )
+
+    return [
+        probe(area, size, elderly)
         for area in get_args(AllotmentArea)
         for size in (1, 20)
+        for elderly in (True, False)
     ]
 
 

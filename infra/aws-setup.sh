@@ -17,8 +17,12 @@ IMAGE="${REGISTRY}/${NAME}:bootstrap"
 aws ecr describe-repositories --repository-names "$NAME" --region "$REGION" >/dev/null 2>&1 ||
   aws ecr create-repository --repository-name "$NAME" --region "$REGION" \
     --image-scanning-configuration scanOnPush=true >/dev/null
+# Rule 1 matches the live and rollback images (tags keep-live and keep-rollback, set by the deploy
+# job through infra/keep-image.sh). An image a rule matches cannot be expired by a lower-priority
+# rule, and two tags never mark more than two images, so neither is ever expired. Rule 2 keeps
+# the last 10 of everything else.
 aws ecr put-lifecycle-policy --repository-name "$NAME" --region "$REGION" --lifecycle-policy-text \
-  '{"rules":[{"rulePriority":1,"description":"keep the last 10 images","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}' >/dev/null
+  '{"rules":[{"rulePriority":1,"description":"never expire the live or rollback image","selection":{"tagStatus":"tagged","tagPrefixList":["keep-"],"countType":"imageCountMoreThan","countNumber":2},"action":{"type":"expire"}},{"rulePriority":2,"description":"keep the last 10 images","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}' >/dev/null
 
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$REGISTRY" >/dev/null
 docker tag recount:local "$IMAGE"
@@ -48,16 +52,17 @@ elif [[ "$URL_AUTH" != "NONE" ]]; then
   # An existing URL that needs signed (AWS_IAM) requests would fail the public smoke test.
   aws lambda update-function-url-config --function-name "$NAME" --region "$REGION" --auth-type NONE >/dev/null
 fi
-# Public access is (re)applied on every run, so an interrupted run never leaves the URL closed.
-POLICY_JSON=$(aws lambda get-policy --function-name "$NAME" --region "$REGION" --query Policy --output text 2>/dev/null || echo "")
-if [[ "$POLICY_JSON" != *'"Sid":"public-url"'* ]]; then
-  aws lambda add-permission --function-name "$NAME" --region "$REGION" --statement-id public-url \
-    --action lambda:InvokeFunctionUrl --principal '*' --function-url-auth-type NONE >/dev/null
-fi
-if [[ "$POLICY_JSON" != *'"Sid":"public-invoke"'* ]]; then
-  aws lambda add-permission --function-name "$NAME" --region "$REGION" --statement-id public-invoke \
-    --action lambda:InvokeFunction --principal '*' --invoked-via-function-url >/dev/null
-fi
+# Public access is rewritten on every run: each statement is removed (if present) and added again,
+# so a statement with the right name but a stale principal or condition never blocks the URL,
+# and an interrupted run is repaired by the next one.
+aws lambda remove-permission --function-name "$NAME" --region "$REGION" \
+  --statement-id public-url >/dev/null 2>&1 || true
+aws lambda add-permission --function-name "$NAME" --region "$REGION" --statement-id public-url \
+  --action lambda:InvokeFunctionUrl --principal '*' --function-url-auth-type NONE >/dev/null
+aws lambda remove-permission --function-name "$NAME" --region "$REGION" \
+  --statement-id public-invoke >/dev/null 2>&1 || true
+aws lambda add-permission --function-name "$NAME" --region "$REGION" --statement-id public-invoke \
+  --action lambda:InvokeFunction --principal '*' --invoked-via-function-url >/dev/null
 URL=$(aws lambda get-function-url-config --function-name "$NAME" --region "$REGION" --query FunctionUrl --output text)
 
 OIDC="token.actions.githubusercontent.com"
