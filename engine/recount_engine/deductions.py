@@ -97,8 +97,8 @@ def net_income(
             # 273.10(e)(1)(ii)(A)): costs minus the exact half of income, then whole dollars.
             # Rounding the half first can take up to $1 from the household (T-012, found by E1).
             half = Exact.percent(adjusted, rules.shelter_income_share_percent)
-            over = subtract(Exact(costs), half)
-            excess = round_half_up_to_dollar(over) if over.numerator > 0 else 0
+            excess_exact = subtract(Exact(costs), half)
+            excess = round_half_up_to_dollar(excess_exact) if excess_exact.numerator > 0 else 0
             half_cents = half.numerator // half.denominator  # exact: income is whole dollars
             cap = params.area_amount("excess_shelter_cap", area)
             uncapped = household.has_elderly_or_disabled()
