@@ -32,3 +32,42 @@ Re-running `make regs-fetch` (eCFR date 2026-11-01) produced byte-identical file
 - `make test`: 68 passed
 - `make verify`: 4/4 invariants passed (no-attribution, constructed-label, agent-rules, registry)
 - `python -m tools.regs.build_registry --check`: up to date (41 entries)
+
+## PR review (Qodo on GitHub, PR #4) and Review Resolver
+
+Review Resolver read the PR #4 session: `completed` at `835b7f5` (same code as the rebased head). Two findings were open and both were fixed:
+
+| Finding | Fix |
+|---|---|
+| Malformed downloads can replace saved rules | Each download must parse as the requested section with at least one paragraph before anything is written |
+| Failed refreshes can mix regulation snapshots | Snapshots are written whole into `regs/ecfr-snapshots/<digest>/`; `regs/ecfr` is a symlink switched by one atomic rename |
+
+## Local review of those fixes (loops 3 to 7)
+
+| Loop | Result | Trace |
+|---|---|---|
+| 3 | 1 new | 29033a776a7a01c7690486540a88f413 |
+| 4 | 0 new, 1 still open | 5d32e1985bdd1639744f5ee53b5e6629 |
+| 5 | 5 new, 1 still open | 4e4b8059044c512a89444786d48020b3 |
+| 6 | 1 new, 6 still open, 0 resolved | (run on the loop 6 fixes) |
+| 7 | 2 new, 7 still open, 0 resolved | (run on the loop 7 fixes) |
+
+Every finding was fixed with a test:
+
+| Finding | Fix |
+|---|---|
+| Readers lose the regulation snapshot (two-rename swap) | Replaced by the atomic symlink switch; `regs/ecfr` exists before and after every rename (test) |
+| Concurrent refreshes can erase live rules | Refreshes hold an exclusive lock; cleanup never removes the live snapshot (tests) |
+| Refreshes can interrupt registry reads | Builds and checks resolve the link once and read one snapshot; cleanup keeps the previous snapshot for readers that resolved before a switch (test) |
+| Registry lacks Alaska and Guam amounts | Added 273.9(a)(1)(ii), (a)(1)(iii), (a)(2)(ii), (a)(2)(iii), (d)(1)(ii), (d)(1)(iii) |
+| No citable entry for the $10 minimum | Added 273.10(e)(2)(ii)(B) |
+| Standard deduction loses its cited excerpt | Added the parent `REG-273.9-d-1`, which the spec's example cites |
+| Damaged metadata stops all verification | YAML errors are reported as a `registry` violation (test) |
+| Verification accepts links to wrong rules | `SOURCE.yaml` URLs must equal the dated reader and API URLs for their section (test) |
+| Windows verification fails at import | `fcntl` is imported only inside the refresh; verification imports with `fcntl` blocked (test) |
+
+From loop 6 on, the local review stopped re-attributing fixed findings (0 resolved while each listed finding had a fix and a test; analysis mode `delta_scope_unavailable`). Under the gate's two-loop rule I stopped the local loop and handed the head to the PR review, which re-evaluates against the full repository.
+
+Gate status: **NOT DONE** until the PR review of the new head completes with no open findings.
+
+Local checks: `make lint` clean, `make test` 83 passed, `make verify` 4/4, registry up to date (49 entries).

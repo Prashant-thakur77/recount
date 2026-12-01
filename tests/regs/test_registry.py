@@ -157,3 +157,24 @@ def test_links_point_at_the_saved_date() -> None:
         assert entry["url"].startswith(f"https://www.ecfr.gov/on/{entry['ecfr_date']}/"), entry[
             "id"
         ]
+
+
+def test_damaged_source_metadata_is_reported_not_raised(repo_copy: Path) -> None:
+    (repo_copy / "regs" / "ecfr" / "SOURCE.yaml").write_text("sections: [unclosed\n", "utf-8")
+    messages = [v.message for v in check_registry(repo_copy)]
+    assert messages and all("cannot rebuild registry" in m for m in messages)
+
+
+def test_reader_url_must_match_the_snapshot_date(repo_copy: Path) -> None:
+    source = repo_copy / "regs" / "ecfr" / "SOURCE.yaml"
+    data = yaml.safe_load(source.read_text(encoding="utf-8"))
+    data["sections"]["273.9"]["reader_url"] = "https://www.ecfr.gov/current/title-7/section-273.9"
+    source.write_text(yaml.safe_dump(data, sort_keys=True), encoding="utf-8")
+    messages = [v.message for v in check_registry(repo_copy)]
+    assert any("URLs do not match ecfr_date" in m for m in messages)
+
+
+def test_area_rules_and_initial_month_rule_are_citable() -> None:
+    ids = {entry["id"] for entry in _registry()}
+    assert {"REG-273.9-a-1-ii", "REG-273.9-a-1-iii", "REG-273.9-a-2-ii", "REG-273.9-a-2-iii"} <= ids
+    assert {"REG-273.9-d-1-ii", "REG-273.9-d-1-iii", "REG-273.10-e-2-ii-B"} <= ids

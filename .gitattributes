@@ -1,2 +1,2 @@
-regs/ecfr/*.xml -text
-regs/ecfr/CHECKSUMS -text
+regs/ecfr-snapshots/*/*.xml -text
+regs/ecfr-snapshots/*/CHECKSUMS -text

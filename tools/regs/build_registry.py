@@ -16,6 +16,7 @@ from typing import Any
 import yaml
 
 from tools.regs.ecfr import index_paragraphs, parse_section
+from tools.regs.sources import API, READER
 
 REGS_DIR = Path("regs")
 SOURCES_FILE = "registry.sources.yaml"
@@ -69,8 +70,17 @@ def read_checksums(ecfr_dir: Path) -> dict[str, str]:
     return sums
 
 
+def snapshot_dir(regs_dir: Path) -> Path:
+    """The snapshot `regs/ecfr` points to, resolved once.
+
+    Every file of one build or check is read from this directory, so a refresh that switches
+    the link part-way through can never mix two snapshots in one operation.
+    """
+    return (regs_dir / ECFR_DIR).resolve()
+
+
 def load_sections(regs_dir: Path) -> dict[str, SectionSource]:
-    ecfr_dir = regs_dir / ECFR_DIR
+    ecfr_dir = snapshot_dir(regs_dir)
     meta = yaml.safe_load((ecfr_dir / "SOURCE.yaml").read_text(encoding="utf-8"))["sections"]
     sums = read_checksums(ecfr_dir)
     sections: dict[str, SectionSource] = {}
@@ -79,6 +89,12 @@ def load_sections(regs_dir: Path) -> dict[str, SectionSource]:
         actual = _sha256(path)
         if sums.get(info["file"]) != actual:
             raise RegistryError(f"{path}: SHA-256 {actual} does not match CHECKSUMS")
+        expected_reader = READER.format(date=info["ecfr_date"], section=section)
+        expected_api = API.format(date=info["ecfr_date"], section=section)
+        if info["reader_url"] != expected_reader or info["api_url"] != expected_api:
+            raise RegistryError(
+                f"{section}: SOURCE.yaml URLs do not match ecfr_date {info['ecfr_date']}"
+            )
         number, _, paragraphs = parse_section(path)
         if number != section:
             raise RegistryError(f"{path}: holds section {number}, expected {section}")
@@ -130,7 +146,7 @@ def build_entries(regs_dir: Path) -> list[dict[str, Any]]:
                 "url": f"{section.reader_url}#{paragraph_anchor(citation)}",
                 "ecfr_date": section.ecfr_date,
                 "retrieved": section.retrieved,
-                "source_file": section.file.relative_to(regs_dir).as_posix(),
+                "source_file": f"{ECFR_DIR}/{section.file.name}",
                 "source_sha256": section.sha256,
             }
         )

@@ -10,11 +10,13 @@ from typing import Any
 import yaml
 
 from tools.regs.build_registry import (
+    ECFR_DIR,
     REQUIRED_FIELDS,
     RegistryError,
     build_entries,
     read_checksums,
     render,
+    snapshot_dir,
 )
 from tools.regs.ecfr import ParseError, index_paragraphs, parse_section
 from tools.verify.checks import Violation
@@ -50,7 +52,8 @@ def check_registry(root: Path) -> list[Violation]:
     regs = root / "regs"
     violations: list[Violation] = []
     try:
-        checksums = read_checksums(regs / "ecfr")
+        snapshot = snapshot_dir(regs)
+        checksums = read_checksums(snapshot)
     except (OSError, ValueError) as exc:
         return [_v(f"cannot read regs/ecfr/CHECKSUMS: {exc}")]
 
@@ -72,7 +75,10 @@ def check_registry(root: Path) -> list[Violation]:
         if not ID_PATTERN.match(entry["id"]):
             violations.append(_v(f"{label}: id does not match {ID_PATTERN.pattern}"))
 
-        source = regs / entry["source_file"]
+        if not entry["source_file"].startswith(f"{ECFR_DIR}/"):
+            violations.append(_v(f"{label}: source_file must be under {ECFR_DIR}/"))
+            continue
+        source = snapshot / Path(entry["source_file"]).name
         if not source.is_file():
             violations.append(_v(f"{label}: source file {entry['source_file']} is missing"))
             continue
@@ -99,7 +105,7 @@ def check_registry(root: Path) -> list[Violation]:
     if not violations:
         try:
             expected = render(build_entries(regs))
-        except (RegistryError, ParseError, OSError, KeyError) as exc:
+        except (RegistryError, ParseError, OSError, KeyError, yaml.YAMLError) as exc:
             return [_v(f"cannot rebuild registry: {exc}")]
         if (root / REGISTRY).read_text(encoding="utf-8") != expected:
             violations.append(_v("out of date; run python -m tools.regs.build_registry"))

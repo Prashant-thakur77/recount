@@ -13,16 +13,17 @@ import datetime as dt
 import gzip
 import hashlib
 import os
+import shutil
 import sys
+import tempfile
 import urllib.request
 from pathlib import Path
 
 import yaml
 
-SECTIONS = ("273.9", "273.10", "273.17")
-API = "https://www.ecfr.gov/api/versioner/v1/full/{date}/title-7.xml?part=273&section={section}"
-# Point-in-time reader link, so the page a reader opens shows the same text that was saved.
-READER = "https://www.ecfr.gov/on/{date}/title-7/section-{section}"
+from tools.regs.ecfr import ParseError, parse_section
+from tools.regs.sources import API, READER, SECTIONS
+
 USER_AGENT = "recount-registry-builder"
 
 
@@ -41,26 +42,81 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def write_snapshot(out: Path, files: dict[str, bytes]) -> None:
-    """Write every file of a snapshot, replacing the old ones only once all are staged.
+SNAPSHOTS_DIR = "ecfr-snapshots"
 
-    Each file is first written next to its target and then moved into place with os.replace,
-    so a failed download or write never leaves a mix of old and new regulation text.
+
+def write_snapshot(out: Path, files: dict[str, bytes]) -> Path:
+    """Publish a new snapshot and point `out` at it in one atomic step.
+
+    Each snapshot is written, complete, into its own directory under `ecfr-snapshots/`, named
+    by the SHA-256 of its contents. `out` is a relative symlink to the current snapshot, and it
+    is switched by renaming a new symlink over it, which is atomic on POSIX file systems: a
+    reader sees either the old snapshot or the new one, never a missing or mixed directory.
+    Snapshots no longer referenced are removed afterwards, never the one `out` points to, and
+    refreshes are serialised with a lock file. Returns the snapshot directory.
     """
-    out.mkdir(parents=True, exist_ok=True)
-    staged: list[tuple[Path, Path]] = []
-    try:
-        for name, data in files.items():
-            target = out / name
-            temp = out / f".{name}.partial"
-            temp.write_bytes(data)
-            staged.append((temp, target))
-    except OSError:
-        for temp, _ in staged:
-            temp.unlink(missing_ok=True)
-        raise
-    for temp, target in staged:
-        os.replace(temp, target)
+    parent = out.parent
+    snapshots = parent / SNAPSHOTS_DIR
+    snapshots.mkdir(parents=True, exist_ok=True)
+    # One refresh at a time: a second refresh waits for the first to finish publishing and
+    # cleaning up, so neither can delete the snapshot the other has just made live.
+    import fcntl  # POSIX only; imported here so verification still imports on other systems
+
+    with open(parent / f".{out.name}.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _publish(out, snapshots, files)
+
+
+def _publish(out: Path, snapshots: Path, files: dict[str, bytes]) -> Path:
+    parent = out.parent
+    digest = hashlib.sha256()
+    for name in sorted(files):
+        digest.update(name.encode() + b"\0" + hashlib.sha256(files[name]).digest())
+    target = snapshots / digest.hexdigest()[:16]
+
+    if not target.exists():
+        staging = Path(tempfile.mkdtemp(prefix=".partial-", dir=snapshots))
+        try:
+            for name, data in files.items():
+                (staging / name).write_bytes(data)
+            os.replace(staging, target)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+
+    if out.exists() and not out.is_symlink():
+        raise FileExistsError(f"{out} is a real directory; expected a symlink to a snapshot")
+    previous = out.resolve() if out.exists() else None
+    link = parent / f".{out.name}.link-{target.name}"
+    link.unlink(missing_ok=True)
+    link.symlink_to(Path(SNAPSHOTS_DIR) / target.name, target_is_directory=True)
+    os.replace(link, out)
+
+    # Keep the live snapshot and the one it replaced: a reader that resolved the link just
+    # before the switch is still reading the previous snapshot. Older ones are removed.
+    live = out.resolve()
+    keep = {live, target.resolve()} | ({previous} if previous else set())
+    for old in snapshots.iterdir():
+        if old.resolve() not in keep:
+            shutil.rmtree(old, ignore_errors=True)
+    return target
+
+
+def validate_section(section: str, data: bytes) -> str | None:
+    """Return a reason the download is unusable, or None if it parses as the requested section."""
+    if not data.lstrip().startswith(b"<?xml"):
+        return "response is not XML"
+    with tempfile.NamedTemporaryFile(suffix=".xml") as handle:
+        handle.write(data)
+        handle.flush()
+        try:
+            number, _, paragraphs = parse_section(Path(handle.name))
+        except ParseError as exc:
+            return f"response does not parse: {exc}"
+    if number != section:
+        return f"response holds section {number}, not {section}"
+    if not paragraphs:
+        return "response has no paragraphs"
+    return None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -78,8 +134,9 @@ def main(argv: list[str] | None = None) -> int:
     for section in SECTIONS:
         url = API.format(date=args.date, section=section)
         data = fetch(url)
-        if not data.lstrip().startswith(b"<?xml"):
-            print(f"{section}: response is not XML; snapshot left unchanged", file=sys.stderr)
+        problem = validate_section(section, data)
+        if problem:
+            print(f"{section}: {problem}; snapshot left unchanged", file=sys.stderr)
             return 1
         name = f"{section}.xml"
         files[name] = data

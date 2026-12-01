@@ -6,9 +6,21 @@ entries:
   - id: REG-273.9-a-1-i
     citation: 7 CFR 273.9(a)(1)(i)
     title: Gross income standard, 48 States and DC
+  - id: REG-273.9-a-1-ii
+    citation: 7 CFR 273.9(a)(1)(ii)
+    title: Gross income standard, Alaska
+  - id: REG-273.9-a-1-iii
+    citation: 7 CFR 273.9(a)(1)(iii)
+    title: Gross income standard, Hawaii
   - id: REG-273.9-a-2-i
     citation: 7 CFR 273.9(a)(2)(i)
     title: Net income standard, 48 States and DC
+  - id: REG-273.9-a-2-ii
+    citation: 7 CFR 273.9(a)(2)(ii)
+    title: Net income standard, Alaska
+  - id: REG-273.9-a-2-iii
+    citation: 7 CFR 273.9(a)(2)(iii)
+    title: Net income standard, Hawaii
   - id: REG-273.9-a-3-i
     citation: 7 CFR 273.9(a)(3)(i)
     title: Gross income standards are rounded up
@@ -28,9 +40,18 @@ entries:
   - id: REG-273.9-d
     citation: 7 CFR 273.9(d)
     title: Income deductions
+  - id: REG-273.9-d-1
+    citation: 7 CFR 273.9(d)(1)
+    title: Standard deduction
   - id: REG-273.9-d-1-i
     citation: 7 CFR 273.9(d)(1)(i)
     title: Standard deduction
+  - id: REG-273.9-d-1-ii
+    citation: 7 CFR 273.9(d)(1)(ii)
+    title: Standard deduction, Guam
+  - id: REG-273.9-d-1-iii
+    citation: 7 CFR 273.9(d)(1)(iii)
+    title: Standard deduction minimum levels by area
   - id: REG-273.9-d-2
     citation: 7 CFR 273.9(d)(2)
     title: Earned income deduction
@@ -107,6 +128,9 @@ entries:
   - id: REG-273.10-e-2-ii-A-2
     citation: 7 CFR 273.10(e)(2)(ii)(A)(2)
     title: Rounding option 2 (round the allotment down)
+  - id: REG-273.10-e-2-ii-B
+    citation: 7 CFR 273.10(e)(2)(ii)(B)
+    title: No issuance in an initial month below $10
   - id: REG-273.10-e-2-ii-C
     citation: 7 CFR 273.10(e)(2)(ii)(C)
     title: Minimum benefit for one- and two-person households
