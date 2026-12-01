@@ -14,7 +14,10 @@ import hashlib
 import json
 import random
 import sys
+from pathlib import Path
 from typing import Any
+
+PARAMS = Path(__file__).resolve().parents[1] / "engine" / "params" / "fy2027.json"
 
 AREAS = ["contiguous"] * 8 + [
     "guam",
@@ -70,9 +73,57 @@ def household(rng: random.Random, index: int) -> dict[str, Any]:
     return {"id": f"H{index:05d}", "household": record, "options": options}
 
 
+def _sized(table: dict[str, Any], size: int) -> int:
+    by_size: list[int] = table["by_size"]
+    if size <= len(by_size):
+        return by_size[size - 1]
+    return by_size[-1] + (size - len(by_size)) * int(table["each_additional"])
+
+
+def boundary_households(params_path: Path = PARAMS) -> list[dict[str, Any]]:
+    """Households exactly at the gross and net limits and one dollar over, for every income
+    area and sizes 1 to 10, so a `>` versus `>=` mistake at either test always shows up."""
+    params = json.loads(params_path.read_text(encoding="utf-8"))
+    limits = params["income_limits"]
+    records: list[dict[str, Any]] = []
+    for area in ("contiguous", "alaska_urban", "hawaii"):
+        income_area = "alaska" if area.startswith("alaska") else area
+        standard = params["standard_deduction"]["areas"][income_area]["by_size"]
+        for size in range(1, 11):
+            gross_limit = _sized(limits["gross_130_percent"]["areas"][income_area], size)
+            net_limit = _sized(limits["net_100_percent"]["areas"][income_area], size)
+            std = standard[min(size, len(standard)) - 1]
+            # Gross cases carry dependent care equal to (gross limit - net limit), so their net
+            # income is under the net limit and only the gross test decides them.
+            care = gross_limit - net_limit
+            for label, unearned, dependent_care in (
+                ("gross-at", gross_limit, care),
+                ("gross-over", gross_limit + 100, care),
+                ("net-at", net_limit + std, 0),
+                ("net-over", net_limit + std + 100, 0),
+            ):
+                records.append(
+                    {
+                        "id": f"B-{area}-{size}-{label}",
+                        "household": {
+                            "fiscal_year": params["fiscal_year"],
+                            "area": area,
+                            "unit_size": size,
+                            "unearned_income_cents": unearned,
+                            "dependent_care_cents": dependent_care,
+                            "assets_cents": 0,
+                            "categorically_eligible": False,
+                        },
+                        "options": {},
+                    }
+                )
+    return records
+
+
 def corpus(seed: int, count: int) -> list[dict[str, Any]]:
+    """`count` seeded random households followed by the fixed boundary households."""
     rng = random.Random(seed)
-    return [household(rng, i) for i in range(count)]
+    return [household(rng, i) for i in range(count)] + boundary_households()
 
 
 def render(records: list[dict[str, Any]]) -> bytes:

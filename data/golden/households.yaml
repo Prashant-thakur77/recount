@@ -148,9 +148,10 @@ cases:
       earned_income_cents: 300000
       categorically_eligible: false
       assets_cents: 0
-    expected: {status: INELIGIBLE, allotment_cents: 0}
+    expected: {status: INELIGIBLE, allotment_cents: 0, net_income_cents: 218300}
     working: |
       gross $3,000 > $2,960 and no categorical eligibility -> ineligible
+      (net shown for the record: $3,000 - $600 earned deduction - $217 = $2,183)
 
   - id: G09-gross-test-fails-categorical-unknown
     title: Same as G08 when categorical eligibility is not known
@@ -160,7 +161,7 @@ cases:
       unit_size: 3
       earned_income_cents: 300000
       assets_cents: 0
-    expected: {status: INCONCLUSIVE, allotment_cents: null}
+    expected: {status: INCONCLUSIVE, allotment_cents: null, net_income_cents: 218300}
     working: |
       gross $3,000 > $2,960; the State's broad-based categorical eligibility may still apply,
       so the federal formula cannot settle it -> INCONCLUSIVE, never a guess
@@ -198,7 +199,7 @@ cases:
       unearned_income_cents: 160000
       categorically_eligible: false
       assets_cents: 0
-    expected: {status: INELIGIBLE, allotment_cents: 0}
+    expected: {status: INELIGIBLE, allotment_cents: 0, net_income_cents: 138300}
     working: |
       gross $1,600 <= $1,729; net $1,600 - $217 = $1,383 > $1,330 -> ineligible
 
@@ -240,8 +241,9 @@ cases:
       unearned_income_cents: 50000
       categorically_eligible: false
       assets_cents: 350000
-    expected: {status: INELIGIBLE, allotment_cents: 0}
+    expected: {status: INELIGIBLE, allotment_cents: 0, net_income_cents: 28300}
     working: |
+      net $500 - $217 = $283 (shown for the record)
       assets $3,500 > $3,000 (no elderly or disabled member) -> ineligible (273.8(b))
 
   - id: G17-child-support-deduction
@@ -270,4 +272,5 @@ cases:
       assets_cents: 0
     expected: {status: INCONCLUSIVE, allotment_cents: null}
     working: |
+      no net income: the case stops before any arithmetic
       273.9(d)(5) lets the State deduct or exclude child support; unknown -> INCONCLUSIVE

@@ -91,8 +91,9 @@ def main(argv: list[str] | None = None) -> int:
     report = {
         "seed": args.seed,
         "corpus_count": args.count,
+        "boundary_count": len(generated) - args.count,
         "corpus_sha256": hashlib.sha256(render(generated)).hexdigest(),
-        "golden_count": len(records) - args.count,
+        "golden_count": len(records) - len(generated),
         "compared": len(records),
         "agree": agree,
         "disagree": len(disagreements),

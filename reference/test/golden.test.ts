@@ -22,18 +22,20 @@ interface GoldenCase {
 describe("golden households", () => {
   const cases: GoldenCase[] = golden.cases;
 
-  it("has the full golden set", () => {
-    expect(cases.length).toBeGreaterThanOrEqual(11);
+  it("has the full golden set with unique ids", () => {
+    expect(cases.length).toBeGreaterThanOrEqual(18);
+    expect(new Set(cases.map((c) => c.id)).size).toBe(cases.length);
   });
 
   for (const c of cases) {
     it(c.id, () => {
       const result = calculate(c.household, c.options ?? {});
       expect(result.status).toBe(c.expected.status);
-      expect(result.allotment_cents).toBe(c.expected.allotment_cents);
-      if (c.expected.net_income_cents !== undefined) {
-        expect(result.net_income_cents).toBe(c.expected.net_income_cents);
-      }
+      const big = (v: number | null | undefined) => (v === null || v === undefined ? null : BigInt(v));
+      expect(result.allotment_cents).toBe(big(c.expected.allotment_cents));
+      // A case without an expected net income is one that stops before any arithmetic, so the
+      // reference must not have computed one either. Nothing is skipped silently.
+      expect(result.net_income_cents).toBe(big(c.expected.net_income_cents));
     });
   }
 });

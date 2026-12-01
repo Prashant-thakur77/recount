@@ -54,3 +54,17 @@ def test_corpus_covers_every_size_and_every_unknown_path() -> None:
     assert any(r["options"].get("child_support") == "exclusion" for r in records)
     assert any(r["household"].get("program") in ("mfip", "ssi_cap") for r in records)
     assert any(r["household"].get("utilities") == "state_sua" for r in records)
+
+
+def test_boundary_households_sit_exactly_on_each_limit() -> None:
+    from recount_engine import Household, Status, calculate
+
+    from tools.corpus import boundary_households
+
+    outcomes = {
+        r["id"]: calculate(Household(**r["household"])).status for r in boundary_households()
+    }
+    assert len(outcomes) == 120
+    for record_id, status in outcomes.items():
+        expected = Status.ELIGIBLE if record_id.endswith("-at") else Status.INELIGIBLE
+        assert status == expected, record_id

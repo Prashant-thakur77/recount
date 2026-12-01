@@ -36,3 +36,38 @@ describe("decisions", () => {
     expect(calculate({ fiscal_year: 2031, unit_size: 1, assets_cents: 0 }).status).toBe("INCONCLUSIVE");
   });
 });
+
+describe("exact inputs", () => {
+  it("keeps amounts beyond 2^53 exact", async () => {
+    const { calculate } = await import("../src/calc.js");
+    const r = calculate({
+      fiscal_year: 2027,
+      unit_size: 1,
+      unearned_income_cents: "1152921504606868876",
+      dependent_care_cents: "1152921504606846976",
+      categorically_eligible: true,
+    });
+    // gross ...868.76 -> ...869.00; dependent care ...469.76 -> ...470.00; minus the $217 standard
+    expect(r.net_income_cents).toBe(200n);
+  });
+
+  it("refuses an unsafe JavaScript number", async () => {
+    const { toCents } = await import("../src/calc.js");
+    expect(() => toCents(2 ** 60)).toThrow(RangeError);
+    expect(toCents("1152921504606868876")).toBe(1152921504606868876n);
+  });
+
+  it("parses long integer literals without losing digits", async () => {
+    const { parseExact } = await import("../src/json.js");
+    expect(parseExact('{"a": 1152921504606868876, "b": [1, 2]}')).toEqual({ a: "1152921504606868876", b: [1, 2] });
+  });
+
+  it("is pure over explicit data", async () => {
+    const { calculateWith } = await import("../src/calc.js");
+    const { loadData } = await import("../src/tables.js");
+    const data = loadData();
+    const h = { fiscal_year: 2027, unit_size: 3, earned_income_cents: 177_900, dependent_care_cents: 5_200, shelter_costs_cents: 128_300, assets_cents: 0 };
+    expect(calculateWith(data, h).allotment_cents).toBe(67_300n);
+    expect(calculateWith({ ...data, years: new Map() }, h).status).toBe("INCONCLUSIVE");
+  });
+});

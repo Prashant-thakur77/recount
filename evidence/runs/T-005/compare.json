@@ -1,15 +1,16 @@
 {
   "seed": 20270,
   "corpus_count": 10000,
-  "corpus_sha256": "8d4afde06036c543bdd4a0bc9d3fb80d5cce17291de96119c62e365881b95b31",
+  "boundary_count": 120,
+  "corpus_sha256": "3892d11b4134d794f064647cab44f6371da77f7b581065855749c789da242669",
   "golden_count": 18,
-  "compared": 10018,
-  "agree": 10018,
+  "compared": 10138,
+  "agree": 10138,
   "disagree": 0,
   "engine_status_counts": {
-    "ELIGIBLE": 5808,
+    "ELIGIBLE": 5868,
     "INCONCLUSIVE": 2405,
-    "INELIGIBLE": 1787
+    "INELIGIBLE": 1847
   },
   "first_disagreements": []
 }

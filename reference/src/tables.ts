@@ -1,12 +1,12 @@
 // Reads the fiscal-year parameter files. Same data as the engine, separate code.
 
-import { existsSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { Cents } from "./money.js";
 
-const PARAMS = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "engine", "params");
+export const PARAMS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "engine", "params");
 
 type SizeTable = { by_size: number[]; each_additional: number };
 type AllotmentTable = SizeTable & {
@@ -48,18 +48,8 @@ function sized(table: SizeTable, size: number): Cents {
   return BigInt(table.by_size[printed - 1]!) + BigInt(size - printed) * BigInt(table.each_additional);
 }
 
-const cache = new Map<number, Tables | null>();
-
-export function tablesFor(fiscalYear: number): Tables | null {
-  if (cache.has(fiscalYear)) return cache.get(fiscalYear)!;
-  const file = join(PARAMS, `fy${fiscalYear}.json`);
-  if (!existsSync(file)) {
-    cache.set(fiscalYear, null);
-    return null;
-  }
-  const p = JSON.parse(readFileSync(file, "utf8"));
-  if (p.fiscal_year !== fiscalYear) throw new Error(`${file} holds fiscal year ${p.fiscal_year}`);
-  const tables: Tables = {
+function tablesFrom(p: any): Tables {
+  return {
     grossLimit: (area, size) => sized(p.income_limits.gross_130_percent.areas[INCOME_AREA[area]!], size),
     netLimit: (area, size) => sized(p.income_limits.net_100_percent.areas[INCOME_AREA[area]!], size),
     maxAllotment: (area, size) => {
@@ -78,16 +68,31 @@ export function tablesFor(fiscalYear: number): Tables | null {
     homelessDeduction: (area) => BigInt(p.homeless_shelter_deduction.areas[INCOME_AREA[area]!]),
     assetLimit: (ed) => BigInt(ed ? p.asset_limits.elderly_or_disabled_member : p.asset_limits.general),
   };
-  cache.set(fiscalYear, tables);
-  return tables;
 }
 
-export function constants(): Constants {
-  const v = JSON.parse(readFileSync(join(PARAMS, "regulatory.json"), "utf8")).values;
+/** Everything the calculation reads, loaded once. The calculation itself never touches disk. */
+export interface Data {
+  years: ReadonlyMap<number, Tables>;
+  constants: Constants;
+}
+
+export function loadData(dir: string = PARAMS_DIR): Data {
+  const years = new Map<number, Tables>();
+  for (const name of readdirSync(dir)) {
+    const match = /^fy(\d{4})\.json$/.exec(name);
+    if (!match) continue;
+    const p = JSON.parse(readFileSync(join(dir, name), "utf8"));
+    if (p.fiscal_year !== Number(match[1])) throw new Error(`${name} holds fiscal year ${p.fiscal_year}`);
+    years.set(p.fiscal_year, tablesFrom(p));
+  }
+  const v = JSON.parse(readFileSync(join(dir, "regulatory.json"), "utf8")).values;
   return {
-    earnedPercent: BigInt(v.earned_income_deduction_percent.value),
-    medicalThreshold: BigInt(v.medical_deduction_threshold_cents.value),
-    shelterSharePercent: BigInt(v.shelter_income_share_percent.value),
-    netContributionPercent: BigInt(v.net_income_contribution_percent.value),
+    years,
+    constants: {
+      earnedPercent: BigInt(v.earned_income_deduction_percent.value),
+      medicalThreshold: BigInt(v.medical_deduction_threshold_cents.value),
+      shelterSharePercent: BigInt(v.shelter_income_share_percent.value),
+      netContributionPercent: BigInt(v.net_income_contribution_percent.value),
+    },
   };
 }
