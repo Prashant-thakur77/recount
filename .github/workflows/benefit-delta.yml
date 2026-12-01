@@ -6,9 +6,13 @@ name: benefit-delta
 # `reduces-benefit` issue or a BLOCKED level.
 #
 # Trust: the gate code, the corpus and its mapping come from the base branch's checkout. The PR
-# is only read from git objects: its engine/ and regs/ are replayed in a subprocess, and the
-# numbers for the proof card are computed in a separate worktree. No step that runs the PR's code
-# holds a token; the comments are posted by a separate job that never checks the PR out.
+# is only read from git objects: its engine/, regs/ and reference/ run in subprocesses, and the
+# base's harness computes every number on the proof card (golden against the base's answers,
+# engine vs reference, E1). No step that runs the PR's code holds a token; the comments are
+# posted by a separate job that never checks the PR out.
+#
+# Limit: a pull_request workflow file comes from the PR itself, so a PR can edit this file.
+# The owner closes that with repository settings (see evidence/runs/T-025/review.md, needs-human).
 
 on:
   pull_request:
@@ -71,7 +75,9 @@ jobs:
         run: |
           if [ -f factory/delta_report.py ]; then
             echo "Gate code: base $BASE_SHA"
+            echo "GATE_SOURCE=base" >> "$GITHUB_ENV"
           else
+            echo "GATE_SOURCE=pr" >> "$GITHUB_ENV"
             echo "::warning::The base has no factory/ yet; this run bootstraps with the PR's gate code."
             git archive "$HEAD_SHA" factory | tar -x --skip-old-files
           fi
@@ -84,31 +90,16 @@ jobs:
         if: ${{ !cancelled() }}
         run: >-
           uv run --frozen python -m factory.delta_report
-          --base "$MERGE_BASE" --head "$HEAD_SHA" --require-qc
+          --base "$MERGE_BASE" --head "$HEAD_SHA" --require-qc --reference
           --pr-context "$RUNNER_TEMP/pr.json"
           --out "$RUNNER_TEMP/delta.json" --markdown "$RUNNER_TEMP/delta.md"
-      # Numbers for the proof card only. ci.yml's engine-vs-reference job is the gate for
-      # disagreements, so this step records the exit code instead of stopping here.
-      - name: Engine vs reference and E1 on the PR head, for the proof card
-        if: ${{ !cancelled() }}
-        run: |
-          git worktree add --detach "$RUNNER_TEMP/head" "$HEAD_SHA"
-          mkdir -p "$RUNNER_TEMP/head/data/qc/raw"
-          cp data/qc/raw/qc_pub_fy2024.csv "$RUNNER_TEMP/head/data/qc/raw/"
-          cd "$RUNNER_TEMP/head"
-          uv sync --frozen
-          (cd reference && npm ci)
-          status=0
-          uv run --frozen python -m tools.compare_engines --out "$RUNNER_TEMP/compare.json" > /dev/null || status=$?
-          echo "compare_engines exit $status (disagreements appear on the proof card)"
-          uv run --frozen python -m evals.e1_qc_fidelity --out "$RUNNER_TEMP/e1.json" > /dev/null
       - name: Proof card (fails when the level is BLOCKED)
         if: ${{ !cancelled() }}
         run: >-
           uv run --frozen python -m factory.autonomy
           --base "$MERGE_BASE" --head "$HEAD_SHA"
-          --delta "$RUNNER_TEMP/delta.json" --compare "$RUNNER_TEMP/compare.json"
-          --e1 "$RUNNER_TEMP/e1.json" --pr-context "$RUNNER_TEMP/pr.json"
+          --delta "$RUNNER_TEMP/delta.json" --pr-context "$RUNNER_TEMP/pr.json"
+          --gate-source "$GATE_SOURCE"
           --out "$RUNNER_TEMP/card.md"
       - name: Hand the reports to the comment job
         id: reports
