@@ -33,6 +33,7 @@ const MONEY: Array<[MoneyField, string, string]> = [
 ];
 
 interface Form {
+  fiscalYear: number;
   area: string;
   unit_size: string;
   elderly: string;
@@ -41,9 +42,14 @@ interface Form {
   categorical: "unknown" | "yes" | "no";
   rounding: Options["net_30pct_rounding"];
   childSupport: "unknown" | "deduction" | "exclusion";
+  program: Household["program"];
+  utilities: Household["utilities"];
+  initialMonth: boolean;
+  incomeRounding: Options["income_rounding"];
 }
 
 const EMPTY: Form = {
+  fiscalYear: 2027,
   area: "contiguous",
   unit_size: "3",
   elderly: "0",
@@ -60,6 +66,10 @@ const EMPTY: Form = {
   categorical: "unknown",
   rounding: "round_30pct_up",
   childSupport: "unknown",
+  program: "regular",
+  utilities: "actual",
+  initialMonth: false,
+  incomeRounding: "whole_dollars",
 };
 
 function fromFixture(f: Fixture): Form {
@@ -71,7 +81,9 @@ function fromFixture(f: Fixture): Form {
   }
   if (h.assets_cents === 0) money.assets_cents = "0";
   if (h.assets_cents === undefined || h.assets_cents === null) money.assets_cents = "";
+  // Every fact the fixture carries comes through, so it is calculated as the household it is.
   return {
+    fiscalYear: h.fiscal_year,
     area: h.area ?? "contiguous",
     unit_size: String(h.unit_size),
     elderly: String(h.elderly_or_disabled_members ?? 0),
@@ -80,6 +92,10 @@ function fromFixture(f: Fixture): Form {
     categorical: h.categorically_eligible === true ? "yes" : h.categorically_eligible === false ? "no" : "unknown",
     rounding: f.options.net_30pct_rounding ?? "round_30pct_up",
     childSupport: f.options.child_support ?? "unknown",
+    program: h.program ?? "regular",
+    utilities: h.utilities ?? "actual",
+    initialMonth: h.initial_month ?? false,
+    incomeRounding: f.options.income_rounding ?? "whole_dollars",
   };
 }
 
@@ -102,7 +118,7 @@ function toRequest(form: Form): { household: Household; options: Options } | str
   }
   return {
     household: {
-      fiscal_year: 2027,
+      fiscal_year: form.fiscalYear,
       area: form.area,
       unit_size: size,
       elderly_or_disabled_members: elderly,
@@ -115,8 +131,12 @@ function toRequest(form: Form): { household: Household; options: Options } | str
       homeless_shelter_deduction: form.homeless,
       assets_cents: cents.assets_cents ?? null,
       categorically_eligible: form.categorical === "unknown" ? null : form.categorical === "yes",
+      program: form.program,
+      utilities: form.utilities,
+      initial_month: form.initialMonth,
     },
     options: {
+      income_rounding: form.incomeRounding,
       net_30pct_rounding: form.rounding,
       child_support: form.childSupport === "unknown" ? null : form.childSupport,
     },
@@ -193,14 +213,25 @@ export function Calculator() {
     void run(form);
   }
 
-  const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
+  const set = <K extends keyof Form>(key: K, value: Form[K]) => {
+    // A result belongs to the inputs it was worked out from. Any edit retires the run in flight
+    // (its ticket is no longer the newest) and clears the answer and message on screen.
+    latest.current += 1;
+    setBusy(false);
+    setResult(null);
+    setError(null);
+    setForm((f) => ({ ...f, [key]: value }));
+  };
   const id = (name: string) => `${uid}-${name}`;
 
   return (
     <div className="calculator">
       <section className="panel form-panel" aria-labelledby={id("form-title")}>
         <h1 id={id("form-title")}>Calculate a SNAP allotment</h1>
-        <p className="lede">Fiscal year 2027 (1 October 2026 to 30 September 2027). Amounts are per month.</p>
+        <p className="lede">
+          Fiscal year {form.fiscalYear} (1 October {form.fiscalYear - 1} to 30 September {form.fiscalYear}). Amounts are
+          per month.
+        </p>
 
         <Field id={id("fixture")} label="Start from a demo household" hint="Constructed examples with worked answers.">
           <select
@@ -312,6 +343,46 @@ export function Calculator() {
                   <option value="round_allotment_down">Round the allotment down ((A)(2))</option>
                 </select>
               </Field>
+              <Field id={id("income-round")} label="Rounding of income">
+                <select
+                  id={id("income-round")}
+                  value={form.incomeRounding}
+                  onChange={(e) => set("incomeRounding", e.target.value as Options["income_rounding"])}
+                >
+                  <option value="whole_dollars">Whole dollars (273.10(e)(1)(ii)(A))</option>
+                  <option value="state_tanf_procedure">The State's TANF procedure ((B))</option>
+                </select>
+              </Field>
+              <Field id={id("program")} label="Program">
+                <select
+                  id={id("program")}
+                  value={form.program}
+                  onChange={(e) => set("program", e.target.value as Household["program"])}
+                >
+                  <option value="regular">Regular SNAP</option>
+                  <option value="mfip">Minnesota Family Investment Program</option>
+                  <option value="ssi_cap">SSI Combined Application Project</option>
+                </select>
+              </Field>
+              <Field id={id("utilities")} label="Utility costs">
+                <select
+                  id={id("utilities")}
+                  value={form.utilities}
+                  onChange={(e) => set("utilities", e.target.value as Household["utilities"])}
+                >
+                  <option value="actual">Actual costs, included in shelter costs</option>
+                  <option value="state_sua">The State standard utility allowance</option>
+                </select>
+              </Field>
+            </div>
+            <div className="check">
+              <input
+                type="checkbox"
+                id={id("initial")}
+                checked={form.initialMonth}
+                onChange={(e) => set("initialMonth", e.target.checked)}
+              />
+              <label htmlFor={id("initial")}>This is the household's initial month (benefits are prorated)</label>
             </div>
           </fieldset>
 
