@@ -10,11 +10,10 @@ publishes in its lookback.json; verify then also proves that entry is still in t
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
-from lookback.ledger import LedgerError, repair_head, verify
+from lookback.ledger import LedgerError, audit, repair_head
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -41,12 +40,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"head re-anchored at seq {head['seq']}")
         return 0
 
-    broken = verify(args.path, anchor=args.anchor)
+    result = audit(args.path, anchor=args.anchor)
+    broken = result.broken
     if broken is None:
-        lines = [line for line in args.path.read_text("utf-8").splitlines() if line.strip()]
-        last = json.loads(lines[-1])["hash"] if lines else "-"
         anchored = ", anchor found" if args.anchor else ""
-        print(f"ok: {len(lines)} entries, chain intact{anchored}; head hash {last}")
+        print(f"ok: {result.entries} entries, chain intact{anchored}; head hash {result.head_hash}")
         return 0
     where = f"line {broken.line}" + (f" (seq {broken.seq})" if broken.seq is not None else "")
     print(f"BROKEN at {where}: {broken.reason}")
