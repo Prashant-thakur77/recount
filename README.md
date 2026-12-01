@@ -27,4 +27,4 @@ make serve     # http://127.0.0.1:8000
 
 ## How changes are made
 
-Every change starts as a GitHub Issue with numbered acceptance criteria and goes through a branch, a local Qodo review gate, a pull request reviewed by Qodo, and a human merge. The rules are in [AGENTS.md](AGENTS.md) and the spec is in [docs/SPEC.md](docs/SPEC.md). Evidence for each ticket is under [evidence/runs/](evidence/runs/).
+Every change starts as a GitHub Issue with numbered acceptance criteria and goes through a branch, a local Qodo review gate, a pull request reviewed by Qodo, and a human merge. The rules are in [AGENTS.md](AGENTS.md) and the spec is in [docs/SPEC.md](docs/SPEC.md). The whole path from ticket to deploy is drawn in [docs/factory.mmd](docs/factory.mmd); steps not built yet are marked planned, and a test keeps the diagram matched to the CI jobs. Evidence for each ticket is under [evidence/runs/](evidence/runs/).
