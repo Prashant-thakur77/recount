@@ -24,8 +24,9 @@ describe("a homeless household's actual shelter costs", () => {
   });
 
   it("are not claimed when unverified, and the higher amount is reported", () => {
-    for (const verified of [undefined, null, false]) {
-      const r = calculate({ ...base, shelter_costs_cents: 60_000, shelter_costs_verified: verified });
+    const h: Household = { ...base, shelter_costs_cents: 60_000 };
+    for (const household of [h, { ...h, shelter_costs_verified: null }, { ...h, shelter_costs_verified: false }]) {
+      const r = calculate(household);
       // $800 - $160 - $217 - $205.66 = $217.34 -> $217; $306 - $66 = $240.
       expect(r.allotment_cents).toBe(24_000n);
       expect(r.net_income_cents).toBe(21_700n);
@@ -66,5 +67,16 @@ describe("a homeless household's actual shelter costs", () => {
     expect(verified.status).toBe("ELIGIBLE");
     expect(verified.allotment_cents).toBe(2_500n);
     expect(verified.net_income_cents).toBe(117_400n);
+  });
+
+  it("are not read for a household the federal formula cannot settle", () => {
+    const r = calculate({
+      ...base,
+      program: "mfip",
+      shelter_costs_cents: 2 ** 60,
+      shelter_costs_verified: true,
+    });
+    expect(r.status).toBe("INCONCLUSIVE");
+    expect(r.if_costs_verified_allotment_cents).toBeNull();
   });
 });
