@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Node
+node_modules/
+web/dist/
+reference/dist/
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+# Data (raw downloads and generated stores are rebuilt by make targets)
+data/qc/raw/
+data/ledger.duckdb
+*.duckdb.wal
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
