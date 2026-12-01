@@ -233,3 +233,87 @@ def test_deeply_nested_entries_are_reported_not_raised(tmp_path: Path) -> None:
     broken = verify(path)
     assert broken is not None and broken.line == 1
     assert main(["ledger", "verify", str(path)]) == 1
+
+
+def test_a_long_lived_writer_cannot_extend_a_cut_chain(ledger: Ledger) -> None:
+    """The cached tail is not trusted once the file no longer ends where the writer left it."""
+    _rewrite(ledger, lambda lines: lines[:3])  # head still says seq 5
+    with pytest.raises(LedgerError, match="head records seq 5"):
+        ledger.append("lookback", "issuance", {"unit": "X"}, ts="t")
+
+
+def test_line_separator_characters_inside_a_payload_are_not_line_breaks(tmp_path: Path) -> None:
+    book = Ledger(tmp_path / "ledger.jsonl")
+    separators = "".join(chr(c) for c in (0x2028, 0x2029, 0x85))
+    book.append("caseworker", "correction", {"reason": f"a{separators}b"}, ts="t")
+    book.append("lookback", "issuance", {"unit": "U"}, ts="t")
+    assert verify(book.path) is None
+    assert [e["seq"] for e in Ledger(book.path).entries()] == [1, 2]
+    Ledger(book.path).append("lookback", "issuance", {"unit": "V"}, ts="t")
+    assert verify(book.path) is None
+
+
+def test_an_escaped_lone_surrogate_is_reported_not_raised(ledger: Ledger) -> None:
+    def swap(lines: list[str]) -> list[str]:
+        lines[2] = lines[2].replace('"U2"', '"\\ud800"', 1)
+        return lines
+
+    _rewrite(ledger, swap)
+    broken = verify(ledger.path)
+    assert broken is not None and broken.line == 3
+    assert main(["ledger", "verify", str(ledger.path)]) == 1
+
+
+@pytest.mark.parametrize("head", ['{"seq": true, "hash": "H"}', '{"seq": 1, "hash": 7}'])
+def test_a_malformed_head_fails_verification(tmp_path: Path, head: str) -> None:
+    book = Ledger(tmp_path / "ledger.jsonl")
+    entry = book.append("lookback", "issuance", {"unit": "U"}, ts="t")
+    head_path(book.path).write_text(head.replace('"H"', json.dumps(entry["hash"])), "utf-8")
+    broken = verify(book.path)
+    assert broken is not None and "integer seq" in broken.reason
+
+
+def test_verification_waits_for_a_writer_holding_the_lock(ledger: Ledger) -> None:
+    import fcntl
+    import threading
+
+    from lookback.ledger import audit
+
+    lock = ledger.path.with_name(ledger.path.name + ".lock").open("a")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    results: list[object] = []
+    reader = threading.Thread(target=lambda: results.append(audit(ledger.path)))
+    reader.start()
+    reader.join(timeout=0.5)
+    assert reader.is_alive() and results == []  # the audit waits for the writer
+    fcntl.flock(lock, fcntl.LOCK_UN)
+    lock.close()
+    reader.join(timeout=10)
+    assert results and getattr(results[0], "broken", "x") is None
+
+
+def test_the_cli_reports_count_and_head_from_one_pass(
+    ledger: Ledger, capsys: pytest.CaptureFixture[str]
+) -> None:
+    last = ledger.entries()[-1]["hash"]
+    assert main(["ledger", "verify", str(ledger.path)]) == 0
+    assert capsys.readouterr().out.strip() == f"ok: 5 entries, chain intact; head hash {last}"
+
+
+def test_verification_streams_without_reading_the_whole_file(
+    ledger: Ledger, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from lookback.ledger import audit
+
+    whole_file_reads = (Path.read_text, Path.read_bytes)
+
+    def guarded(original: object) -> object:
+        def read(self: Path, *args: object, **kwargs: object) -> object:
+            assert self != ledger.path, "the whole ledger was read into memory"
+            return original(self, *args, **kwargs)  # type: ignore[operator]
+
+        return read
+
+    monkeypatch.setattr(Path, "read_text", guarded(whole_file_reads[0]))
+    monkeypatch.setattr(Path, "read_bytes", guarded(whole_file_reads[1]))
+    assert audit(ledger.path).broken is None
