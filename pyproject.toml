@@ -24,6 +24,9 @@ dev = [
     "hypothesis>=6.170.27",
     "httpx>=0.29.0",
 ]
+oracle = [
+    "policyengine-us==2.157.1",
+]
 
 [tool.uv]
 package = false
