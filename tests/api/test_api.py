@@ -161,7 +161,11 @@ def _routes(routes: list[Any]) -> list[tuple[str, set[str]]]:
 
 
 def test_no_route_changes_data() -> None:
-    """AGENTS.md rule 6: the only non-GET route is the pure calculation."""
+    """AGENTS.md rule 6: the only non-GET routes are the pure calculation and Ask Recount.
+
+    T-033 added POST /api/ask deliberately: it runs the same calculation, asks an LLM to explain
+    it and returns a checked answer. It stores nothing and changes nothing.
+    """
     routes = _routes(list(app.routes))
     assert ("/api/calc", {"POST"}) in routes
     writes = {
@@ -170,4 +174,4 @@ def test_no_route_changes_data() -> None:
         for method in methods
         if method not in {"GET", "HEAD", "OPTIONS"}
     }
-    assert writes == {("/api/calc", "POST")}
+    assert writes == {("/api/calc", "POST"), ("/api/ask", "POST")}

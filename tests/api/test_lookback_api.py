@@ -177,7 +177,8 @@ def test_no_route_can_change_a_lookback_remedy_or_case() -> None:
     for path in lookbacks:
         assert set(paths[path]) == {"get"}, path
     writers = {path for path, ops in paths.items() if set(ops) - {"get"}}
-    assert writers == {"/api/calc"}  # the calculator only computes; it stores nothing
+    # The calculator and Ask Recount (T-033) only compute; neither stores anything.
+    assert writers == {"/api/calc", "/api/ask"}
 
 
 @pytest.mark.skipif(not PUBLISHED.exists(), reason="no published A-001 run in this checkout")
