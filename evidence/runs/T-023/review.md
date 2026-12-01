@@ -6,6 +6,7 @@ Ticket: https://github.com/Prashant-thakur77/recount/issues/34
 |---|---|
 | 1 | 8 new (4 action required, 4 recommended) |
 | 2 | 5 new, 0 still open, 8 resolved |
+| 3 | 0 new, 5 reported still open: stale. Each one quotes code that is no longer in the branch (for example the  body without the rollback and lock); the PR review is the arbiter |
 
 | Finding (loop 1) | Fix |
 |---|---|
