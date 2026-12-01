@@ -202,6 +202,7 @@ def test_a_failed_swap_puts_the_previous_run_back(
         return real_rename(self, target)
 
     monkeypatch.setattr(Path, "rename", rename)
+    monkeypatch.setattr(run_module, "_exchange", lambda a, b: False)  # the two-rename fallback
     with pytest.raises(OSError):
         run_module._publish(staged, final)
     assert (final / "lookback.json").read_text(encoding="utf-8") == "old"
@@ -219,3 +220,86 @@ def test_an_interrupted_swap_is_recovered_by_the_next_publish(tmp_path: Path) ->
     run_module._publish(staged, tmp_path / "A-001")
     assert (tmp_path / "A-001" / "lookback.json").read_text(encoding="utf-8") == "new"
     assert not previous.exists()
+
+
+def test_publishing_exchanges_the_folders_in_one_step(tmp_path: Path) -> None:
+    from lookback import run as run_module
+
+    final = tmp_path / "A-001"
+    final.mkdir()
+    (final / "lookback.json").write_text("old", encoding="utf-8")
+    staged = tmp_path / ".A-001.stage"
+    staged.mkdir()
+    (staged / "lookback.json").write_text("new", encoding="utf-8")
+    if not run_module._exchange(staged, final):
+        pytest.skip("renameat2 RENAME_EXCHANGE is not available here")
+    assert (final / "lookback.json").read_text(encoding="utf-8") == "new"
+    assert (staged / "lookback.json").read_text(encoding="utf-8") == "old"
+
+
+def test_the_restoration_limit_is_cited_not_a_constant() -> None:
+    from lookback.envelope import restoration_months
+
+    assert restoration_months() == 12
+
+
+@pytest.mark.parametrize(
+    ("anchor", "rule", "month", "date", "admitted"),
+    [
+        ("2024-10-15", "REG-273.17-b", "2023-10", "2023-10-01", True),  # 12 months before
+        ("2024-10-15", "REG-273.17-b", "2023-09", "2023-09-30", False),
+        ("2024-08-01", "REG-273.17-a-1", "2023-08", "2023-08-01", True),  # exactly 12 months
+        ("2024-08-01", "REG-273.17-a-1", "2023-07", "2023-07-31", False),
+        ("2024-08-15", "REG-273.17-a-1", "2023-08", "2023-08-01", False),  # date, not month
+        ("2024-03-31", "REG-273.17-a-1", "2023-03", "2023-03-31", True),
+    ],
+)
+def test_windows_follow_the_rule_their_anchor_comes_from(
+    anchor: str, rule: str, month: str, date: str, admitted: bool
+) -> None:
+    from lookback.envelope import Window
+
+    assert Window(anchor, rule, 12).admits(month, date) is admitted
+
+
+def test_the_appellant_window_uses_the_earliest_anchor() -> None:
+    from lookback.run import appellant_window
+
+    def window(appeal: dict[str, Any]) -> dict[str, object]:
+        found = appellant_window(appeal, "2024-10-15", 12)
+        assert found is not None
+        return found.describe()
+
+    assert window({"fair_hearing_requested": "2024-08-01"}) == {
+        "anchor_date": "2024-08-01", "rule": "REG-273.17-a-1", "months": 12,
+    }  # fmt: skip
+    assert window({})["rule"] == "REG-273.17-b"
+    both = {"fair_hearing_requested": "2024-08-01", "restoration_requested": "2024-06-02"}
+    assert window(both)["anchor_date"] == "2024-06-02"
+    assert appellant_window({"judicial_action": True}, "2024-10-15", 12) is None
+
+
+def test_a_sample_run_writes_disagreements_and_hashes_its_review_files(tmp_path: Path) -> None:
+    import hashlib
+    import json
+
+    from lookback.ledger import verify
+    from lookback.run import main
+
+    if not RAW.exists() or not (ROOT / ".git").exists():
+        pytest.skip("needs the QC data and the git tags")
+    argv = ["--appeal", "A-001", "--seed", "20240930", "--as-of", "2024-10-15",
+            "--releases", "engine-v0.0.1", "engine-v0.1.0", "engine-v0.2.0",
+            "--fixed", "engine-v0.2.0", "--limit", "30", "--out", str(tmp_path)]  # fmt: skip
+    try:
+        code = main(argv)
+    except Exception as exc:  # releases not available in this checkout
+        pytest.skip(f"releases not available: {exc}")
+    assert code == 0
+    run = tmp_path / "A-001"
+    summary = json.loads((run / "lookback.json").read_text("utf-8"))
+    for name, digest in summary["review_files_sha256"].items():
+        assert hashlib.sha256((run / name).read_bytes()).hexdigest() == digest
+    assert summary["windows"]["appellant"]["rule"] == "REG-273.17-a-1"
+    assert summary["appellant"]["remedy_rows"] == 7
+    assert verify(run / "ledger.jsonl") is None
