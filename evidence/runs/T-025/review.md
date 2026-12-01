@@ -22,6 +22,10 @@ Command: `qodo review --base origin/t/25-reference-shelter-rounding --ticket <ti
 | Fork pull requests cannot post reports | remediation_recommended | The comments job is skipped for forks (their token is read-only); the reports stay in the job summary |
 | Quality-gate record missing from evidence | remediation_recommended | This file |
 
+## After the gate
+
+`5705c08` hardens the bootstrap after T-026's review found the same pattern there: `tar --skip-old-files`, so a bootstrap never replaces a gate file the base already has. It is reviewed as part of T-026's base (`evidence/runs/T-026/review.md`).
+
 ## Accepted residual risk (for the maintainer)
 
 The PR's engine and its engine-vs-reference and E1 numbers run on the same runner as the later proof-card step. A deliberately malicious engine change could tamper with that runner. No token is present there, `engine/**` stays a guarded path that needs a human, and the comments job runs on a fresh runner.
