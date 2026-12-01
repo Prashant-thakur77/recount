@@ -117,6 +117,7 @@ def _run_setup(tmp_path: Path, auth_type: str) -> list[str]:
     }
     run = subprocess.run(
         ["bash", str(SETUP)],
+        cwd=tmp_path,  # anything the script or the fakes write stays out of the checkout
         env=env,
         stdin=subprocess.DEVNULL,
         capture_output=True,
