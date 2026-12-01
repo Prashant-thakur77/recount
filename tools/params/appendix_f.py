@@ -71,26 +71,42 @@ def _source(meta: dict[str, str], page: int, table: str) -> dict[str, Any]:
     }
 
 
+def _table_lines(lines: list[str], start: int) -> list[str]:
+    """The lines of the table whose heading is at `start`, up to its 'Source:' note.
+
+    The next table's heading also ends it, so one table's rows are never read as another's.
+    """
+    out = []
+    for line in lines[start + 1 :]:
+        if line.startswith(("Source:", "Table ")):
+            break
+        out.append(line)
+    return out
+
+
 def _size_block(lines: list[str], start: int, columns: int) -> tuple[list[list[int]], list[int]]:
-    """Rows '1 a b c' .. '8 ...' then 'Each additional person +x +y +z' after `start`."""
-    rows: dict[int, list[int]] = {}
+    """Rows '1 a b c' .. '8 ...' then 'Each additional person +x +y +z', one after another, in
+    the table whose heading is at `start`."""
+    rows: list[list[int]] = []
     increments: list[int] | None = None
-    for line in lines[start:]:
+    for line in _table_lines(lines, start):
         match = re.match(r"^([1-8]) (.+)$", line)
         if match and len(rows) < 8:
+            if int(match.group(1)) != len(rows) + 1:
+                raise TechDocParseError(f"expected size {len(rows) + 1}, got {line!r}")
             values = _numbers(match.group(2))
             if len(values) != columns:
                 raise TechDocParseError(f"row {line!r} does not have {columns} values")
-            if int(match.group(1)) != len(rows) + 1:
-                raise TechDocParseError(f"expected size {len(rows) + 1}, got {line!r}")
-            rows[int(match.group(1))] = values
+            rows.append(values)
             continue
-        if line.startswith("Each additional person") and len(rows) == 8:
+        if len(rows) == 8 and line.startswith("Each additional person"):
             increments = _numbers(line)
             break
+        if rows:
+            raise TechDocParseError(f"size rows interrupted by {line!r}")
     if len(rows) != 8 or increments is None or len(increments) != columns:
         raise TechDocParseError(f"size table after line {start} is incomplete")
-    by_column = [[rows[size][c] for size in range(1, 9)] for c in range(columns)]
+    by_column = [[rows[size][c] for size in range(8)] for c in range(columns)]
     return by_column, increments
 
 
@@ -153,7 +169,7 @@ def minimum(pages: list[list[str]], meta: dict[str, str]) -> dict[str, Any]:
     heading = "Table F.6. Minimum monthly SNAP benefit, FY 2024"
     page, start = _find(pages, heading)
     lines = pages[page - 1]
-    row = next((line for line in lines[start:] if line.startswith("1 to 2 people")), None)
+    row = next((x for x in _table_lines(lines, start) if x.startswith("1 to 2 people")), None)
     if row is None:
         raise TechDocParseError("F.6 row '1 to 2 people' not found")
     values = _numbers(row.removeprefix("1 to 2 people"))
@@ -173,7 +189,7 @@ DEDUCTION_AREAS = ("contiguous", "alaska", "hawaii", "guam", "virgin_islands")
 def deductions(pages: list[list[str]], meta: dict[str, str]) -> dict[str, Any]:
     heading = "Table F.3. Deduction amounts, FY 2024"
     page, start = _find(pages, heading)
-    lines = pages[page - 1][start:]
+    lines = _table_lines(pages[page - 1], start)
 
     def row(prefix: str) -> list[int]:
         line = next((x for x in lines if x.startswith(prefix)), None)
