@@ -140,3 +140,11 @@ def test_the_tests_get_no_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GH_TOKEN", "secret")
     env = repro_first._env({"PYTHONPATH": "x"})
     assert "GH_TOKEN" not in env and env["PYTHONPATH"] == "x"
+
+
+def test_a_new_test_with_a_non_ascii_name_is_found(repo: Path) -> None:
+    base = _commit(repo, {"money.py": BUGGY})
+    head = _commit(repo, {"tests/test_caf\u00e9.py": REPRO, "money.py": FIXED})
+    report = check(repo, base, head, BUG)
+    assert report["added_tests"] == ["tests/test_caf\u00e9.py"]
+    assert [r["outcome"] for r in report["runs"]] == [FAILED]
