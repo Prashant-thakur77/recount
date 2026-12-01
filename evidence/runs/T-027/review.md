@@ -11,7 +11,7 @@ Command (each loop): `qodo review --base origin/t/25-reference-shelter-rounding 
 | 1 | `39c99b6` | 15 new. 1 on E2 (valid), 14 on files this branch does not change |
 | 2 | `34ae584` | 6 new, 15 still open. 1 new on E2 (valid); the loop 1 E2 finding re-reported with a stale code quote |
 | 3 | `34ae584` | 2 new (informational, both on E2), 15 still open, 6 resolved. Qodo's summary: "the triage re-derivation requires net income as well as allotment ... The previously raised triage and reference-agreement findings no longer match the code in this revision" |
-| 4 | `34ae584` | see below |
+| 4 | `34ae584` | "Nothing to comment." 0 new, 16 still open, 1 resolved (incremental). The open list is the 15 stale base-branch findings, the loop 1 E2 finding with its stale `agrees()` quote, and the informational Python-version finding kept by decision (below). Re-attribution has stopped moving, so per the two-loop rule the local loop ends here and the PR review is the arbiter |
 
 ## Why most findings are not about this change
 
