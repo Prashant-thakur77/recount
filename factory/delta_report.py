@@ -61,6 +61,7 @@ CORPUS_TITLES = {
 
 def qc_records(csv_path: Path) -> list[dict[str, Any]]:
     """The QC units E1 compares, as engine records. Units E1 excludes are left out."""
+    from evals.e1_qc_fidelity import dollars as qc_dollars
     from evals.e1_qc_fidelity import to_unit
 
     records: list[dict[str, Any]] = []
@@ -76,6 +77,9 @@ def qc_records(csv_path: Path) -> list[dict[str, Any]]:
                     # still reads the record.
                     "household": unit.household.model_dump(mode="json", exclude_defaults=True),
                     "options": unit.options.model_dump(mode="json", exclude_defaults=True),
+                    # USDA's own benefit for the unit, for E1's exact-match rate (not sent to
+                    # any engine logic: the runner reads only household and options).
+                    "fsben_cents": qc_dollars(row, "FSBEN"),
                 }
             )
     return records
@@ -128,9 +132,11 @@ def merge_base(repo: Path, base: str, head: str) -> str:
     return _git(repo, "merge-base", base, head).decode().strip()
 
 
-def extract_engine(repo: Path, commit: str, dest: Path) -> Path:
-    """Write `engine/` and `regs/` as they are at `commit` into `dest`; return dest/engine."""
-    paths = [p for p in ("engine", "regs") if _has_path(repo, commit, p)]
+def extract_engine(repo: Path, commit: str, dest: Path, reference: bool = False) -> Path:
+    """Write `engine/` and `regs/` (and `reference/` when asked) as they are at `commit` into
+    `dest`; return dest/engine."""
+    wanted = ("engine", "regs", "reference") if reference else ("engine", "regs")
+    paths = [p for p in wanted if _has_path(repo, commit, p)]
     if "engine" not in paths:
         raise FileNotFoundError(f"{commit} has no engine/ directory")
     dest.mkdir(parents=True, exist_ok=True)
@@ -246,6 +252,113 @@ def golden_check(cases: Iterable[Mapping[str, Any]], head: Mapping[str, Outcome]
         if not ok:
             failed.append(str(case["id"]))
     return {"passed": total - len(failed), "total": total, "failed": failed}
+
+
+def golden_answers_changed(
+    base_cases: Iterable[Mapping[str, Any]], head_cases: Iterable[Mapping[str, Any]] | None
+) -> list[str]:
+    """Golden case ids whose hand-worked answers the PR adds, removes or changes."""
+    if head_cases is None:
+        return sorted(str(c["id"]) for c in base_cases)
+    old = {str(c["id"]): (c.get("household"), c.get("options"), c["expected"]) for c in base_cases}
+    new = {str(c["id"]): (c.get("household"), c.get("options"), c["expected"]) for c in head_cases}
+    return sorted(i for i in old.keys() | new.keys() if old.get(i) != new.get(i))
+
+
+def qc_fidelity(
+    records: Iterable[Mapping[str, Any]], outcomes: Mapping[str, Outcome]
+) -> dict[str, Any]:
+    """E1's exact-match rate, computed here by the trusted harness: the engine's allotment equals
+    USDA's FSBEN, over QC units the engine settles (INCONCLUSIVE units are not compared, as in
+    E1; an engine error counts as a mismatch)."""
+    compared = exact = 0
+    for record in records:
+        if "fsben_cents" not in record:
+            continue
+        outcome = outcomes[record["id"]]
+        if outcome.status == "INCONCLUSIVE":
+            continue
+        compared += 1
+        if outcome.error is None and (outcome.allotment_cents or 0) == record["fsben_cents"]:
+            exact += 1
+    rate = round(exact / compared, 6) if compared else 0.0
+    return {"compared": compared, "exact_matches": exact, "exact_match_rate": rate}
+
+
+REFERENCE_COMMAND = ("npx", "tsx", "src/cli.ts")
+
+
+def run_reference(
+    reference_dir: Path,
+    records: list[dict[str, Any]],
+    command: tuple[str, ...] = REFERENCE_COMMAND,
+) -> dict[str, dict[str, Any]]:
+    """The PR's reference engine over `records`, in a subprocess with no tokens."""
+    if (reference_dir / "package-lock.json").is_file() and not (
+        reference_dir / "node_modules"
+    ).exists():
+        subprocess.run(
+            ["npm", "ci", "--no-audit", "--no-fund"],
+            cwd=reference_dir,
+            capture_output=True,
+            check=True,
+            env=_engine_env(),
+            timeout=ENGINE_TIMEOUT_SECONDS,
+        )
+    payload = "".join(
+        json.dumps({k: r[k] for k in ("id", "household", "options") if k in r}, sort_keys=True)
+        + "\n"
+        for r in records
+    )
+    done = subprocess.run(
+        list(command),
+        cwd=reference_dir,
+        input=payload,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=_engine_env(),
+        timeout=ENGINE_TIMEOUT_SECONDS,
+    )
+    if done.returncode != 0:
+        raise RuntimeError(f"reference failed: {done.stderr.strip()[-2000:]}")
+    found = [json.loads(line) for line in done.stdout.splitlines() if line.strip()]
+    return {str(o["id"]): o for o in found}
+
+
+def engine_vs_reference(
+    records: Iterable[Mapping[str, Any]],
+    engine: Mapping[str, Outcome],
+    reference: Mapping[str, Mapping[str, Any]],
+) -> dict[str, Any]:
+    """`make compare`'s rule on the golden and seeded households: status, allotment, and net
+    income when ELIGIBLE must all agree."""
+    compared = 0
+    disagreements: list[dict[str, Any]] = []
+    for record in records:
+        if corpus_of(record["id"]) == "qc_fy2024":
+            continue
+        compared += 1
+        mine = engine[record["id"]]
+        theirs = reference.get(record["id"])
+        eligible = mine.status == "ELIGIBLE"
+        ours = (mine.status, mine.allotment_cents, mine.net_income_cents if eligible else None)
+        other = (
+            None
+            if theirs is None
+            else (
+                theirs.get("status"),
+                theirs.get("allotment_cents"),
+                theirs.get("net_income_cents") if theirs.get("status") == "ELIGIBLE" else None,
+            )
+        )
+        if mine.error is not None or ours != other:
+            disagreements.append({"id": record["id"], "engine": list(ours), "reference": other})
+    return {
+        "compared": compared,
+        "disagree": len(disagreements),
+        "first_disagreements": disagreements[:10],
+    }
 
 
 def _tally(changes: Iterable[Change]) -> dict[str, int]:
@@ -383,9 +496,12 @@ def render_markdown(report: Mapping[str, Any]) -> str:
     golden = report.get("golden")
     if golden:
         failed = f" (failed: {', '.join(golden['failed'])})" if golden["failed"] else ""
+        changed = golden.get("answers_changed") or []
+        if changed:
+            failed += f". This PR changes golden answers: {', '.join(changed)}"
         lines += [
             "",
-            f"Golden (head engine vs hand-worked values): {golden['passed']}/"
+            f"Golden (head engine vs the base branch's hand-worked values): {golden['passed']}/"
             f"{golden['total']}{failed}",
         ]
     errors = report["errors"]
@@ -428,11 +544,24 @@ def _head_golden(repo: Path, head_commit: str | None) -> list[dict[str, Any]] | 
 
 
 def delta(
-    repo: Path, base_ref: str, head_ref: str | None, records: list[dict[str, Any]]
+    repo: Path,
+    base_ref: str,
+    head_ref: str | None,
+    records: list[dict[str, Any]],
+    cases: list[dict[str, Any]] | None = None,
+    reference_command: tuple[str, ...] | None = None,
 ) -> dict[str, Any]:
-    """Run both engines over `records` and return the report (without a verdict)."""
+    """Run both engines over `records` and return the report (without a verdict).
+
+    `cases` are the trusted golden cases (this checkout's, not the PR's): the head engine is
+    judged against their answers, and any answer the PR changes is listed. With
+    `reference_command`, the PR's reference engine runs on the golden and seeded records and is
+    compared with the head engine here, so the proof card never takes those numbers from the PR's
+    own scripts.
+    """
     base_commit = resolve(repo, base_ref)
     head_commit = None if head_ref is None else resolve(repo, head_ref)
+    evr: dict[str, Any] | None = None
     with tempfile.TemporaryDirectory(prefix="recount-delta-") as tmp:
         base = run_engine(extract_engine(repo, base_commit, Path(tmp) / "base"), records)
         if head_commit is None:
@@ -440,16 +569,34 @@ def delta(
             head_dir = repo / "engine"
         else:
             head_label = head_commit
-            head_dir = extract_engine(repo, head_commit, Path(tmp) / "head")
+            head_dir = extract_engine(
+                repo, head_commit, Path(tmp) / "head", reference=reference_command is not None
+            )
         head = run_engine(head_dir, records)
-        cases = _head_golden(repo, head_commit)
-        golden = (
-            None
-            if cases is None
-            else golden_check(cases, run_engine(head_dir, golden_records(cases)))
-        )
+        if reference_command is not None:
+            compared = [r for r in records if corpus_of(r["id"]) != "qc_fy2024"]
+            try:
+                theirs = run_reference(head_dir.parent / "reference", compared, reference_command)
+                evr = engine_vs_reference(compared, head, theirs)
+            except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+                evr = {"error": f"{type(exc).__name__}: {exc}"[:500]}
+    golden = None
+    if cases is not None:
+        golden = golden_check(cases, head)
+        golden["answers_changed"] = golden_answers_changed(cases, _head_golden(repo, head_commit))
     report = summarize(compare(base, head), base, head, golden)
-    return {"base": base_commit, "head": head_label, **report}
+    has_qc = any("fsben_cents" in r for r in records)
+    return {
+        "base": base_commit,
+        "head": head_label,
+        **report,
+        "engine_vs_reference": evr,
+        "qc_fidelity": (
+            {"base": qc_fidelity(records, base), "head": qc_fidelity(records, head)}
+            if has_qc
+            else None
+        ),
+    }
 
 
 def failure_report(base: str, head: str | None, error: str) -> dict[str, Any]:
@@ -484,6 +631,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=SEED)
     parser.add_argument("--count", type=int, default=COUNT)
     parser.add_argument(
+        "--reference", action="store_true", help="also compare the head's reference engine"
+    )
+    parser.add_argument(
         "--pr-context", type=Path, help="factory.github context JSON (linked issues and labels)"
     )
     parser.add_argument("--out", type=Path, help="write the JSON report here")
@@ -493,7 +643,14 @@ def main(argv: list[str] | None = None) -> int:
     labels = issue_labels(read_context(args.pr_context))
     try:
         records, skipped = build_records(args.qc_csv, args.seed, args.count, args.require_qc)
-        report = delta(ROOT, args.base, args.head, records)
+        report = delta(
+            ROOT,
+            args.base,
+            args.head,
+            records,
+            cases=golden_cases(),
+            reference_command=REFERENCE_COMMAND if args.reference else None,
+        )
     except Exception as exc:  # report every failure on the PR instead of only in the log
         report = failure_report(args.base, args.head, f"{type(exc).__name__}: {exc}"[:500])
         markdown = render_failure(report)

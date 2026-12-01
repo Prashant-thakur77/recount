@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from factory import delta_report
 from factory.delta_report import Outcome, classify, compare, summarize, verdict
@@ -43,6 +45,19 @@ def calculate(household, options):
         status=SimpleNamespace(value="ELIGIBLE"), allotment_cents=allotment, lines=[]
     )
 """
+# An independent "reference" with the base formula: it disagrees with the head on `cut`.
+FAKE_REFERENCE = """
+import json, sys
+for line in sys.stdin:
+    r = json.loads(line)
+    h = r["household"]
+    if h.get("income_cents") is None:
+        out = {"status": "INCONCLUSIVE", "allotment_cents": None, "net_income_cents": None}
+    else:
+        cents = h["max_cents"] - h["income_cents"] // 3
+        out = {"status": "ELIGIBLE", "allotment_cents": cents, "net_income_cents": None}
+    print(json.dumps({"id": r["id"], **out}))
+"""
 HEAD_CUT = 'if household.get("id") == "cut": allotment -= 500'
 
 
@@ -50,6 +65,12 @@ def _git(repo: Path, *args: str) -> str:
     return subprocess.run(
         ["git", "-C", str(repo), *args], capture_output=True, text=True, check=True
     ).stdout.strip()
+
+
+def _git_commit(repo: Path) -> str:
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "change")
+    return _git(repo, "rev-parse", "HEAD")
 
 
 def _commit_engine(repo: Path, penalty: str) -> str:
@@ -69,6 +90,8 @@ def repo(tmp_path: Path) -> tuple[Path, str, str]:
     _git(root, "config", "user.email", "test@example.invalid")
     _git(root, "config", "user.name", "test")
     base = _commit_engine(root, "pass")
+    (root / "reference").mkdir()
+    (root / "reference" / "ref.py").write_text(FAKE_REFERENCE, "utf-8")
     head = _commit_engine(root, HEAD_CUT)
     return root, base, head
 
@@ -201,14 +224,18 @@ def test_dollars_formats_integer_cents() -> None:
 def test_qc_records_use_the_e1_mapping_and_skip_exclusions(tmp_path: Path) -> None:
     header = (
         "HHLDNO,STATE,FSUSIZE,FSNELDER,FSNDIS,FSEARN,FSUNEARN,FSDEPDED,FSCSDED,EXCL_FSCSDED,"
-        "FSMEDEXP,FSSLTEXP,HOMEDED,FSASSET,CAT_ELIG,MN_FIP,SSI_CAP,BENMAX"
+        "FSMEDEXP,FSSLTEXP,HOMEDED,FSASSET,CAT_ELIG,MN_FIP,SSI_CAP,BENMAX,FSBEN"
     )
-    rows = ["7,9,1,1,0,0,1637,0,0,0,0,1912,1,0,2,0,0,291", "8,27,1,0,0,0,0,0,0,0,0,0,1,0,2,1,0,291"]
+    rows = [
+        "7,9,1,1,0,0,1637,0,0,0,0,1912,1,0,2,0,0,291,217",
+        "8,27,1,0,0,0,0,0,0,0,0,0,1,0,2,1,0,291,0",
+    ]
     path = tmp_path / "qc.csv"
     path.write_text("\n".join([header, *rows]) + "\n", encoding="utf-8")
     records = delta_report.qc_records(path)
     assert [r["id"] for r in records] == ["qc:7"]  # 8 is MFIP, which E1 excludes
     assert records[0]["household"]["unearned_income_cents"] == 163700
+    assert records[0]["fsben_cents"] == 21700
 
 
 def test_the_engine_under_test_gets_no_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -251,3 +278,77 @@ def test_a_stuck_engine_is_stopped(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
     with pytest.raises(subprocess.TimeoutExpired):
         delta_report.run_engine(tmp_path, RECORDS)
     assert seen["timeout"] == delta_report.ENGINE_TIMEOUT_SECONDS
+
+
+GOLDEN_CASES: list[dict[str, Any]] = [
+    {
+        "id": "same",
+        "household": RECORDS[0]["household"],
+        "expected": {"status": "ELIGIBLE", "allotment_cents": 30000},
+    },
+    {
+        "id": "cut",
+        "household": RECORDS[1]["household"],
+        "expected": {"status": "ELIGIBLE", "allotment_cents": 29000},
+    },
+]
+
+
+def test_golden_uses_the_trusted_answers_and_lists_changed_ones(
+    repo: tuple[Path, str, str], tmp_path: Path
+) -> None:
+    root, base, _ = repo
+    # The PR edits the expected answer for `cut` to match its lower result.
+    edited = [
+        GOLDEN_CASES[0],
+        {**GOLDEN_CASES[1], "expected": {"status": "ELIGIBLE", "allotment_cents": 28500}},
+    ]
+    (root / "data" / "golden").mkdir(parents=True)
+    (root / "data" / "golden" / "households.yaml").write_text(
+        yaml.safe_dump({"cases": edited}), "utf-8"
+    )
+    head = _git_commit(root)
+    report = delta_report.delta(root, base, head, RECORDS, cases=GOLDEN_CASES)
+    assert report["golden"]["failed"] == ["cut"]  # judged against the base's answers
+    assert report["golden"]["answers_changed"] == ["cut"]
+    assert "changes golden answers: cut" in delta_report.render_markdown(
+        {**report, "verdict": verdict(report, {})}
+    )
+
+
+def test_engine_vs_reference_is_computed_by_the_harness(repo: tuple[Path, str, str]) -> None:
+    root, base, head = repo
+    report = delta_report.delta(
+        root, base, head, RECORDS, reference_command=(sys.executable, "ref.py")
+    )
+    evr = report["engine_vs_reference"]
+    assert evr["compared"] == 3 and evr["disagree"] == 1
+    assert evr["first_disagreements"][0]["id"] == "golden:cut"
+
+
+def test_a_broken_reference_is_reported_not_hidden(repo: tuple[Path, str, str]) -> None:
+    root, base, head = repo
+    report = delta_report.delta(
+        root, base, head, RECORDS, reference_command=(sys.executable, "missing.py")
+    )
+    assert "error" in report["engine_vs_reference"]
+
+
+def test_qc_fidelity_is_e1s_exact_match_rate() -> None:
+    records: list[dict[str, Any]] = [
+        {"id": "qc:1", "fsben_cents": 100},
+        {"id": "qc:2", "fsben_cents": 200},
+        {"id": "qc:3", "fsben_cents": 300},
+        {"id": "golden:x"},
+    ]
+    outcomes = {
+        "qc:1": Outcome("qc:1", "ELIGIBLE", 100),
+        "qc:2": Outcome("qc:2", "ELIGIBLE", 199),
+        "qc:3": Outcome("qc:3", "INCONCLUSIVE", None),
+        "golden:x": Outcome("golden:x", "ELIGIBLE", 1),
+    }
+    assert delta_report.qc_fidelity(records, outcomes) == {
+        "compared": 2,
+        "exact_matches": 1,
+        "exact_match_rate": 0.5,
+    }

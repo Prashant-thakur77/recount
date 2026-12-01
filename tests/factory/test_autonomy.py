@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from factory import autonomy
 from factory.autonomy import (
     Assessment,
     Context,
@@ -86,7 +87,7 @@ def test_anything_else_is_supervised(path: str) -> None:
     assert _level("docs/x.md", path) == Level.SUPERVISED
 
 
-def test_a_benefit_decrease_without_the_label_is_blocked() -> None:
+def test_an_unlabelled_drop_in_any_allotment_is_blocked() -> None:
     delta = _delta(down=1, ok=False, reason="1 household(s) get less")
     assert _level("docs/x.md", delta=delta) == Level.BLOCKED
 
@@ -140,7 +141,7 @@ def test_evidence_below_the_bar_raises_to_supervised() -> None:
         changed=("docs/x.md",),
         delta=_delta(),
         compare={"disagree": 3},
-        e1={"unweighted": {"exact_match_rate": 0.95}},
+        e1={"exact_match_rate": 0.95},
         baseline={"exact_match_rate": 0.963704},
     )
     assessment = assess(context)
@@ -238,7 +239,7 @@ def test_the_card_shows_level_delta_and_checks() -> None:
         changed=("engine/recount_engine/deductions.py", "docs/x.md"),
         delta=_delta(),
         compare={"disagree": 0},
-        e1={"unweighted": {"exact_match_rate": 0.963704}},
+        e1={"exact_match_rate": 0.963704},
         baseline={"exact_match_rate": 0.963704},
     )
     card = render_card(context, assess(context))
@@ -335,3 +336,44 @@ def test_continue_on_error_expressions(old: str, new: str, weaker: bool) -> None
 
     found = workflow_weakenings({"ci.yml": job(old)}, {"ci.yml": job(new)})
     assert any("now continues on error" in x for x in found) is weaker
+
+
+def test_a_change_to_the_gates_says_so() -> None:
+    assessment = assess(Context(changed=("factory/delta_report.py",), delta=_delta()))
+    assert assessment.level == Level.SUPERVISED
+    assert any("changes the gates" in reason for reason in assessment.why())
+
+
+def test_changed_golden_answers_need_a_human() -> None:
+    delta = _delta()
+    delta["golden"] = {"passed": 17, "total": 18, "failed": ["G04"], "answers_changed": ["G04"]}
+    why = assess(Context(changed=("docs/x.md",), delta=delta)).why()
+    assert "changes hand-worked golden answers: G04" in why and "golden 17/18" in why
+
+
+def test_card_evidence_comes_from_the_trusted_delta() -> None:
+    delta = _delta()
+    delta["engine_vs_reference"] = {"compared": 10, "disagree": 0}
+    delta["qc_fidelity"] = {"base": {"exact_match_rate": 0.9}, "head": {"exact_match_rate": 0.96}}
+    found = autonomy.evidence_from(delta)
+    assert found["compare"] == {"compared": 10, "disagree": 0}
+    assert found["e1"] == {"exact_match_rate": 0.96}
+    delta["engine_vs_reference"] = {"error": "RuntimeError: reference failed"}
+    found = autonomy.evidence_from(delta)
+    assert found["compare"] is None and found["expected"]["compare"] is True
+    level = assess(Context(changed=("docs/x.md",), delta=delta, **found)).level
+    assert level == Level.SUPERVISED
+
+
+def test_changed_paths_keep_non_ascii_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[str, ...]] = []
+
+    def fake_git(*args: str) -> str:
+        seen.append(args)
+        return "evals/answer_keys/caf\u00e9.sha256\0docs/x.md\0"
+
+    monkeypatch.setattr(autonomy, "_git", fake_git)
+    paths = autonomy.changed_paths("a", "b")
+    assert paths == ["evals/answer_keys/caf\u00e9.sha256", "docs/x.md"]
+    assert "-z" in seen[0]
+    assert _level(*paths, agent=True) == Level.BLOCKED
