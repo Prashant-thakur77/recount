@@ -79,7 +79,14 @@ class UnreadableFile(Exception):
 
 
 def read_text_lines(path: Path) -> list[str] | None:
-    """Lines of a text file, None for a binary file. Raises UnreadableFile otherwise."""
+    """Lines of a text file; None for a symlink or a binary file.
+
+    A tracked symlink is skipped: git stores only its target path, and the target is scanned
+    as its own tracked file. A file is binary when it contains a NUL byte anywhere. Any other
+    file that cannot be read as UTF-8 raises UnreadableFile.
+    """
+    if path.is_symlink():
+        return None
     try:
         data = path.read_bytes()
     except OSError as exc:
@@ -89,6 +96,8 @@ def read_text_lines(path: Path) -> list[str] | None:
     try:
         return data.decode("utf-8").splitlines()
     except UnicodeDecodeError as exc:
+        if b"\0" in data:
+            return None
         raise UnreadableFile(f"not valid UTF-8: {exc}") from exc
 
 

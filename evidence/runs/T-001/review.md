@@ -38,3 +38,15 @@ Low findings left for the maintainer: none reported.
 - `make lint`: ruff and mypy clean
 - `make test`: 36 passed
 - `make verify`: 3/3 invariants passed
+
+## PR review (Qodo on GitHub, PR #3) and Review Resolver
+
+Review Resolver read the review session through `qodo read pr-review-session findings`: status `completed`, reviewed commit `59a8f4e` (the PR head at the time). Five earlier findings were already `implemented` or `outdated`. Three were open, all `remediation_recommended`:
+
+| Finding | Category | Outcome |
+|---|---|---|
+| Appeals can use the wrong lookback window | Correctness | Fixed: SPEC section 6 step 3 fixes each household's anchor date and 12-month window under 7 CFR 273.17(a)(1), (b) and (c)(2) before rows are selected; judicial actions or missing dates are INCONCLUSIVE |
+| Skill links make verification fail | Reliability | Fixed: tracked symlinks are skipped (their targets are scanned as files); regression test with a directory symlink |
+| Some binary data fails verification | Reliability | Fixed: a file containing NUL anywhere is binary; regression test with the first NUL after byte 8,192 |
+
+The local review of these fixes was clean (trace bb06a1c3fc3c6ff159bf483d07ee1744). No finding status was changed by hand; Qodo re-attributes them on the next PR review.

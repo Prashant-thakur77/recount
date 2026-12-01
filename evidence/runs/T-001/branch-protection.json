@@ -1,0 +1,1 @@
+{"allow_deletions":false,"allow_force_pushes":false,"enforce_admins":true,"pull_request_required":true,"required_checks":["lint-types","unit","invariants"],"strict":true}

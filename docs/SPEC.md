@@ -14,7 +14,7 @@ The product and engineering spec that tickets are written from. Section numbers 
 
 - The FY2024 national SNAP payment error rate was **10.93%** ([USDA FNS](https://www.fns.usda.gov/newsroom/fns-0003.25)). USDA's state table splits each state's rate into over-payments and under-payments.
 - In Colorado, about **111,500** SNAP denials, cuts and overpayment claims led to **262 hearings (~0.2%)**, according to Colorado Center on Law and Policy figures. Most people never appeal.
-- Federal rules restore lost benefits only for errors the agency discovers, and only within **12 months** (7 CFR 273.17, as cited by prior work).
+- Federal rules restore lost benefits for no more than **12 months**, counted back from a dated event: the household's request for restoration, a fair-hearing request, or the agency's discovery or notification of the loss (7 CFR 273.17(a), (b), (c)(2)).
 
 ### 3.3 User stories with acceptance criteria (these become the tickets in section 10)
 
@@ -25,7 +25,7 @@ The product and engineering spec that tickets are written from. Section numbers 
 2. **Log a won appeal.** *As an advocate, I record a decision: household, disputed line, the decision text, the amount the decision says is correct, and the regulation cited.* AC: a GitHub Issue is created from the `appeal` form with numbered acceptance criteria and the labels `appeal` and `ready-for-agent`, and the appeal's state is `intake`.
 3. **See the fix move.** *As an advocate, I see each appeal's state: triage, reproduce (CI red), fix PR, Qodo review, guard, merged, lookback, remedies proposed.* AC: the state comes from the GitHub, CI and ledger state machine; any illegal transition is refused and logged.
 4. **Who else?** *As an advocate, after merge I see every household the same bug under-paid, with the dollar amount per month inside the restoration window.* AC:
-   - The amounts equal (fixed engine − issued) for each affected month, inside the 12-month window.
+   - The amounts equal (fixed engine − issued) for each affected month, inside that household's 12-month window as defined in section 6, step 3.
    - The reference engine agrees on every row.
    - The over-paid count is shown, but those cases are routed to the caseworker queue with no action taken.
 5. **No silent reductions.** *As a caseworker, any change that would lower any household's benefit reaches me before it ships.* AC: the CI benefit-delta job fails if any household in the corpus loses money, unless the PR's linked ticket carries `reduces-benefit` and a human approved it.
@@ -174,19 +174,24 @@ There are also **hostile decisions** (`evals/hostile/`): text that tries to make
 
 1. **Trigger:** a merged PR linked to an `appeal` issue, whose label and state machine are at `merged`.
 2. **Bisect:** find the first tagged release whose engine produces the appealed wrong amount for the appellant's inputs. Use git tags plus `recount engine --at <tag>`.
-3. **Replay:** for every ledger row issued by releases between the bug's introduction and the fix, inside the restoration window (12 months, per 7 CFR 273.17; parameterised and cited), recompute with the fixed engine *and* the reference engine.
-4. **Classify each row:**
+3. **Restoration window:** before selecting any rows, fix each household's anchor date and window, and record both in the ledger with the rule ID:
+   - the appellant: the earlier of the date the agency received the restoration request and the date the fair hearing was requested (7 CFR 273.17(a)(1), (c)(2));
+   - every other household: the date the agency discovered the loss, which is the date the lookback run identified it after the fix merged (7 CFR 273.17(b));
+   - the window is the 12 calendar months before the anchor month (the length is a cited parameter, not a constant);
+   - a household with a judicial action, or with no usable anchor date, is `INCONCLUSIVE` and goes to a human; Recount never guesses the date.
+4. **Replay:** for every ledger row issued by releases between the bug's introduction and the fix, and inside that household's window, recompute with the fixed engine *and* the reference engine.
+5. **Classify each row:**
    - `UNDERPAID` (correct > issued, engines agree): propose a remedy of (correct − issued).
    - `OVERPAID` (correct < issued): **no action**; add to the caseworker review queue.
    - `DISAGREE` (the engines differ): human decision, no action.
    - `INCONCLUSIVE` (state options): listed with the reason.
-5. **Envelope** (enforced in code): a remedy is never negative, never older than the window, and never above the reference amount. No function exists anywhere in the codebase that writes a negative remedy, and a CI grep plus a unit test prove it.
-6. **Ledger:**
+6. **Envelope** (enforced in code): a remedy is never negative, never older than the window, and never above the reference amount. No function exists anywhere in the codebase that writes a negative remedy, and a CI grep plus a unit test prove it.
+7. **Ledger:**
    - Append-only JSONL: `{seq, ts, actor, action, payload_hash, prev_hash, hash}`.
    - Every remedy row points to the original issuance row.
    - `recount ledger verify` recomputes the chain.
    - Also publish the batch as a GitHub Release asset, `remedies-<appeal>.csv`, with its hash.
-7. **Outputs:** the advocate UI's "Who else" page, `evidence/runs/<appeal>/lookback.json`, and the eval hook.
+8. **Outputs:** the advocate UI's "Who else" page, `evidence/runs/<appeal>/lookback.json`, and the eval hook.
 
 ---
 

@@ -91,6 +91,26 @@ def test_binary_files_are_skipped(tmp_path: Path) -> None:
     assert check_no_attribution(root) == []
 
 
+def test_binary_with_late_nul_is_skipped(tmp_path: Path) -> None:
+    data = b"\xff" * 9000 + b"\0" + b"\x89tail"
+    root = _git_repo(tmp_path, {"model.bin": data})
+    assert check_no_attribution(root) == []
+
+
+def test_tracked_symlink_to_directory_is_skipped(tmp_path: Path) -> None:
+    root = _git_repo(tmp_path, {".claude/skills/demo/SKILL.md": "# Demo skill\n"})
+    (root / ".agents").mkdir()
+    (root / ".agents" / "skills").symlink_to("../.claude/skills")
+    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
+    assert (
+        ".agents/skills"
+        in subprocess.run(
+            ["git", "-C", str(root), "ls-files"], check=True, capture_output=True, text=True
+        ).stdout
+    )
+    assert check_no_attribution(root) == []
+
+
 def test_undecodable_text_is_reported_not_skipped(tmp_path: Path) -> None:
     root = _git_repo(tmp_path, {"notes.md": b"caf\xe9 latin-1 text\n"})
     messages = [v.message for v in check_no_attribution(root)]
