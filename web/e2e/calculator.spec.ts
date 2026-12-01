@@ -136,7 +136,8 @@ test("a demo household's special facts and State options are sent, not replaced 
   expect(body.options).toMatchObject({ income_rounding: "state_tanf_procedure" });
 
   await expect(page.getByText("Cannot be settled by the federal formula")).toBeVisible();
-  await expect(page.getByText(/Minnesota Family Investment Program/)).toBeVisible();
+  await expect(page.locator(".reasons")).toContainText("Minnesota Family Investment Program");
+  await expect(page.locator(".reasons")).toContainText("no parameter file for fiscal year 2026");
   await expect(page.getByLabel("Program")).toHaveValue("mfip");
   await expect(page.getByLabel("Utility costs")).toHaveValue("state_sua");
   await expect(page.getByLabel(/initial month/i)).toBeChecked();
