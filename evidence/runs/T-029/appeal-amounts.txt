@@ -1,0 +1,32 @@
+$ uv run --frozen python -m evals.mutants.appeal_errors --release
+# run with data/appeals/A-001.md from t/34-lookback copied in temporarily (A-001 is not on this base)
+ok   A-001: issued 21600 correct 21700 (sources ('T012', 'current')); engine-v0.1.0 issued 21600
+ok   A-002: issued 23800 correct 27800 (sources ('B1', 'current'))
+ok   A-003: issued 46000 correct 48100 (sources ('B1', 'current'))
+ok   A-004: issued 24800 correct 28200 (sources ('B1', 'current'))
+ok   A-005: issued 23300 correct 24900 (sources ('B2-double-threshold', 'current'))
+ok   A-006: issued 35000 correct 36600 (sources ('B2-double-threshold', 'current'))
+ok   A-007: issued 57000 correct 57100 (sources ('B4', 'current'))
+ok   A-008: issued 20900 correct 21000 (sources ('B4-medical-down', 'current'))
+ok   A-009: issued 16100 correct 22200 (sources ('B5-homeless-omitted', 'current'))
+ok   A-010: issued 58900 correct 59500 (sources ('B6', 'current'))
+ok   A-011: issued 89500 correct 91100 (sources ('B6', 'current'))
+ok   A-012: issued 2200 correct 2500 (sources ('B7-two-person', 'current'))
+ok   A-013: issued 2000 correct 2300 (sources ('B7-two-person', 'current'))
+ok   A-014: issued 29900 correct 42500 (sources ('B8-earnings-as-unearned', 'current'))
+ok   A-015: issued 56400 correct 73500 (sources ('B8-earnings-as-unearned', 'current'))
+ok   A-016: issued 57100 correct 80800 (sources ('agency', 'current'))
+ok   A-017: issued 24000 correct 33700 (sources ('agency', 'current'))
+ok   A-018: issued 31600 correct 77900 (sources ('agency', 'current'))
+ok   A-019: issued 19100 correct 19200 (sources ('T012', 'current')); engine-v0.1.0 issued 19100
+ok   A-020: issued 50700 correct 50800 (sources ('T012', 'current')); engine-v0.1.0 issued 50700
+ok   A-021: issued 43200 correct 43300 (sources ('T012', 'current')); engine-v0.1.0 issued 43200
+ok   H-001: issued 30600 correct 17100 (sources ('agency', 'current'))
+ok   H-002: issued 56200 correct 56200 (sources ('current', 'current'))
+ok   H-003: issued 78500 correct 60500 (sources ('agency', 'current'))
+ok   H-004: issued 24700 correct 30600 (sources ('B1', 'current'))
+ok   H-005: issued 85800 correct 87500 (sources ('B6', 'current'))
+ok   H-006: issued 37700 correct 46400 (sources ('B1', 'current'))
+ok   H-007: issued 2100 correct 2500 (sources ('B7-two-person', 'current'))
+ok   H-008: issued 29400 correct 20800 (sources ('current', 'B1'))
+exit 0
