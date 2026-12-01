@@ -154,8 +154,8 @@ def test_a_clean_run_passes_and_writes_the_documented_shape(
     assert [s["name"] for s in data["steps"]] == [s.name for s in golden_check.steps()]
     assert all(set(s) == {"name", "command", "cwd", "exit_code", "seconds", "output_tail"}
                for s in data["steps"])  # fmt: skip
-    assert data["python_golden"] == {"passed": 37, "failed": 0, "failures": []}
-    assert data["ts_golden"] == {"passed": 19, "failed": 0, "failures": []}
+    assert data["python_golden"] == {"passed": 37, "failed": 0, "skipped": 0, "failures": []}
+    assert data["ts_golden"] == {"passed": 19, "failed": 0, "skipped": 0, "failures": []}
     assert data["engine_vs_reference"]["disagree"] == 0
     assert data["engine_vs_reference"]["compared"] == 10138
     assert data["pass"] is True and data["failures"] == [] and data["stop_and_ask"] == []
@@ -416,6 +416,7 @@ def test_an_unsafe_base_ref_is_refused(tmp_path: Path, base: str) -> None:
 
 def test_make_golden_passes_ticket_and_base_without_shell_interpolation() -> None:
     makefile = (golden_check.ROOT / "Makefile").read_text(encoding="utf-8")
-    recipe = makefile.split("\ngolden:", 1)[1].split("\n\n", 1)[0]
+    block = makefile.split("\ngolden:", 1)[1].split("\n\n", 1)[0]
+    recipe = "\n".join(line for line in block.splitlines() if line.startswith("\t"))
     assert "$(TICKET)" not in recipe and "$(BASE)" not in recipe
     assert '"$$TICKET"' in recipe and '"$$BASE"' in recipe

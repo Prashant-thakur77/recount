@@ -12,13 +12,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 PARAMS = ROOT / "engine" / "params"
-FISCAL_YEARS = (2027, 2024)
+_PARAM_FILE = re.compile(r"^fy(\d{4})\.json$")
 OUT = ROOT / ".claude" / "skills" / "snap-rules" / "references" / "fy-tables.md"
 INCOME_TABLES = (
     ("gross_130_percent", "Gross income limit (130% of poverty)"),
@@ -128,7 +129,8 @@ def _standard_deduction(data: dict[str, Any]) -> list[str]:
     lines += _by_size_table(table["areas"], extra_rows=False)
     lines += [
         "",
-        f"The last size listed applies to every larger unit ({table['applies_from_size_6']}).",
+        "The last size listed applies to every larger unit"
+        + (f" ({table['applies_from_size_6']})." if table.get("applies_from_size_6") else "."),
         f"Parameter: `standard_deduction`. {_cite(table['source'])}",
         "",
     ]
@@ -204,6 +206,12 @@ def _load(path: Path) -> dict[str, Any]:
     return data
 
 
+def fiscal_years(params_dir: Path = PARAMS) -> list[int]:
+    """Every year with a parameter file, newest first, so a new year is never left out."""
+    found = (_PARAM_FILE.match(path.name) for path in params_dir.iterdir())
+    return sorted((int(match.group(1)) for match in found if match), reverse=True)
+
+
 def render(params_dir: Path = PARAMS) -> str:
     lines = [
         "# Fiscal-year tables",
@@ -216,7 +224,7 @@ def render(params_dir: Path = PARAMS) -> str:
         "this page.",
         "",
     ]
-    for year in FISCAL_YEARS:
+    for year in fiscal_years(params_dir):
         lines += _year(_load(params_dir / f"fy{year}.json"))
     lines += _regulatory(_load(params_dir / "regulatory.json"))
     return "\n".join(lines).rstrip("\n") + "\n"

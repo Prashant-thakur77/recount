@@ -29,9 +29,13 @@ compare: ## Engine vs reference on golden + a seeded corpus (SEED, COUNT)
 	$(PY) python -m tools.compare_engines --seed $(SEED) --count $(COUNT)
 
 BASE ?= origin/main
+# TICKET and BASE reach the recipe as environment variables, quoted, never pasted into the shell
+# command, so a value with shell syntax cannot run anything; golden_check validates both.
+golden: export TICKET := $(TICKET)
+golden: export BASE := $(BASE)
 golden: ## golden-household-check skill: verify, both goldens, compare (TICKET=T-xxx, BASE=ref)
-	@test -n "$(TICKET)" || { echo "usage: make golden TICKET=T-034" >&2; exit 2; }
-	$(PY) python -m tools.skills.golden_check --ticket $(TICKET) --base $(BASE)
+	@test -n "$$TICKET" || { echo "usage: make golden TICKET=T-034" >&2; exit 2; }
+	$(PY) python -m tools.skills.golden_check --ticket "$$TICKET" --base "$$BASE"
 
 skill-tables: ## Regenerate the snap-rules skill's FY tables from engine/params
 	$(PY) python -m tools.skills.fy_tables

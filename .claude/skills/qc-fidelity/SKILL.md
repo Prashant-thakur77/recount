@@ -15,7 +15,7 @@ E1 asks whether the engine reproduces USDA's own calculated benefit (`FSBEN`) fo
 ## Steps
 
 1. **Download and verify.** `make qc-download`. It fetches the QC zip, checks its SHA-256 against `data/qc/CHECKSUMS` and unpacks `data/qc/raw/qc_pub_fy2024.csv` (not committed). If the checksum fails, stop and ask the maintainer; never edit `CHECKSUMS` to match.
-2. **Map and run.** `unset VIRTUAL_ENV; uv run --frozen python -m evals.e1_qc_fidelity`. Each unit is mapped to an engine household with `data/qc/codebook_map.yaml`, run through the FY2024 engine and compared with `FSBEN`. The result goes to `evals/results/e1.json`: units compared, exact and within-$5 rates (unweighted and weighted by `FYWGT`), INCONCLUSIVE units by reason and every mismatch with its cause.
+2. **Map and run.** `unset VIRTUAL_ENV; uv run --frozen python -m evals.e1_qc_fidelity`. Each unit is mapped to an engine household with `data/qc/codebook_map.yaml`, run through the FY2024 engine and compared with `FSBEN`. The result goes to `evals/results/e1.json`: units compared, exact and within-$5 rates (unweighted and weighted by `FYWGT`), INCONCLUSIVE units by reason, and the mismatches counted by cause with up to three example households per cause (not every mismatched record).
 3. **Read the mismatch causes.** `mismatch_causes` in `e1.json` names the first calculation step where the engine and USDA differ. Any `unexplained: ...` cause is new information: report it.
 4. **Compare with the baseline.**
 
