@@ -10,6 +10,23 @@
     "income_limits", "max_allotment", "minimum_benefit", "standard_deduction",
     "excess_shelter_cap", "homeless_shelter_deduction", "asset_limits"
   ],
+  "if": {"required": ["fiscal_year"], "properties": {"fiscal_year": {"const": 2024}}},
+  "else": {
+    "description": "Only FY2024, whose source (QC Technical Documentation, Appendix F) prints neither a 165% income table nor a large-household cap, may leave them null.",
+    "properties": {
+      "income_limits": {
+        "properties": {"gross_165_percent_separate_elderly_disabled": {"type": "object"}}
+      },
+      "max_allotment": {
+        "additionalProperties": {
+          "properties": {
+            "each_additional_through_size": {"type": "integer"},
+            "size_18_and_over": {"type": "integer"}
+          }
+        }
+      }
+    }
+  },
   "properties": {
     "schema_version": {"const": 1},
     "fiscal_year": {"type": "integer", "minimum": 2000, "maximum": 2100},
@@ -28,7 +45,10 @@
       "properties": {
         "net_100_percent": {"$ref": "#/$defs/income_table"},
         "gross_130_percent": {"$ref": "#/$defs/income_table"},
-        "gross_165_percent_separate_elderly_disabled": {"$ref": "#/$defs/income_table"}
+        "gross_165_percent_separate_elderly_disabled": {
+          "description": "null when the source prints no 165% table (FY2024 Appendix F)",
+          "anyOf": [{"$ref": "#/$defs/income_table"}, {"type": "null"}]
+        }
       }
     },
     "max_allotment": {
@@ -149,9 +169,17 @@
         "source": {"$ref": "#/$defs/source"},
         "by_size": {"$ref": "#/$defs/cents_list_8"},
         "each_additional": {"$ref": "#/$defs/cents"},
-        "each_additional_through_size": {"type": "integer", "minimum": 9},
-        "size_18_and_over": {"$ref": "#/$defs/cents"}
-      }
+        "each_additional_through_size": {
+          "description": "null when the source prints no large-household cap (FY2024)",
+          "anyOf": [{"type": "integer", "minimum": 9}, {"type": "null"}]
+        },
+        "size_18_and_over": {"anyOf": [{"$ref": "#/$defs/cents"}, {"type": "null"}]}
+      },
+      "description": "The cap's cutoff and amount are both numbers or both null, never one of each.",
+      "anyOf": [
+        {"properties": {"each_additional_through_size": {"type": "integer"}, "size_18_and_over": {"type": "integer"}}},
+        {"properties": {"each_additional_through_size": {"type": "null"}, "size_18_and_over": {"type": "null"}}}
+      ]
     },
     "area_amounts": {
       "type": "object",

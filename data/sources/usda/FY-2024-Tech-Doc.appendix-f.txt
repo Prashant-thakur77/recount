@@ -1,0 +1,155 @@
+Pages extracted from FY-2024-Tech-Doc.pdf (SHA-256 d222c7ae7762df5cd4935a9f0dbb303852728282ecac21debe08a94ef8acbb06) by tools/params/appendix_f.py.
+=== pdf page 38 ===
+Chapter III FY 2024 SNAP QC File Development Process
+Mathematica® Inc. 24
+Step 14.  Drop units for which the calculated benefit is less than $1
+Step 15.  Perform automated edits to reconcile remaining inconsistencies
+Appendix B provides details.
+Step 16.  Update categorical eligibility
+A unit is categorically eligible for SNAP if any of the following is true:
+• The QC reviewer recorded the unit as categorically eligible.
+• The unit meets the standards for expanded categorical eligibility in its State. (See Appendix B for
+information on State-expanded categorical eligibility policies.)
+• The unit is pure cash public assistance (PA); that is, either (1) everyone in the unit has person-level
+income from TANF, General Assistance (GA) benefits, or SSI; (2) the unit has TANF income and
+every adult has person-level income from TANF, GA, or SSI; or (3) the unit contains only children
+and at least one has person-level income from TANF. Because TANF income is not reported on the
+file for most MFIP units, we code all MFIP units as pure PA.
+Step 17.  Determine eligibility
+We assess whether units that are not identified as categorically eligible would pass the applicable federal
+asset and income tests.
+• Units without an elderly member or a non-elderly individual with a disability must have a monthly
+gross income at or below 130 percent of the federal poverty guidelines (Appendix F).22, 23
+22 States may exclude child support expenses from gross income rather than consider them a deduction. For units
+that exclude it from gross income, we check that gross income minus child support expenses is at or below 130
+percent of the federal poverty guidelines.
+23 If a household includes an elderly individual or an individual with a disability outside the unit who was found
+ineligible because of an intentional program violation, a felony drug conviction, fleeing felon status, or
+noncompliance with a workfare or work requirement (FSAFILi = 8, 9, 11, or 12), the household is excluded from
+the gross income test.
+If a unit’s
+gross income exceeds the gross income limit by $1 or less and the net income and benefit amounts
+match the raw net income and benefit amounts, we reduce the unit’s gross income by $1 so it will
+pass the gross income test.
+• Units must have a net monthly income at or below 100 percent of the federal poverty guidelines
+(Appendix F).24
+24 This test is not performed on SNAP units identified as participating in MFIP or an SSI-CAP demonstration in a
+State using standard benefits.
+• Units without an elderly member or an individual with a disability must have total countable assets of
+$2,750 or less. Units with an elderly member or an individual with a disability are allowed up to
+$4,250 in countable assets. (See the next section for exceptions.)
+We retain on the file only units that either are categorically eligible or pass the applicable income and
+asset tests.
+=== pdf page 183 ===
+Appendix F FY 2024 SNAP Parameters
+Mathematica® Inc. F-3
+Table F.1. SNAP gross income screen, FY 2024
+Unit size
+Gross income screen (dollars per month)
+Contiguous United States,
+Guam, and the Virgin Islands Alaska Hawaii
+1 1,580 1,973 1,817
+2 2,137 2,670 2,457
+3 2,694 3,366 3,098
+4 3,250 4,063 3,738
+5 3,807 4,760 4,378
+6 4,364 5,456 5,018
+7 4,921 6,153 5,659
+8 5,478 6,849 6,299
+Each additional person +557 +697 +641
+Source: U.S. Department of Agriculture, Food and Nutrition Administration.
+Note:  The FY 2024 SNAP gross monthly income limits were based on the 2023 federal poverty guidelines issued
+by the U.S. Department of Health and Human Services. FNA derived the FY 2024 gross income limits by
+multiplying the 2023 poverty guidelines by 130 percent, dividing the results by 12, and then rounding up to
+the nearest dollar.
+Table F.2. SNAP net income screen, FY 2024
+Unit size
+Net income screen (dollars per month)
+Contiguous United States,
+Guam, and the Virgin Islands Alaska Hawaii
+1 1,215 1,518 1,398
+2 1,644 2,054 1,890
+3 2,072 2,590 2,383
+4 2,500 3,125 2,875
+5 2,929 3,661 3,368
+6 3,357 4,197 3,860
+7 3,785 4,733 4,353
+8 4,214 5,269 4,845
+Each additional person +429 +536 +493
+Source: U.S. Department of Agriculture, Food and Nutrition Administration.
+Note:  The FY 2024 SNAP net monthly income limits were based on the 2023 federal poverty guidelines issued by
+the U.S. Department of Health and Human Services. FNA derived the FY 2024 net income limits by dividing
+the 2023 poverty guidelines by 12 and rounding up to the nearest dollar.
+=== pdf page 184 ===
+Appendix F FY 2024 SNAP Parameters
+Mathematica® Inc. F-4
+Table F.3. Deduction amounts, FY 2024
+Deduction
+Contiguous
+United States Alaska Hawaii Guam
+Virgin
+Islands
+Standard deduction (dollars)
+1 to 2 people 198 338 279 397 174
+3 people 198 338 279 397 174
+4 people 208 338 279 416 208
+5 people 244 338 280 487 244
+6 or more people 279 349 321 558 279
+Maximum excess shelter expense deduction
+(dollars) 672 1,073 905 789 529
+Homeless household shelter deduction (dollars)a 179.66 179.66 179.66 179.66 179.66
+Earned income deduction  20% 20% 20% 20% 20%
+Source: U.S. Department of Agriculture, Food and Nutrition Administration.
+Note: MFIP relies on a separate SNAP benefit calculation procedure that does not include any deductions except
+for the earnings deduction, which is 50 percent. As a result, all the other deductions are coded as missing
+for MFIP participants in the SNAP QC database. Similarly, deductions are not used to assign benefits for
+SSI-CAP units receiving a standard SSI-CAP benefit. SSI-CAP States without standardized benefits (or
+standard shelter expenses) use some deductions, but not all. The deductions that are not applicable are
+coded as missing.
+a Because only whole dollar amounts are recorded in the SNAP QC data, the homeless household shelter deduction
+was rounded up to $180.
+=== pdf page 186 ===
+Appendix F FY 2024 SNAP Parameters
+Mathematica® Inc. F-6
+Table F.5. Maximum monthly SNAP benefit, FY 2024
+Unit size
+Maximum SNAP benefit (dollars)
+Contiguous
+United States
+Alaska
+Urban
+Alaska
+Rural I
+Alaska
+Rural II Hawaii Guam
+Virgin
+Islands
+1 291 374 $477 581 527 430 375
+2 535 686 875 1,065 967 788 688
+3 766 983 1,253 1,525 1,385 1,129 985
+4 973 1,248 1,591 1,937 1,759 1,434 1,251
+5 1,155 1,482 1,890 2,300 2,088 1,703 1,485
+6 1,386 1,778 2,268 2,760 2,506 2,044 1,782
+7 1,532 1,966 2,506 3,051 2,770 2,259 1,970
+8 1,751 2,246 2,865 3,487 3,166 2,581 2,252
+Each additional person +219 +281 +358 +436 +396 +323 +282
+Source: U.S. Department of Agriculture, Food and Nutrition Administration.
+Note: These maximum benefit values are based on the cost of the Thrifty Food Plan in June 2023 for a reference
+family of four, rounded to the lowest dollar increment.
+Table F.6. Minimum monthly SNAP benefit, FY 2024
+Unit size
+Minimum SNAP benefit (dollars)
+Contiguous
+United States
+Alaska
+Urban
+Alaska
+Rural I
+Alaska
+Rural II Hawaii Guam
+Virgin
+Islands
+1 to 2 people 23 30 38 46 42 34 30
+Source: U.S. Department of Agriculture, Food and Nutrition Administration.
+Note:  The minimum benefit, applicable to one- and two-person units, is equal to 8 percent of the maximum benefit
+for single-person units, rounded to the nearest dollar increment.

@@ -1,0 +1,478 @@
+{
+  "schema_version": 1,
+  "fiscal_year": 2024,
+  "effective_from": "2023-10-01",
+  "effective_to": "2024-09-30",
+  "money_unit": "cents",
+  "sources": {
+    "USDA-QC-TECHDOC-FY2024": {
+      "document": "Technical Documentation for the Fiscal Year 2024 Supplemental Nutrition Assistance Program Quality Control Database and the QC Minimodel (Mathematica, for USDA FNS)",
+      "issuer": "U.S. Department of Agriculture, Food and Nutrition Service (prepared by Mathematica)",
+      "dated": "2026-08-01",
+      "url": "https://snapqcdata.net/sites/default/files/2026-08/FY-2024-Tech-Doc.pdf",
+      "retrieved": "2026-12-01",
+      "sha256": "d222c7ae7762df5cd4935a9f0dbb303852728282ecac21debe08a94ef8acbb06",
+      "file": "data/sources/usda/FY-2024-Tech-Doc.pdf"
+    }
+  },
+  "income_limits": {
+    "net_100_percent": {
+      "source": {
+        "source_id": "USDA-QC-TECHDOC-FY2024",
+        "document": "Technical Documentation for the Fiscal Year 2024 Supplemental Nutrition Assistance Program Quality Control Database and the QC Minimodel (Mathematica, for USDA FNS)",
+        "table": "Table F.2. SNAP net income screen, FY 2024",
+        "page": 183,
+        "url": "https://snapqcdata.net/sites/default/files/2026-08/FY-2024-Tech-Doc.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "areas": {
+        "contiguous": {
+          "printed_column": "Contiguous United States, Guam, and the Virgin Islands",
+          "by_size": [
+            121500,
+            164400,
+            207200,
+            250000,
+            292900,
+            335700,
+            378500,
+            421400
+          ],
+          "each_additional": 42900
+        },
+        "guam": {
+          "printed_column": "Contiguous United States, Guam, and the Virgin Islands",
+          "by_size": [
+            121500,
+            164400,
+            207200,
+            250000,
+            292900,
+            335700,
+            378500,
+            421400
+          ],
+          "each_additional": 42900
+        },
+        "virgin_islands": {
+          "printed_column": "Contiguous United States, Guam, and the Virgin Islands",
+          "by_size": [
+            121500,
+            164400,
+            207200,
+            250000,
+            292900,
+            335700,
+            378500,
+            421400
+          ],
+          "each_additional": 42900
+        },
+        "alaska": {
+          "printed_column": "Alaska",
+          "by_size": [
+            151800,
+            205400,
+            259000,
+            312500,
+            366100,
+            419700,
+            473300,
+            526900
+          ],
+          "each_additional": 53600
+        },
+        "hawaii": {
+          "printed_column": "Hawaii",
+          "by_size": [
+            139800,
+            189000,
+            238300,
+            287500,
+            336800,
+            386000,
+            435300,
+            484500
+          ],
+          "each_additional": 49300
+        }
+      }
+    },
+    "gross_130_percent": {
+      "source": {
+        "source_id": "USDA-QC-TECHDOC-FY2024",
+        "document": "Technical Documentation for the Fiscal Year 2024 Supplemental Nutrition Assistance Program Quality Control Database and the QC Minimodel (Mathematica, for USDA FNS)",
+        "table": "Table F.1. SNAP gross income screen, FY 2024",
+        "page": 183,
+        "url": "https://snapqcdata.net/sites/default/files/2026-08/FY-2024-Tech-Doc.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "areas": {
+        "contiguous": {
+          "printed_column": "Contiguous United States, Guam, and the Virgin Islands",
+          "by_size": [
+            158000,
+            213700,
+            269400,
+            325000,
+            380700,
+            436400,
+            492100,
+            547800
+          ],
+          "each_additional": 55700
+        },
+        "guam": {
+          "printed_column": "Contiguous United States, Guam, and the Virgin Islands",
+          "by_size": [
+            158000,
+            213700,
+            269400,
+            325000,
+            380700,
+            436400,
+            492100,
+            547800
+          ],
+          "each_additional": 55700
+        },
+        "virgin_islands": {
+          "printed_column": "Contiguous United States, Guam, and the Virgin Islands",
+          "by_size": [
+            158000,
+            213700,
+            269400,
+            325000,
+            380700,
+            436400,
+            492100,
+            547800
+          ],
+          "each_additional": 55700
+        },
+        "alaska": {
+          "printed_column": "Alaska",
+          "by_size": [
+            197300,
+            267000,
+            336600,
+            406300,
+            476000,
+            545600,
+            615300,
+            684900
+          ],
+          "each_additional": 69700
+        },
+        "hawaii": {
+          "printed_column": "Hawaii",
+          "by_size": [
+            181700,
+            245700,
+            309800,
+            373800,
+            437800,
+            501800,
+            565900,
+            629900
+          ],
+          "each_additional": 64100
+        }
+      }
+    },
+    "gross_165_percent_separate_elderly_disabled": null
+  },
+  "max_allotment": {
+    "contiguous": {
+      "source": {
+        "source_id": "USDA-QC-TECHDOC-FY2024",
+        "document": "Technical Documentation for the Fiscal Year 2024 Supplemental Nutrition Assistance Program Quality Control Database and the QC Minimodel (Mathematica, for USDA FNS)",
+        "table": "Table F.5. Maximum monthly SNAP benefit, FY 2024",
+        "page": 186,
+        "url": "https://snapqcdata.net/sites/default/files/2026-08/FY-2024-Tech-Doc.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "by_size": [
+        29100,
+        53500,
+        76600,
+        97300,
+        115500,
+        138600,
+        153200,
+        175100
+      ],
+      "each_additional": 21900,
+      "each_additional_through_size": null,
+      "size_18_and_over": null
+    },
+    "alaska_urban": {
+      "source": {
+        "source_id": "USDA-QC-TECHDOC-FY2024",
+        "document": "Technical Documentation for the Fiscal Year 2024 Supplemental Nutrition Assistance Program Quality Control Database and the QC Minimodel (Mathematica, for USDA FNS)",
+        "table": "Table F.5. Maximum monthly SNAP benefit, FY 2024",
+        "page": 186,
+        "url": "https://snapqcdata.net/sites/default/files/2026-08/FY-2024-Tech-Doc.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "by_size": [
+        37400,
+        68600,
+        98300,
+        124800,
+        148200,
+        177800,
+        196600,
+        224600
+      ],
+      "each_additional": 28100,
+      "each_additional_through_size": null,
+      "size_18_and_over": null
+    },
+    "alaska_rural_1": {
+      "source": {
+        "source_id": "USDA-QC-TECHDOC-FY2024",
+        "document": "Technical Documentation for the Fiscal Year 2024 Supplemental Nutrition Assistance Program Quality Control Database and the QC Minimodel (Mathematica, for USDA FNS)",
+        "table": "Table F.5. Maximum monthly SNAP benefit, FY 2024",
+        "page": 186,
+        "url": "https://snapqcdata.net/sites/default/files/2026-08/FY-2024-Tech-Doc.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "by_size": [
+        47700,
+        87500,
+        125300,
+        159100,
+        189000,
+        226800,
+        250600,
+        286500
+      ],
+      "each_additional": 35800,
+      "each_additional_through_size": null,
+      "size_18_and_over": null
+    },
+    "alaska_rural_2": {
+      "source": {
+        "source_id": "USDA-QC-TECHDOC-FY2024",
+        "document": "Technical Documentation for the Fiscal Year 2024 Supplemental Nutrition Assistance Program Quality Control Database and the QC Minimodel (Mathematica, for USDA FNS)",
+        "table": "Table F.5. Maximum monthly SNAP benefit, FY 2024",
+        "page": 186,
+        "url": "https://snapqcdata.net/sites/default/files/2026-08/FY-2024-Tech-Doc.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "by_size": [
+        58100,
+        106500,
+        152500,
+        193700,
+        230000,
+        276000,
+        305100,
+        348700
+      ],
+      "each_additional": 43600,
+      "each_additional_through_size": null,
+      "size_18_and_over": null
+    },
+    "hawaii": {
+      "source": {
+        "source_id": "USDA-QC-TECHDOC-FY2024",
+        "document": "Technical Documentation for the Fiscal Year 2024 Supplemental Nutrition Assistance Program Quality Control Database and the QC Minimodel (Mathematica, for USDA FNS)",
+        "table": "Table F.5. Maximum monthly SNAP benefit, FY 2024",
+        "page": 186,
+        "url": "https://snapqcdata.net/sites/default/files/2026-08/FY-2024-Tech-Doc.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "by_size": [
+        52700,
+        96700,
+        138500,
+        175900,
+        208800,
+        250600,
+        277000,
+        316600
+      ],
+      "each_additional": 39600,
+      "each_additional_through_size": null,
+      "size_18_and_over": null
+    },
+    "guam": {
+      "source": {
+        "source_id": "USDA-QC-TECHDOC-FY2024",
+        "document": "Technical Documentation for the Fiscal Year 2024 Supplemental Nutrition Assistance Program Quality Control Database and the QC Minimodel (Mathematica, for USDA FNS)",
+        "table": "Table F.5. Maximum monthly SNAP benefit, FY 2024",
+        "page": 186,
+        "url": "https://snapqcdata.net/sites/default/files/2026-08/FY-2024-Tech-Doc.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "by_size": [
+        43000,
+        78800,
+        112900,
+        143400,
+        170300,
+        204400,
+        225900,
+        258100
+      ],
+      "each_additional": 32300,
+      "each_additional_through_size": null,
+      "size_18_and_over": null
+    },
+    "virgin_islands": {
+      "source": {
+        "source_id": "USDA-QC-TECHDOC-FY2024",
+        "document": "Technical Documentation for the Fiscal Year 2024 Supplemental Nutrition Assistance Program Quality Control Database and the QC Minimodel (Mathematica, for USDA FNS)",
+        "table": "Table F.5. Maximum monthly SNAP benefit, FY 2024",
+        "page": 186,
+        "url": "https://snapqcdata.net/sites/default/files/2026-08/FY-2024-Tech-Doc.pdf",
+        "retrieved": "2026-12-01"
+      },
+      "by_size": [
+        37500,
+        68800,
+        98500,
+        125100,
+        148500,
+        178200,
+        197000,
+        225200
+      ],
+      "each_additional": 28200,
+      "each_additional_through_size": null,
+      "size_18_and_over": null
+    }
+  },
+  "minimum_benefit": {
+    "source": {
+      "source_id": "USDA-QC-TECHDOC-FY2024",
+      "document": "Technical Documentation for the Fiscal Year 2024 Supplemental Nutrition Assistance Program Quality Control Database and the QC Minimodel (Mathematica, for USDA FNS)",
+      "table": "Table F.6. Minimum monthly SNAP benefit, FY 2024",
+      "page": 186,
+      "url": "https://snapqcdata.net/sites/default/files/2026-08/FY-2024-Tech-Doc.pdf",
+      "retrieved": "2026-12-01"
+    },
+    "max_unit_size": 2,
+    "areas": {
+      "contiguous": 2300,
+      "alaska_urban": 3000,
+      "alaska_rural_1": 3800,
+      "alaska_rural_2": 4600,
+      "hawaii": 4200,
+      "guam": 3400,
+      "virgin_islands": 3000
+    },
+    "note": "Table F.6 prints the minimum for '1 to 2 people'."
+  },
+  "standard_deduction": {
+    "source": {
+      "source_id": "USDA-QC-TECHDOC-FY2024",
+      "document": "Technical Documentation for the Fiscal Year 2024 Supplemental Nutrition Assistance Program Quality Control Database and the QC Minimodel (Mathematica, for USDA FNS)",
+      "table": "Table F.3. Deduction amounts, FY 2024",
+      "page": 184,
+      "url": "https://snapqcdata.net/sites/default/files/2026-08/FY-2024-Tech-Doc.pdf",
+      "retrieved": "2026-12-01"
+    },
+    "applies_from_size_6": "the size-6 amount applies to every larger household",
+    "areas": {
+      "contiguous": {
+        "by_size": [
+          19800,
+          19800,
+          19800,
+          20800,
+          24400,
+          27900
+        ]
+      },
+      "alaska": {
+        "by_size": [
+          33800,
+          33800,
+          33800,
+          33800,
+          33800,
+          34900
+        ]
+      },
+      "hawaii": {
+        "by_size": [
+          27900,
+          27900,
+          27900,
+          27900,
+          28000,
+          32100
+        ]
+      },
+      "guam": {
+        "by_size": [
+          39700,
+          39700,
+          39700,
+          41600,
+          48700,
+          55800
+        ]
+      },
+      "virgin_islands": {
+        "by_size": [
+          17400,
+          17400,
+          17400,
+          20800,
+          24400,
+          27900
+        ]
+      }
+    }
+  },
+  "excess_shelter_cap": {
+    "source": {
+      "source_id": "USDA-QC-TECHDOC-FY2024",
+      "document": "Technical Documentation for the Fiscal Year 2024 Supplemental Nutrition Assistance Program Quality Control Database and the QC Minimodel (Mathematica, for USDA FNS)",
+      "table": "Table F.3. Deduction amounts, FY 2024",
+      "page": 184,
+      "url": "https://snapqcdata.net/sites/default/files/2026-08/FY-2024-Tech-Doc.pdf",
+      "retrieved": "2026-12-01"
+    },
+    "areas": {
+      "contiguous": 67200,
+      "alaska": 107300,
+      "hawaii": 90500,
+      "guam": 78900,
+      "virgin_islands": 52900
+    }
+  },
+  "homeless_shelter_deduction": {
+    "source": {
+      "source_id": "USDA-QC-TECHDOC-FY2024",
+      "document": "Technical Documentation for the Fiscal Year 2024 Supplemental Nutrition Assistance Program Quality Control Database and the QC Minimodel (Mathematica, for USDA FNS)",
+      "table": "Table F.3. Deduction amounts, FY 2024",
+      "page": 184,
+      "url": "https://snapqcdata.net/sites/default/files/2026-08/FY-2024-Tech-Doc.pdf",
+      "retrieved": "2026-12-01"
+    },
+    "areas": {
+      "contiguous": 17966,
+      "alaska": 17966,
+      "hawaii": 17966,
+      "guam": 17966,
+      "virgin_islands": 17966
+    }
+  },
+  "asset_limits": {
+    "source": {
+      "source_id": "USDA-QC-TECHDOC-FY2024",
+      "document": "Technical Documentation for the Fiscal Year 2024 Supplemental Nutrition Assistance Program Quality Control Database and the QC Minimodel (Mathematica, for USDA FNS)",
+      "table": "Chapter III, Step 17. Determine eligibility",
+      "page": 38,
+      "url": "https://snapqcdata.net/sites/default/files/2026-08/FY-2024-Tech-Doc.pdf",
+      "retrieved": "2026-12-01"
+    },
+    "general": 275000,
+    "elderly_or_disabled_member": 425000
+  }
+}
