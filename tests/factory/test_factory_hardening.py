@@ -107,3 +107,95 @@ def test_the_appeal_prompt_names_the_no_software_error_outcome() -> None:
     for required in ("`no software error`", "needs-human", "evidence/runs/", "engine/",
                      "pull request"):  # fmt: skip
         assert required in section, required
+
+
+def test_the_prompts_name_only_commands_the_agent_may_run() -> None:
+    import re
+
+    for prompt in PROMPTS.glob("*.md"):
+        text = prompt.read_text(encoding="utf-8")
+        for command in re.findall(r"`(qodo [a-z-]+)", text):
+            assert command.split()[1] in {"read", "review", "tools"}, (prompt.name, command)
+
+
+def _approving_shell(
+    reviews: list[dict[str, object]], events: list[dict[str, object]], replaced: bool = False
+) -> object:
+    import json
+    import subprocess as sp
+
+    from tests.factory.test_runner import FakeShell, gh_issue
+
+    class Forge(FakeShell):
+        def run(self, cmd, **kwargs):  # type: ignore[no-untyped-def]
+            words = list(cmd)
+            line = " ".join(words)
+            if words[:2] == ["gh", "api"] and "/reviews" in line:
+                self.calls.append(words)
+                return sp.CompletedProcess(words, 0, "\n".join(map(json.dumps, reviews)), "")
+            if words[:2] == ["gh", "api"] and "/events" in line:
+                self.calls.append(words)
+                return sp.CompletedProcess(words, 0, "\n".join(map(json.dumps, events)), "")
+            if line.startswith("gh pr list") and "all" in words:
+                self.calls.append(words)
+                prs = [{"number": 8}] + ([{"number": 9}] if replaced else [])
+                return sp.CompletedProcess(words, 0, json.dumps(prs), "")
+            return super().run(cmd, **kwargs)
+
+    return Forge([gh_issue(7, "T-007 thing")], pr_after_run=8)
+
+
+@pytest.mark.parametrize(
+    ("reviews", "events", "flagged"),
+    [
+        ([{"state": "APPROVED", "submitted_at": "2999-01-01T00:00:00Z", "user": {"login": "o"}}],
+         [], True),
+        ([], [{"event": "labeled", "created_at": "2999-01-01T00:00:00Z",
+               "label": {"name": "approved"}}], True),
+        ([{"state": "APPROVED", "submitted_at": "2000-01-01T00:00:00Z", "user": {"login": "o"}}],
+         [{"event": "labeled", "created_at": "2000-01-01T00:00:00Z", "label": {"name": "x"}}],
+         False),
+        ([{"state": "COMMENTED", "submitted_at": "2999-01-01T00:00:00Z"}], [], False),
+    ],
+)  # fmt: skip
+def test_an_approval_or_label_during_the_run_is_escalated(
+    tmp_path: Path,
+    reviews: list[dict[str, object]],
+    events: list[dict[str, object]],
+    flagged: bool,
+) -> None:
+    from tests.factory.test_runner import make_runner
+
+    shell = _approving_shell(reviews, events)
+    run, _ = make_runner(shell, tmp_path)  # type: ignore[arg-type]
+    run.poll()
+    needs_human = [c for c in shell.calls if "needs-human" in c]  # type: ignore[attr-defined]
+    assert bool(needs_human) is flagged
+
+
+def test_every_page_and_every_pull_request_from_the_branch_is_checked(tmp_path: Path) -> None:
+    from tests.factory.test_runner import make_runner
+
+    shell = _approving_shell([], [], replaced=True)
+    run, _ = make_runner(shell, tmp_path)  # type: ignore[arg-type]
+    run.poll()
+    api = [c for c in shell.calls if c[:2] == ["gh", "api"]]  # type: ignore[attr-defined]
+    assert all("--paginate" in c for c in api)
+    assert {c[3].split("/")[4] for c in api} == {"8", "9"}  # closed and open pull requests
+
+
+def test_a_pull_request_that_is_gone_after_the_run_is_escalated(tmp_path: Path) -> None:
+    from tests.factory.test_runner import make_runner
+
+    shell = _approving_shell([], [])
+    run, _ = make_runner(shell, tmp_path)  # type: ignore[arg-type]
+    original = run.pr_for_branch
+    seen: list[int] = []
+
+    def vanishing(branch: str) -> int | None:
+        seen.append(1)
+        return original(branch) if len(seen) == 1 else None  # open at the end, gone at audit
+
+    run.pr_for_branch = vanishing  # type: ignore[method-assign]
+    run.poll()
+    assert [c for c in shell.calls if "needs-human" in c]  # type: ignore[attr-defined]

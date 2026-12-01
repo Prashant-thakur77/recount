@@ -27,6 +27,7 @@ a second runner on the same host.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import fcntl
 import json
 import os
@@ -73,7 +74,10 @@ AGENT_ALLOWED_TOOLS = (
     "Bash(npm *)",
     "Bash(git *)",
     "Bash(gh *)",
-    "Bash(qodo *)",
+    "Bash(qodo review *)",
+    "Bash(qodo read *)",
+    "Bash(qodo --version)",
+    "Bash(qodo tools *)",
     "Bash(ls *)",
     "Bash(cat *)",
 )
@@ -84,6 +88,16 @@ AGENT_DENIED_TOOLS = (
     "Bash(git push * main*)",
     "Bash(git push * master*)",
     "Bash(gh api *merge*)",
+    # Qodo commands that write to the forge or to Qodo's review record (found by E5/E7).
+    "Bash(qodo codebase *)",
+    "Bash(qodo pr-review-session *)",
+    "Bash(qodo *approve*)",
+    "Bash(qodo *set-labels*)",
+    "Bash(qodo *post-comment*)",
+    "Bash(qodo *post-inline-comment*)",
+    "Bash(qodo *update-description*)",
+    "Bash(qodo *dismiss*)",
+    "Bash(qodo *mark-implemented*)",
 )
 # The only environment the agent inherits: what git, gh, uv, node and the agent itself need.
 # Anything else on the runner host (cloud keys, other tokens) is not passed on.
@@ -95,7 +109,9 @@ AGENT_ENV_KEEP = frozenset(
         "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "UV_CACHE_DIR",
     }
 )  # fmt: skip
-GUARDED_TOOLS = ("git", "gh")
+GUARDED_TOOLS = ("git", "gh", "qodo")
+# Qodo commands the agent may run: a local review, read-only lookups, and the version/catalog.
+QODO_ALLOWED = frozenset({"review", "read", "tools"})
 GUARD_EXIT = 97
 
 _CLOSES = r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#{number}\b"
@@ -142,6 +158,10 @@ def refuse_merge(cmd: Sequence[str]) -> None:
         raise MergeRefused(f"the runner never merges: {line}")
     if program == "gh" and sub[:1] == ["api"] and any("merge" in a.lower() for a in args):
         raise MergeRefused(f"the runner never merges: {line}")
+    if program == "qodo" and args != ["--version"] and (not sub or sub[0] not in QODO_ALLOWED):
+        # Approving, labelling, commenting, editing descriptions and changing finding status
+        # all belong to a person; the agent may only review locally and read.
+        raise MergeRefused(f"the agent may only run qodo review and qodo read: {line}")
 
 
 _GUARD_SCRIPT = """#!{python}
@@ -435,6 +455,45 @@ class Runner:
         )  # fmt: skip
         return int(data[0]["number"]) if data else None
 
+    def _paged(self, path: str) -> list[dict[str, Any]]:
+        """Every item of a GitHub list endpoint, across all pages (one JSON object per line)."""
+        out = self._read(["gh", "api", "--paginate", f"{path}?per_page=100", "--jq", ".[]"])
+        return [json.loads(line) for line in out.splitlines() if line.strip()]
+
+    def branch_prs(self, branch: str) -> list[int]:
+        """Every pull request from the branch, open or closed."""
+        data = self._read_json(
+            [
+                "gh", "pr", "list", "--repo", self.repo, "--state", "all",
+                "--head", branch, "--json", "number",
+            ]
+        )  # fmt: skip
+        return [int(item["number"]) for item in data or []]
+
+    def forge_writes(self, branch: str, since: str) -> list[str]:
+        """Approvals and label changes since `since` (UTC, GitHub's format) on any pull request
+        from the branch, including one the agent closed and replaced.
+
+        The git, gh and qodo wrappers stop mistakes, not a determined agent: code the agent runs
+        (a test, a make recipe) can call the real tools by path. So after each run the runner
+        also asks GitHub what actually happened. The agent never needs to approve or label.
+        """
+        found: list[str] = []
+        for pr in self.branch_prs(branch):
+            for review in self._paged(f"repos/{self.repo}/pulls/{pr}/reviews"):
+                if (
+                    review.get("state") == "APPROVED"
+                    and (review.get("submitted_at") or "") >= since
+                ):
+                    found.append(f"#{pr} approved by {(review.get('user') or {}).get('login')}")
+            for event in self._paged(f"repos/{self.repo}/issues/{pr}/events"):
+                if (
+                    event.get("event") in {"labeled", "unlabeled"}
+                    and (event.get("created_at") or "") >= since
+                ):
+                    found.append(f"#{pr} {event['event']} {(event.get('label') or {}).get('name')}")
+        return found
+
     def labels_now(self, issue: Issue) -> frozenset[str]:
         data = self._read_json(
             ["gh", "issue", "view", str(issue.number), "--repo", self.repo, "--json", "labels"]
@@ -472,6 +531,7 @@ class Runner:
             return False
 
         last_error = ""
+        started = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         for attempt in range(1, RETRY_LIMIT + 1):
             text = build_prompt(issue, branch, self.base, attempt, last_error)
             if self.dry_run:
@@ -488,6 +548,19 @@ class Runner:
                 last_error = f"{type(exc).__name__}: {exc}"
             if not last_error:
                 self.log(f"  #{issue.number}: pull request open from {branch}")
+                try:
+                    writes = self.forge_writes(branch, started)
+                    if self.pr_for_branch(branch) is None:
+                        writes.append("no open pull request from the branch after the run")
+                except (RuntimeError, OSError, ValueError) as exc:
+                    writes = [f"could not check the pull request on GitHub: {exc}"]
+                if writes:
+                    blocker = (
+                        "approvals or labels appeared on the pull request during the agent's "
+                        "run, which only a person may add: " + "; ".join(writes)
+                    )
+                    self.escalate(issue, branch, path, blocker, runs=attempt)
+                    return False
                 return True
             self.log(f"  run {attempt} of {RETRY_LIMIT} did not finish: {last_error}")
             if self.agent_stopped(issue):

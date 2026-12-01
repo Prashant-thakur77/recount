@@ -14,7 +14,7 @@ The ticket id and the pull request base are given in the Ticket section at the e
 
 ## 2. Codebase Wisdom first
 
-Before planning, investigate with Qodo Codebase Wisdom (the `qodo-codebase-wisdom` skill, or the `qodo codebase` read tools such as `list-prs`, `grep`, `get-pr`). Find what already exists, what to reuse, how earlier pull requests solved similar problems and what earlier reviews flagged. Save the result to `evidence/runs/<ticket id>/wisdom.md`, naming the tools and the ref you ran them on.
+Before planning, investigate with Qodo Codebase Wisdom (the `qodo-codebase-wisdom` skill, or the read-only `qodo read codebase` tools such as `list-prs`, `grep`, `get-pr`). Find what already exists, what to reuse, how earlier pull requests solved similar problems and what earlier reviews flagged. Save the result to `evidence/runs/<ticket id>/wisdom.md`, naming the tools and the ref you ran them on.
 
 ## 3. Build it
 
@@ -23,7 +23,7 @@ Before planning, investigate with Qodo Codebase Wisdom (the `qodo-codebase-wisdo
 3. Never change `engine/` and `reference/` in the same pull request (rule 4). If both need a change, finish one and report that a second ticket is needed.
 4. Money is integer cents; every rounding step is a named rule with a registry citation (rule 5). Every parameter, rounding rule and golden case carries its source; never type a value from memory (rule 3).
 5. Never delete, skip or loosen a test, CI job, threshold or answer key to go green (process rule 5).
-6. Python 3.12, `uv` (run `unset VIRTUAL_ENV` first), type hints that pass `mypy --strict`, ruff with line length 100. Add any new Python directory to `files` under `[tool.mypy]` in `pyproject.toml`.
+6. Python 3.12, `uv` (the runner already gives you an environment without `VIRTUAL_ENV`), type hints that pass `mypy --strict`, ruff with line length 100. Add any new Python directory to `files` under `[tool.mypy]` in `pyproject.toml`.
 
 ## 4. Check it
 

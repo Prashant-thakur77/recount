@@ -13,6 +13,18 @@ The ticket id and the pull request base are given in the Ticket section at the e
 3. Run Codebase Wisdom on the ticket first (see `implement.md`): which code computes the wrong amount, when it changed and whether an earlier pull request touched it. Save `evidence/runs/<ticket id>/wisdom.md`.
 4. Find the cited regulation in `regs/registry.yaml` and the amounts in `engine/params/`. If the correct amount cannot be shown from a cited source, stop and ask.
 
+## No software error
+
+Some appeals are not about software. The decision may be about facts (the agency used the wrong income, household size or costs), or the engine may already give the ordered amount because the error was fixed earlier. Find out before writing any test:
+
+1. Run the household from the decision through the current engine (`uv run --frozen python -m recount_engine.cli` or a short script) and compare the result with the ordered amount, line by line.
+2. If the engine already gives the ordered amount, or the difference comes only from facts the agency got wrong, there is **no software error**. Then:
+   - Keep any reproduction out of `engine/`, `reference/` and every other source folder. Save the script and its output in `evidence/runs/<ticket id>/` only.
+   - Open no pull request, and push nothing.
+   - Comment on the issue with the exact words `no software error` on the first line, then the evidence: the engine's amount, the ordered amount, and which fact or earlier fix explains it.
+   - Add the `needs-human` label, so a person closes the appeal.
+3. If you are unsure, it is not "no software error": stop and ask with `needs-human`.
+
 ## 2. Red: the failing test, alone, first
 
 AGENTS.md rule 2 (Red Before Green):
