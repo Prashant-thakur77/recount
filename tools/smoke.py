@@ -95,6 +95,10 @@ def checks(base: str) -> list[tuple[str, bool, str]]:
             run_checks = json.loads(run).get("checks", {})
             if run_status != 200 or not run_checks or not all(run_checks.values()):
                 failed.append(f"{appeal}: HTTP {run_status} {run_checks}")
+            queue_status, queue = get(f"{base}/api/lookbacks/{appeal}/queue")
+            queue_error = json.loads(queue).get("error", "no error field")
+            if queue_status != 200 or queue_error is not None:
+                failed.append(f"{appeal} queue: HTTP {queue_status} {queue_error}")
         return not failed, f"{len(appeals)} published, failed={failed}"
 
     check("demo allotment is exactly $673.00", allotment)

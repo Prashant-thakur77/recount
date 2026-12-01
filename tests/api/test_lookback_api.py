@@ -50,16 +50,24 @@ def _write_run(folder: Path, rows: list[dict[str, Any]], **overrides: Any) -> di
         "remedies_csv_sha256": hashlib.sha256(data).hexdigest(),
         "adverse_actions": 0,
         "caseworker_queue_rows": 1,
+        "disagreement_rows": 1,
         "classes": {"INCONCLUSIVE": 1},
     }  # fmt: skip
+    review = {
+        "caseworker-queue.json": [
+            {"record": "U9/2024-03", "issued_cents": 300, "correct_cents": 200}
+        ],
+        "inconclusive.json": [{"record": "U8/2024-01", "reasons": ["assets unknown"]}],
+        "disagreements.json": [{"record": "U7/2024-02", "issued_cents": 100}],
+    }
+    hashes = {}
+    for name, items in review.items():
+        raw = json.dumps(items).encode()
+        (folder / name).write_bytes(raw)
+        hashes[name] = hashlib.sha256(raw).hexdigest()
+    summary["review_files_sha256"] = hashes
     summary.update(overrides)
     (folder / "lookback.json").write_text(json.dumps(summary), "utf-8")
-    (folder / "caseworker-queue.json").write_text(
-        json.dumps([{"record": "U9/2024-03", "issued_cents": 300, "correct_cents": 200}]), "utf-8"
-    )
-    (folder / "inconclusive.json").write_text(
-        json.dumps([{"record": "U8/2024-01", "reasons": ["assets unknown"]}]), "utf-8"
-    )
     return summary
 
 
@@ -136,7 +144,12 @@ def test_queue_is_read_only_and_lists_overpaid_and_inconclusive(runs: Path) -> N
         ("caseworker-queue.json", None, "caseworker-queue.json is missing"),
         ("caseworker-queue.json", "{not json", "caseworker-queue.json is damaged"),
         ("inconclusive.json", '{"record": "x"}', "inconclusive.json is not a list of cases"),
-        ("caseworker-queue.json", "[]", "over-paid cases do not match the run's count"),
+        ("caseworker-queue.json", "[]", "caseworker-queue.json does not match the sha256"),
+        (
+            "inconclusive.json",
+            '[{"record": "U8/2024-01", "reasons": ["changed"]}]',
+            "inconclusive.json does not match the sha256",
+        ),
     ],
 )
 def test_a_missing_or_damaged_queue_is_an_error_not_an_empty_queue(
@@ -205,3 +218,34 @@ def test_a_file_replaced_with_the_same_mtime_is_reloaded(runs: Path) -> None:
     path.write_text(path.read_text("utf-8").replace(",300,1", ",301,1", 1), "utf-8")
     os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))  # put the old mtime back
     assert client.get("/api/lookbacks/A-900").json()["checks"]["remedies_csv_sha256"] is False
+
+
+def test_the_queue_lists_disagreements(runs: Path) -> None:
+    body = client.get("/api/lookbacks/A-900/queue").json()
+    assert body["disagreements"] == [{"record": "U7/2024-02", "issued_cents": 100}]
+    assert body["error"] is None
+
+
+def test_a_run_without_review_hashes_is_flagged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(lookback, "RUNS", tmp_path)
+    _write_run(tmp_path / "A-902", [_row("U1", "2024-03", 100)], review_files_sha256=None)
+    assert "does not record hashes" in client.get("/api/lookbacks/A-902/queue").json()["error"]
+
+
+@pytest.mark.parametrize(
+    "damage", ['"not an object"', '{"other_households": null, "appellant": 3}', "{broken"]
+)
+def test_one_damaged_summary_does_not_hide_the_other_runs(runs: Path, damage: str) -> None:
+    _write_run(runs / "A-903", [_row("U1", "2024-03", 100)])
+    (runs / "A-903" / "lookback.json").write_text(damage, "utf-8")
+    listed = client.get("/api/lookbacks").json()
+    assert [r["appeal"] for r in listed] == ["A-900", "A-903"]
+    good = client.get("/api/lookbacks/A-900").json()
+    assert good["checks"] == {"remedies_csv_sha256": True, "totals_equal_summary": True}
+    response = client.get("/api/lookbacks/A-903")
+    if response.status_code == 200:  # parsed, but its nested sections are malformed
+        assert response.json()["checks"]["totals_equal_summary"] is False
+    else:
+        assert response.status_code == 500 and "error" in listed[1]

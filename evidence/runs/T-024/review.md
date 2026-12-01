@@ -23,3 +23,20 @@ Ticket: https://github.com/Prashant-thakur77/recount/issues/40
 | Deployment image builds cannot copy runs (repeated) | Not valid, and left open on purpose: Docker matches ignore rules per file, so the `!evidence/runs/*/...` exceptions re-include those files under the excluded tree. `docker build .` on this branch succeeds and `find evidence -type f` inside the image lists exactly the four published files |
 
 Local: API and smoke tests pass, 11 Playwright tests pass, ruff, mypy and verify clean; image built and checked.
+
+## PR review (Qodo, PR #44 at b5f66ed)
+
+| Finding | Fix |
+|---|---|
+| Damaged remedies can appear trusted | The integrity line now combines the summary's checks with the household page's own checks and error, so a file that changes between the two requests shows as untrusted |
+| Deployment image builds cannot copy runs | Not valid, and now checked by Docker itself: `tests/tools/test_docker_context.py` builds a throwaway image from the real context with the real `.dockerignore` and asserts it holds exactly the published files for each run. It passes. `disagreements.json` was added to the exceptions |
+| One damaged run hides every lookback | Each run in the list is loaded on its own; a damaged one is listed with an `error`, and the others still load (tests) |
+| The shown ledger check fails on a fresh checkout | The page gives the full command: `gunzip -k` the committed `ledger.jsonl.gz`, then `ledger verify ... --anchor <hash>` |
+| Deploy smoke test misses a broken queue | The smoke test also calls `/queue` and fails on any queue error (test) |
+| Changed case details pass queue checks | The run now hashes its review files into its ledger and `lookback.json` (PR #38); the API compares each file's sha256 with that record, so a changed amount or reason is an error even when the count is unchanged (tests) |
+| Malformed summaries crash every run view | Nested sections that are not objects count as failed totals, not a crash (tests) |
+| A failed page load error never clears (informational) | Paging errors have their own state, cleared on the next successful page |
+
+The caseworker queue also lists the new `disagreements.json` cases (fixed engine and reference differ), with no action.
+
+Local: all pytest tests pass (including the Docker context test), 16 Playwright tests pass, ruff, mypy and verify clean.

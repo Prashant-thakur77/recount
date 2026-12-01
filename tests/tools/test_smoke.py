@@ -21,18 +21,24 @@ GOOD = {
 CHECKS_OK = {"remedies_csv_sha256": True, "totals_equal_summary": True}
 
 
-def _lookback(path: str, checks: dict[str, bool]) -> bytes | None:
+def _lookback(path: str, checks: dict[str, bool], queue_error: str | None = None) -> bytes | None:
     if path == "/api/lookbacks":
         return json.dumps([{"appeal": "A-001"}]).encode()
     if path == "/api/lookbacks/A-001":
         return json.dumps({"summary": {}, "checks": checks}).encode()
+    if path == "/api/lookbacks/A-001/queue":
+        return json.dumps({"overpaid": [], "error": queue_error}).encode()
     return None
 
 
-def _server(allotment: dict[str, object], checks: dict[str, bool] = CHECKS_OK) -> Iterator[str]:
+def _server(
+    allotment: dict[str, object],
+    checks: dict[str, bool] = CHECKS_OK,
+    queue_error: str | None = None,
+) -> Iterator[str]:
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
-            lookback = _lookback(self.path, checks)
+            lookback = _lookback(self.path, checks, queue_error)
             if lookback is not None:
                 body = lookback
             elif self.path.startswith("/api/demo/allotment"):
@@ -119,3 +125,14 @@ def test_a_published_lookback_that_fails_its_checks_fails_the_smoke(tampered_loo
     results = smoke.checks(tampered_lookback)
     failed = [name for name, ok, _ in results if not ok]
     assert failed == ["published lookbacks match their hashes and totals"]
+
+
+@pytest.fixture
+def broken_queue() -> Iterator[str]:
+    yield from _server(GOOD, CHECKS_OK, "inconclusive.json is missing")
+
+
+def test_a_broken_caseworker_queue_fails_the_smoke(broken_queue: str) -> None:
+    results = smoke.checks(broken_queue)
+    failed = [(name, detail) for name, ok, detail in results if not ok]
+    assert len(failed) == 1 and "inconclusive.json is missing" in failed[0][1]

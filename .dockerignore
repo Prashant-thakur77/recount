@@ -12,6 +12,7 @@ evidence/**
 !evidence/runs/*/remedies-*.csv
 !evidence/runs/*/caseworker-queue.json
 !evidence/runs/*/inconclusive.json
+!evidence/runs/*/disagreements.json
 docs
 data/qc
 data/sources
