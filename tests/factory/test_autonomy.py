@@ -1,0 +1,227 @@
+"""Autonomy levels (SPEC 8.4): which change gets which level, and levels only go up."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from factory.autonomy import (
+    Assessment,
+    Context,
+    Level,
+    assess,
+    is_agent,
+    is_guarded,
+    is_hands_off,
+    render_card,
+    workflow_weakenings,
+)
+
+
+def _delta(
+    down: int = 0, ok: bool = True, reason: str = "no household gets less"
+) -> dict[str, Any]:
+    return {
+        "totals": {"units": 10, "up": 1, "down": down, "unchanged": 9 - down,
+                   "undetermined": 0, "total_change_cents": 100 - 500 * down},
+        "changes": [{"kind": "up", "change_cents": 100}]
+        + [{"kind": "down", "change_cents": -500}] * down,
+        "golden": {"passed": 18, "total": 18, "failed": []},
+        "verdict": {"ok": ok, "reason": reason},
+    }  # fmt: skip
+
+
+def _level(*changed: str, **kwargs: Any) -> Level:
+    delta = kwargs.pop("delta", _delta())
+    return assess(Context(changed=changed, delta=delta), **kwargs).level
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "docs/SPEC.md",
+        "evidence/runs/T-025/review.md",
+        "web/src/App.tsx",
+        "tests/factory/test_autonomy.py",
+        "api/tests/test_x.py",
+        "tools/test_helpers.py",
+        "web/e2e/journey.spec.ts",
+        "README.md",
+    ],
+)
+def test_docs_ui_and_tests_are_hands_off(path: str) -> None:
+    assert is_hands_off(path) and not is_guarded(path)
+    assert _level(path) == Level.HANDS_OFF
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "engine/recount_engine/deductions.py",
+        "engine/tests/test_engine_golden.py",
+        "reference/test/shelter.test.ts",
+        "lookback/replay.py",
+        "api/auth/keys.py",
+        ".github/workflows/ci.yml",
+        "evals/answer_keys/B1.sha256",
+    ],
+)
+def test_guarded_paths_are_supervised(path: str) -> None:
+    assert is_guarded(path) and not is_hands_off(path)
+    assert _level(path) == Level.SUPERVISED
+
+
+@pytest.mark.parametrize(
+    "path", ["AGENTS.md", "factory/delta_report.py", "tools/verify/checks.py", "Makefile"]
+)
+def test_anything_else_is_supervised(path: str) -> None:
+    assert not is_hands_off(path)
+    assert _level("docs/x.md", path) == Level.SUPERVISED
+
+
+def test_a_benefit_decrease_without_the_label_is_blocked() -> None:
+    delta = _delta(down=1, ok=False, reason="1 household(s) get less")
+    assert _level("docs/x.md", delta=delta) == Level.BLOCKED
+
+
+def test_a_labelled_decrease_needs_a_human() -> None:
+    delta = _delta(down=1, ok=True, reason="1 household(s) get less; #40 carries it")
+    assert _level("docs/x.md", delta=delta) == Level.SUPERVISED
+
+
+def test_a_missing_delta_report_is_not_hands_off() -> None:
+    assert _level("docs/x.md", delta=None) == Level.SUPERVISED
+
+
+def test_an_agent_changing_answer_keys_is_blocked() -> None:
+    assert _level("evals/answer_keys/B1.sha256", agent=True) == Level.BLOCKED
+    assert _level("evals/answer_keys/B1.sha256", agent=False) == Level.SUPERVISED
+
+
+def test_who_counts_as_an_agent() -> None:
+    assert is_agent(True, {})
+    assert is_agent(False, {31: {"feature", "ready-for-agent"}})
+    assert is_agent(False, {31: {"agent-working"}})
+    assert not is_agent(False, {31: {"feature"}})
+
+
+def test_a_weakened_workflow_is_blocked() -> None:
+    assert _level(".github/workflows/ci.yml", weakenings=["job `unit` was removed"]) == (
+        Level.BLOCKED
+    )
+
+
+def test_the_level_only_goes_up() -> None:
+    assessment = Assessment()
+    assessment.raise_to(Level.BLOCKED, "first")
+    assessment.raise_to(Level.HANDS_OFF, "later, lower")
+    assessment.raise_to(Level.SUPERVISED, "later, lower")
+    assert assessment.level == Level.BLOCKED and assessment.why() == ["first"]
+
+
+def test_a_requested_floor_is_kept_and_cannot_lower() -> None:
+    assert _level("docs/x.md", at_least=Level.SUPERVISED) == Level.SUPERVISED
+    assert _level("engine/x.py", at_least=Level.HANDS_OFF) == Level.SUPERVISED
+
+
+def test_evidence_below_the_bar_raises_to_supervised() -> None:
+    context = Context(
+        changed=("docs/x.md",),
+        delta=_delta(),
+        compare={"disagree": 3},
+        e1={"unweighted": {"exact_match_rate": 0.95}},
+        baseline={"exact_match_rate": 0.963704},
+    )
+    assessment = assess(context)
+    assert assessment.level == Level.SUPERVISED
+    assert any("disagreements" in r for r in assessment.why())
+    assert any("below the baseline" in r for r in assessment.why())
+
+
+CI = """
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@aaaa # v4
+      - run: make setup
+      - run: make test
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - run: make lint
+"""
+
+
+def _weak(head: str | None) -> list[str]:
+    return workflow_weakenings({".github/workflows/ci.yml": CI}, {".github/workflows/ci.yml": head})
+
+
+def test_an_unchanged_or_strengthened_workflow_is_not_weaker() -> None:
+    assert _weak(CI) == []
+    stronger = CI + "  e2e:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make e2e\n"
+    assert _weak(stronger) == []
+    assert _weak(CI.replace("checkout@aaaa", "checkout@bbbb")) == []
+    assert (
+        _weak(CI.replace("      - run: make test", "      - run: make test\n      - run: x")) == []
+    )
+
+
+@pytest.mark.parametrize(
+    ("head", "expected"),
+    [
+        (None, "was removed or no longer parses"),
+        (CI.replace("  lint:", "  lint-renamed:"), "job `lint` was removed"),
+        (CI.replace("      - run: make test\n", ""), "lost or edited the step `run: make test`"),
+        (CI.replace("make test", "make test || true"), "lost or edited the step `run: make test`"),
+        (CI.replace("  push:\n    branches: [main]\n", ""), "no longer runs on `push`"),
+        (CI.replace("branches: [main]", "branches: [nothing]"), "changed its `push` trigger"),
+        (
+            CI.replace("  unit:\n    runs-on", "  unit:\n    continue-on-error: true\n    runs-on"),
+            "job `unit` now continues on error",
+        ),
+        (
+            CI.replace("  unit:\n    runs-on", "  unit:\n    if: false\n    runs-on"),
+            "job `unit` changed its `if:` condition",
+        ),
+        (
+            CI.replace("      - run: make test", "      - run: make test\n        if: false"),
+            "changed the `if:` of step `run: make test`",
+        ),
+        (
+            CI.replace(
+                "      - run: make test", "      - run: make test\n        continue-on-error: true"
+            ),
+            "step `run: make test` now continues on error",
+        ),
+    ],
+)
+def test_each_way_to_weaken_a_workflow_is_found(head: str | None, expected: str) -> None:
+    found = _weak(head)
+    assert any(expected in item for item in found), found
+
+
+def test_the_card_shows_level_delta_and_checks() -> None:
+    context = Context(
+        pr=42,
+        tickets=(31,),
+        changed=("engine/recount_engine/deductions.py", "docs/x.md"),
+        delta=_delta(),
+        compare={"disagree": 0},
+        e1={"unweighted": {"exact_match_rate": 0.963704}},
+        baseline={"exact_match_rate": 0.963704},
+    )
+    card = render_card(context, assess(context))
+    assert card.startswith("<!-- recount:proof-card -->")
+    assert "Proof card · PR #42 · ticket #31" in card
+    assert "Level: SUPERVISED  (touches `engine/recount_engine/deductions.py`" in card
+    assert "↑ 1 units (+$1.00/mo) · ↓ 0 units ($0.00/mo)" in card
+    assert "Golden: 18/18 · Engine vs reference: 0 disagreements" in card
+    assert "QC fidelity: 96.37% (baseline 96.37%)" in card
+    assert "Changed paths (2)" in card

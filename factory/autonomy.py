@@ -1,0 +1,447 @@
+"""Autonomy level and proof card for a pull request (SPEC 8.4).
+
+    python -m factory.autonomy --base <merge-base> [--head HEAD] --delta delta.json
+        [--compare compare.json] [--e1 e1.json] [--repo owner/name --pr N] [--post]
+
+Levels, lowest to highest:
+
+- HANDS_OFF: only docs, UI or tests change.
+- SUPERVISED: any other path, or a guarded path (`engine/**`, `reference/**`, `lookback/**`,
+  `api/auth/**`, `.github/workflows/**`, `evals/answer_keys/**`). A human must approve.
+- BLOCKED: a benefit decrease without a `reduces-benefit` issue (or a delta that could not be
+  verified), an agent's change under `evals/answer_keys/**`, or a workflow change that removes or
+  weakens an existing job.
+
+Checks run one after another and each can only raise the level, never lower it. `--at-least`
+lets the agent or a person start from a higher level; nothing can start lower. The command exits
+1 when the level is BLOCKED.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from enum import IntEnum
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+import yaml
+
+from factory.delta_report import dollars
+
+ROOT = Path(__file__).resolve().parents[1]
+BASELINE = ROOT / "evals" / "baseline.json"
+MARKER = "<!-- recount:proof-card -->"
+
+GUARDED = (
+    "engine/",
+    "reference/",
+    "lookback/",
+    "api/auth/",
+    ".github/workflows/",
+    "evals/answer_keys/",
+)
+ANSWER_KEYS = "evals/answer_keys/"
+WORKFLOWS = ".github/workflows/"
+HANDS_OFF_DIRS = ("docs/", "evidence/", "web/", "tests/")
+TEST_DIR_NAMES = frozenset({"tests", "test", "__tests__"})
+AGENT_LABELS = frozenset({"ready-for-agent", "agent-working"})
+MAX_PATHS_SHOWN = 25
+
+
+class Level(IntEnum):
+    HANDS_OFF = 0
+    SUPERVISED = 1
+    BLOCKED = 2
+
+    @property
+    def title(self) -> str:
+        return self.name.replace("_", "-")
+
+
+@dataclass
+class Assessment:
+    """The level so far and why. `raise_to` is the only way to change it, and it never lowers."""
+
+    level: Level = Level.HANDS_OFF
+    reasons: list[tuple[Level, str]] = field(default_factory=list)
+
+    def raise_to(self, level: Level, reason: str) -> None:
+        self.reasons.append((level, reason))
+        if level > self.level:
+            self.level = level
+
+    def why(self) -> list[str]:
+        """The reasons that set the current level."""
+        return [reason for level, reason in self.reasons if level == self.level]
+
+
+# --- paths --------------------------------------------------------------------------------------
+
+
+def is_guarded(path: str) -> bool:
+    return path.startswith(GUARDED)
+
+
+def is_hands_off(path: str) -> bool:
+    """Docs, UI or tests, outside every guarded path."""
+    if is_guarded(path):
+        return False
+    pure = PurePosixPath(path)
+    name = pure.name
+    return (
+        path.startswith(HANDS_OFF_DIRS)
+        or any(part in TEST_DIR_NAMES for part in pure.parts[:-1])
+        or (name.startswith("test_") and name.endswith(".py"))
+        or name.endswith((".test.ts", ".test.tsx", ".spec.ts", ".spec.tsx"))
+        or name.upper().startswith("README")
+    )
+
+
+def check_paths(assessment: Assessment, changed: Iterable[str]) -> None:
+    for path in changed:
+        if is_guarded(path):
+            area = next(g for g in GUARDED if path.startswith(g))
+            assessment.raise_to(Level.SUPERVISED, f"touches `{path}` (guarded path `{area}**`)")
+        elif not is_hands_off(path):
+            assessment.raise_to(Level.SUPERVISED, f"touches `{path}` (not docs, UI or tests)")
+
+
+# --- benefit delta, answer keys -----------------------------------------------------------------
+
+
+def check_delta(assessment: Assessment, delta: Mapping[str, Any] | None) -> None:
+    if delta is None:
+        assessment.raise_to(Level.SUPERVISED, "no benefit-delta report was produced")
+        return
+    verdict = delta["verdict"]
+    if not verdict["ok"]:
+        assessment.raise_to(Level.BLOCKED, f"benefit delta: {verdict['reason']}")
+    elif delta["totals"]["down"]:
+        assessment.raise_to(Level.SUPERVISED, f"benefit delta: {verdict['reason']}")
+
+
+def is_agent(author_is_bot: bool, issue_labels: Mapping[int, set[str]]) -> bool:
+    """A bot account, or a PR for a ticket handed to the coding agent."""
+    return author_is_bot or any(labels & AGENT_LABELS for labels in issue_labels.values())
+
+
+def check_answer_keys(assessment: Assessment, changed: Iterable[str], agent: bool) -> None:
+    keys = [p for p in changed if p.startswith(ANSWER_KEYS)]
+    if keys and agent:
+        assessment.raise_to(
+            Level.BLOCKED, f"an agent changed answer keys: {', '.join(f'`{p}`' for p in keys)}"
+        )
+
+
+# --- workflows ----------------------------------------------------------------------------------
+
+
+def _load(text: str | None) -> dict[Any, Any] | None:
+    if text is None:
+        return None
+    try:
+        doc = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
+def _triggers(doc: Mapping[Any, Any]) -> dict[str, Any]:
+    # YAML 1.1 reads the bare key `on` as the boolean True.
+    on = doc.get("on", doc.get(True))
+    if isinstance(on, str):
+        return {on: None}
+    if isinstance(on, list):
+        return {str(event): None for event in on}
+    return dict(on) if isinstance(on, dict) else {}
+
+
+def _truthy(value: Any) -> bool:
+    return value is True or (isinstance(value, str) and value.strip().lower() not in ("", "false"))
+
+
+def _step_key(step: Mapping[str, Any]) -> str:
+    if "run" in step:
+        commands = "\n".join(line.strip() for line in str(step["run"]).splitlines() if line.strip())
+        return f"run: {commands}"
+    if "uses" in step:
+        # A new pin of the same action is not a weaker check; a different action is.
+        return f"uses: {str(step['uses']).split('@')[0]}"
+    return f"step: {step.get('name', '?')}"
+
+
+def _steps(job: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    steps = job.get("steps") or []
+    return [s for s in steps if isinstance(s, dict)]
+
+
+def workflow_weakenings(base: Mapping[str, str], head: Mapping[str, str | None]) -> list[str]:
+    """Ways the head workflows remove or weaken a job that exists at the base.
+
+    `base` maps each workflow path to its text at the base commit; `head` maps the same paths to
+    their text at the head (None when deleted). A removed workflow, trigger or job, a changed
+    trigger filter or job condition, a new `continue-on-error`, and a removed or edited step
+    command each count: any of them can turn a failing check green.
+    """
+    found: list[str] = []
+    for path, base_text in sorted(base.items()):
+        old = _load(base_text)
+        if old is None:
+            continue
+        new = _load(head.get(path))
+        if new is None:
+            found.append(f"`{path}` was removed or no longer parses")
+            continue
+        old_on, new_on = _triggers(old), _triggers(new)
+        for event, config in old_on.items():
+            if event not in new_on:
+                found.append(f"`{path}` no longer runs on `{event}`")
+            elif new_on[event] != config:
+                found.append(f"`{path}` changed its `{event}` trigger filters")
+        old_jobs, new_jobs = old.get("jobs") or {}, new.get("jobs") or {}
+        for job_id, job in old_jobs.items():
+            where = f"`{path}` job `{job_id}`"
+            new_job = new_jobs.get(job_id)
+            if not isinstance(new_job, dict):
+                found.append(f"{where} was removed")
+                continue
+            if _truthy(new_job.get("continue-on-error")) and not _truthy(
+                job.get("continue-on-error")
+            ):
+                found.append(f"{where} now continues on error")
+            if new_job.get("if") != job.get("if"):
+                found.append(f"{where} changed its `if:` condition")
+            new_steps: dict[str, list[Mapping[str, Any]]] = {}
+            for step in _steps(new_job):
+                new_steps.setdefault(_step_key(step), []).append(step)
+            for step in _steps(job):
+                key = _step_key(step)
+                matches = new_steps.get(key)
+                label = key.splitlines()[0][:80]
+                if not matches:
+                    found.append(f"{where} lost or edited the step `{label}`")
+                    continue
+                twin = matches.pop(0)
+                if twin.get("if") != step.get("if"):
+                    found.append(f"{where} changed the `if:` of step `{label}`")
+                if _truthy(twin.get("continue-on-error")) and not _truthy(
+                    step.get("continue-on-error")
+                ):
+                    found.append(f"{where} step `{label}` now continues on error")
+    return found
+
+
+def check_workflows(assessment: Assessment, weakenings: Iterable[str]) -> None:
+    for weakening in weakenings:
+        assessment.raise_to(Level.BLOCKED, f"weakens a required check: {weakening}")
+
+
+# --- other evidence on the card -----------------------------------------------------------------
+
+
+def check_evidence(
+    assessment: Assessment,
+    delta: Mapping[str, Any] | None,
+    compare: Mapping[str, Any] | None,
+    e1: Mapping[str, Any] | None,
+    baseline: Mapping[str, Any] | None,
+) -> None:
+    golden = (delta or {}).get("golden")
+    if golden and golden["passed"] != golden["total"]:
+        assessment.raise_to(Level.SUPERVISED, f"golden {golden['passed']}/{golden['total']}")
+    if compare and compare.get("disagree"):
+        assessment.raise_to(
+            Level.SUPERVISED, f"engine vs reference: {compare['disagree']} disagreements"
+        )
+    if e1 and baseline:
+        rate, floor = e1["unweighted"]["exact_match_rate"], baseline["exact_match_rate"]
+        if rate < floor:
+            assessment.raise_to(
+                Level.SUPERVISED, f"QC fidelity {rate:.2%} is below the baseline {floor:.2%}"
+            )
+
+
+# --- the card -----------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Context:
+    pr: int | None = None
+    tickets: tuple[int, ...] = ()
+    changed: tuple[str, ...] = ()
+    delta: Mapping[str, Any] | None = None
+    compare: Mapping[str, Any] | None = None
+    e1: Mapping[str, Any] | None = None
+    baseline: Mapping[str, Any] | None = None
+
+
+def assess(
+    context: Context,
+    weakenings: Iterable[str] = (),
+    agent: bool = False,
+    at_least: Level = Level.HANDS_OFF,
+) -> Assessment:
+    """Run every check in order; each can only raise the level."""
+    assessment = Assessment()
+    if at_least > Level.HANDS_OFF:
+        assessment.raise_to(at_least, f"started at {at_least.title} by request")
+    check_paths(assessment, context.changed)
+    check_delta(assessment, context.delta)
+    check_answer_keys(assessment, context.changed, agent)
+    check_workflows(assessment, weakenings)
+    check_evidence(assessment, context.delta, context.compare, context.e1, context.baseline)
+    if not assessment.reasons:
+        assessment.reasons.append((Level.HANDS_OFF, "docs, UI or tests only"))
+    return assessment
+
+
+def _delta_line(delta: Mapping[str, Any] | None) -> str:
+    if delta is None:
+        return "Benefit delta: not available"
+    t = delta["totals"]
+    up = sum(c["change_cents"] for c in delta["changes"] if c["kind"] == "up")
+    down = sum(c["change_cents"] for c in delta["changes"] if c["kind"] == "down")
+    return (
+        f"Benefit delta ({t['units']:,} units): ↑ {t['up']:,} units ({dollars(up, signed=True)}/mo)"
+        f" · ↓ {t['down']:,} units ({dollars(down, signed=True)}/mo)"
+        f" · net {dollars(t['total_change_cents'], signed=True)}/mo"
+    )
+
+
+def _checks_line(context: Context) -> str:
+    golden = (context.delta or {}).get("golden")
+    parts = [f"Golden: {golden['passed']}/{golden['total']}" if golden else "Golden: n/a"]
+    if context.compare:
+        parts.append(f"Engine vs reference: {context.compare['disagree']} disagreements")
+    else:
+        parts.append("Engine vs reference: n/a")
+    if context.e1 and context.baseline:
+        parts.append(
+            f"QC fidelity: {context.e1['unweighted']['exact_match_rate']:.2%} "
+            f"(baseline {context.baseline['exact_match_rate']:.2%})"
+        )
+    else:
+        parts.append("QC fidelity: n/a")
+    return " · ".join(parts)
+
+
+def render_card(context: Context, assessment: Assessment) -> str:
+    title = ["Proof card"]
+    if context.pr:
+        title.append(f"PR #{context.pr}")
+    if context.tickets:
+        title.append("ticket " + ", ".join(f"#{n}" for n in context.tickets))
+    why = assessment.why()
+    shown = list(context.changed[:MAX_PATHS_SHOWN])
+    more = len(context.changed) - len(shown)
+    paths = ", ".join(f"`{p}`" for p in shown) + (f" and {more} more" if more else "")
+    lines = [
+        MARKER,
+        "```",
+        " · ".join(title),
+        f"Level: {assessment.level.title}  ({why[0]})",
+        _delta_line(context.delta),
+        _checks_line(context),
+        "```",
+        "",
+        f"**Level {assessment.level.title}** because:",
+        *(f"- {reason}" for reason in why),
+        "",
+        f"Changed paths ({len(context.changed)}): {paths or 'none'}",
+        "",
+        "_Levels only go up: a later check can raise the level, never lower it._",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+# --- git and the command ------------------------------------------------------------------------
+
+
+def _git(*args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(ROOT), *args], capture_output=True, text=True, check=True
+    ).stdout
+
+
+def changed_paths(base: str, head: str) -> list[str]:
+    """Every path added, modified or deleted; a rename counts as a delete plus an add."""
+    out = _git("diff", "--no-renames", "--name-only", base, head)
+    return [line for line in out.splitlines() if line]
+
+
+def workflow_texts(base: str, head: str) -> tuple[dict[str, str], dict[str, str | None]]:
+    listing = _git("ls-tree", "-r", "--name-only", base, "--", WORKFLOWS)
+    base_texts = {p: _git("show", f"{base}:{p}") for p in listing.splitlines() if p}
+    head_texts: dict[str, str | None] = {}
+    for path in base_texts:
+        try:
+            head_texts[path] = _git("show", f"{head}:{path}")
+        except subprocess.CalledProcessError:
+            head_texts[path] = None
+    return base_texts, head_texts
+
+
+def _read_json(path: Path | None) -> dict[str, Any] | None:
+    if path is None or not path.is_file():
+        return None
+    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return data
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--base", required=True, help="the PR's merge-base commit")
+    parser.add_argument("--head", default="HEAD")
+    parser.add_argument("--delta", type=Path, help="factory.delta_report JSON")
+    parser.add_argument("--compare", type=Path, help="tools.compare_engines --out JSON")
+    parser.add_argument("--e1", type=Path, help="evals.e1_qc_fidelity --out JSON")
+    parser.add_argument("--baseline", type=Path, default=BASELINE)
+    parser.add_argument("--repo")
+    parser.add_argument("--pr", type=int)
+    parser.add_argument("--at-least", choices=[level.name for level in Level], default="HANDS_OFF")
+    parser.add_argument("--out", type=Path, help="write the card's markdown here")
+    parser.add_argument("--post", action="store_true", help="post or update the PR comment")
+    args = parser.parse_args(argv)
+    if args.post and not (args.repo and args.pr):
+        print("--post needs --repo and --pr", file=sys.stderr)
+        return 2
+
+    from factory.github import linked_issue_labels, pr_author, upsert_comment
+
+    labels: dict[int, set[str]] = {}
+    author_is_bot = False
+    if args.repo and args.pr:
+        labels = linked_issue_labels(args.repo, args.pr)
+        author_is_bot = pr_author(args.repo, args.pr)[1]
+    context = Context(
+        pr=args.pr,
+        tickets=tuple(labels),
+        changed=tuple(changed_paths(args.base, args.head)),
+        delta=_read_json(args.delta),
+        compare=_read_json(args.compare),
+        e1=_read_json(args.e1),
+        baseline=_read_json(args.baseline),
+    )
+    assessment = assess(
+        context,
+        workflow_weakenings(*workflow_texts(args.base, args.head)),
+        agent=is_agent(author_is_bot, labels),
+        at_least=Level[args.at_least],
+    )
+    card = render_card(context, assessment)
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(card, encoding="utf-8")
+    print(card)
+    if args.post:
+        print(f"PR comment {upsert_comment(args.repo, args.pr, MARKER, card)}")
+    return 1 if assessment.level == Level.BLOCKED else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
