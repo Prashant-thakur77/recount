@@ -13,6 +13,7 @@ evidence/**
 !evidence/runs/*/caseworker-queue.json
 !evidence/runs/*/inconclusive.json
 !evidence/runs/*/disagreements.json
+!evidence/runs/*/needs-verification.json
 docs
 data/qc
 data/sources

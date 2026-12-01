@@ -151,6 +151,7 @@ export interface Queue {
   overpaid: QueueCase[];
   inconclusive: QueueCase[];
   disagreements: Disagreement[];
+  needs_verification: Verification[];
   action: string;
   error: string | null;
 }
@@ -158,6 +159,13 @@ export interface Queue {
 export interface Outcome {
   status: string | null;
   allotment_cents: number | null;
+}
+
+export interface Verification {
+  record: string;
+  issued_cents: number;
+  if_costs_verified_cents: number;
+  rule: string;
 }
 
 export interface Disagreement {

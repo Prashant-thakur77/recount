@@ -40,6 +40,7 @@ class Published:
     error: str | None = None
     queue_error: str | None = None
     disagreements: list[dict[str, Any]] = field(default_factory=list)
+    verification: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _folder(appeal: str) -> FsPath:
@@ -186,12 +187,17 @@ def _checked(
         return items
 
     overpaid, inconclusive, disagreements = (listed(name) for name in REVIEW_FILES)
+    # Runs since T-038 also list households paid more only if a person verifies their costs.
+    has_verification = "verification_queue_rows" in summary
+    verification = listed("needs-verification.json") if has_verification else []
     classes = _section(summary, "classes")
     counts = {
         "over-paid": (len(overpaid), summary.get("caseworker_queue_rows")),
         "inconclusive": (len(inconclusive), classes.get("INCONCLUSIVE", 0)),
         "disagreement": (len(disagreements), summary.get("disagreement_rows")),
     }
+    if has_verification:
+        counts["verification"] = (len(verification), summary.get("verification_queue_rows"))
     for label, (found, expected) in counts.items():
         if found != expected:
             queue_errors.append(f"{label} cases do not match the run's count")
@@ -204,6 +210,7 @@ def _checked(
         error,
         "; ".join(dict.fromkeys(queue_errors)) or None,
         disagreements,
+        verification,
     )
 
 
@@ -257,6 +264,7 @@ def get_queue(appeal: APPEAL) -> dict[str, Any]:
         "overpaid": run.overpaid,
         "inconclusive": run.inconclusive,
         "disagreements": run.disagreements,
+        "needs_verification": run.verification,
         "action": QUEUE_ACTION,
         "error": run.queue_error,
     }

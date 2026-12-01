@@ -249,3 +249,23 @@ def test_one_damaged_summary_does_not_hide_the_other_runs(runs: Path, damage: st
         assert response.json()["checks"]["totals_equal_summary"] is False
     else:
         assert response.status_code == 500 and "error" in listed[1]
+
+
+def test_a_run_with_a_verification_list_serves_and_checks_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(lookback, "RUNS", tmp_path)
+    summary = _write_run(tmp_path / "A-904", [_row("U1", "2024-03", 100)])
+    items = [{"record": "U5/2024-04", "issued_cents": 21200, "if_costs_verified_cents": 27200,
+              "rule": "REG-273.9-d-6-i"}]  # fmt: skip
+    raw = json.dumps(items).encode()
+    (tmp_path / "A-904" / "needs-verification.json").write_bytes(raw)
+    summary["review_files_sha256"]["needs-verification.json"] = hashlib.sha256(raw).hexdigest()
+    summary["verification_queue_rows"] = 1
+    (tmp_path / "A-904" / "lookback.json").write_text(json.dumps(summary), "utf-8")
+    body = client.get("/api/lookbacks/A-904/queue").json()
+    assert body["needs_verification"] == items and body["error"] is None
+    summary["verification_queue_rows"] = 2
+    (tmp_path / "A-904" / "lookback.json").write_text(json.dumps(summary), "utf-8")
+    body = client.get("/api/lookbacks/A-904/queue").json()
+    assert "verification cases do not match" in body["error"]
