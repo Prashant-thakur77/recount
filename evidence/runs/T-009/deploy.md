@@ -5,3 +5,10 @@
 - First deploy: `infra/aws-setup.sh` on 2026-12-02 from the image built from this branch.
 - Continuous deploy: `.github/workflows/deploy.yml` on pushes to `main`, authenticated through GitHub OIDC. The role `recount-github-deploy` trusts only `repo:Prashant-thakur77/recount:ref:refs/heads/main`, and can only push to the `recount` ECR repository and update the `recount` function. No access key is stored in GitHub.
 - Smoke test of the live URL (`python -m tools.smoke <url>`): see `smoke-live.txt` (3/3 passed, `allotment_cents=67300`).
+
+## Redeploy of the stack tip, 2026-12-02
+
+- Image built from `t/48-reliability` at `4ec46a9` (lookback, Who else, caseworker queue, invariants, Reliability page) and pushed as `recount:4ec46a9fb93f`.
+- `infra/aws-setup.sh` rerun first, so the ECR lifecycle rule that never expires `keep-` images and the rewritten public-URL permissions are live.
+- Same steps as the deploy job: the previous live image was tagged `keep-rollback`, the function was updated and waited on, the live URL was smoke-tested (`smoke-live-4ec46a9.txt`: 4/4 passed, including the published lookback's hash and totals checks), and the new image was tagged `keep-live`.
+- This was a manual deploy from a branch, because nothing has been merged to `main` yet; once the stack is merged, the deploy job takes over.
