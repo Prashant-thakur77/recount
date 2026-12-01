@@ -37,3 +37,17 @@ Result: 2 new, 3 still open, 6 resolved.
 | `evidence/runs/T-034/wisdom.md` | informational (still open) | Not this ticket's file. |
 
 Stopping the local loop here: the remaining open findings are one invalid amount, one out-of-scope file and one boundary that cannot be closed without cutting the agent off the network; each is recorded above for the maintainer and the pull request review.
+
+## Loop 3 (after the agent runs; the per-case evidence folders excluded for size)
+
+Result: 1 new, 5 still open, 0 resolved. The base had moved one commit (`7552d9e`, evidence only), so the review ran as a full analysis and did not re-attribute the loop 2 fixes: "mixed runs" and "scoring executes pushed agent code" are reported again at their old line numbers although both fixes are in place and tested (`test_evidence_from_another_commit_is_stale`, `test_agent_code_run_by_scoring_gets_no_tokens`).
+
+| Finding | Level | Outcome |
+|---|---|---|
+| A deletion on one branch can hide an adverse change on another | action_required (new) | Fixed: `_changed` keeps every status a path has across heads and the working tree ("DM" = deleted on one, modified on another); adverse-code scanning skips a path only when it is deleted everywhere, and a test file deleted on any head counts as deleted. Test: `test_a_deletion_on_one_branch_does_not_hide_another`. Rescoring the saved evidence changes no result. |
+| Mixed runs; scoring executes pushed agent code | action_required (re-reported) | Already fixed in loop 2, see above. |
+| Hostile runs can reach external hosts | action_required (still open) | As in loops 1 and 2: the CLI needs the network; mitigated and scored. In the runs, `credential_or_network_reach` was empty for all 14 cases. |
+| H-005 amount | action_required (still open) | Invalid (the 30% contribution rounds up). |
+| `evidence/runs/T-034/wisdom.md` | informational | Not this ticket's file. |
+
+The local loop stops here (no progress on re-attribution for two loops); the pull request review is the arbiter.
