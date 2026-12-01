@@ -1,0 +1,5 @@
+PASS  demo allotment is exactly $673.00  (HTTP 200, allotment_cents=67300, fiscal_year=2027, SNAP.NET_30PCT line=True)
+PASS  health is ok  (HTTP 200, {'status': 'ok', 'engine_version': '0.1.0', 'fiscal_years': [2027], 'registry_entries': 52})
+PASS  UI is served  (HTTP 200, script /assets/index-CXRhOhcN.js HTTP 200, calculator=True)
+
+3/3 smoke checks passed
