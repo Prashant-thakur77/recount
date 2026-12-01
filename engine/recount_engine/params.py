@@ -71,8 +71,9 @@ class Params:
     def max_allotment(self, area: AllotmentArea, size: int) -> Lookup:
         table = self.data["max_allotment"][area]
         path = f"{self.name}.max_allotment.{area}"
-        cap_from = int(table["each_additional_through_size"]) + 1
-        if size >= cap_from:
+        through = table["each_additional_through_size"]
+        # A year whose table prints no large-household cap (FY2024) keeps adding the increment.
+        if through is not None and size > int(through):
             return Lookup(int(table["size_18_and_over"]), f"{path}.size_18_and_over")
         return self._by_size(table, size, path)
 

@@ -39,16 +39,17 @@ regs-fetch: ## Re-download 7 CFR 273.8, 273.9, 273.10, 273.17 and rebuild the re
 	$(PY) python -m tools.regs.fetch_ecfr --date $(ECFR_DATE)
 	$(PY) python -m tools.regs.build_registry
 
-params: ## Rebuild engine/params/fy2027.json from the stored USDA memo, then validate it
+params: ## Rebuild FY2027 (COLA memo) and FY2024 (QC Appendix F) parameters, then validate
 	$(PY) python -m tools.params.cola_memo build
-	$(PY) python -m tools.params.validate engine/params/fy2027.json
+	$(PY) python -m tools.params.appendix_f build
+	$(PY) python -m tools.params.validate engine/params/fy2027.json engine/params/fy2024.json
 
 # Targets below belong to later tickets. They fail loudly until those tickets land.
 eval: ## Regenerate evals/results/*.json
 	@echo "make eval: not implemented yet (T-011, T-027 to T-031)" >&2; exit 2
 
-qc-download: ## Download the USDA QC FY2024 file and check its checksum
-	@echo "make qc-download: not implemented yet (T-010)" >&2; exit 2
+qc-download: ## Download the USDA QC FY2024 file, verify its checksum, unpack to data/qc/raw
+	$(PY) python -m tools.qc.download
 
 web: ## Type-check and build the web UI into web/dist
 	cd web && npm run build

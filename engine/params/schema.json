@@ -28,7 +28,10 @@
       "properties": {
         "net_100_percent": {"$ref": "#/$defs/income_table"},
         "gross_130_percent": {"$ref": "#/$defs/income_table"},
-        "gross_165_percent_separate_elderly_disabled": {"$ref": "#/$defs/income_table"}
+        "gross_165_percent_separate_elderly_disabled": {
+          "description": "null when the source prints no 165% table (FY2024 Appendix F)",
+          "anyOf": [{"$ref": "#/$defs/income_table"}, {"type": "null"}]
+        }
       }
     },
     "max_allotment": {
@@ -149,8 +152,11 @@
         "source": {"$ref": "#/$defs/source"},
         "by_size": {"$ref": "#/$defs/cents_list_8"},
         "each_additional": {"$ref": "#/$defs/cents"},
-        "each_additional_through_size": {"type": "integer", "minimum": 9},
-        "size_18_and_over": {"$ref": "#/$defs/cents"}
+        "each_additional_through_size": {
+          "description": "null when the source prints no large-household cap (FY2024)",
+          "anyOf": [{"type": "integer", "minimum": 9}, {"type": "null"}]
+        },
+        "size_18_and_over": {"anyOf": [{"$ref": "#/$defs/cents"}, {"type": "null"}]}
       }
     },
     "area_amounts": {
