@@ -1,0 +1,120 @@
+import { useEffect, useId, useState } from "react";
+
+import { fetchQueue, type Queue as QueueBody } from "./api";
+import { formatCents } from "./money";
+import { AppealPicker, useAppeals } from "./WhoElse";
+
+/** Over-paid and inconclusive cases. Listed only: there is deliberately no control to act on them. */
+export function Queue() {
+  const { appeals, appeal, setAppeal, error: listError } = useAppeals();
+  const [queue, setQueue] = useState<QueueBody | null>(null);
+  const [error, setError] = useState("");
+  const heading = useId();
+  const overpaid = useId();
+  const inconclusive = useId();
+
+  useEffect(() => {
+    if (!appeal) return;
+    let current = true; // a slow answer for an earlier appeal is dropped
+    setQueue(null);
+    setError("");
+    fetchQueue(appeal)
+      .then((body) => current && setQueue(body))
+      .catch((e: unknown) => current && setError(String(e)));
+    return () => {
+      current = false;
+    };
+  }, [appeal]);
+
+  const failure = error || listError;
+  return (
+    <section className="panel page" aria-labelledby={heading} data-testid="queue">
+      <h1 id={heading}>Caseworker queue</h1>
+      <AppealPicker appeals={appeals} appeal={appeal} onChange={setAppeal} />
+      {failure ? (
+        <p className="error" role="alert">
+          {failure}
+        </p>
+      ) : null}
+      {queue ? (
+        <>
+          <p className="notice" role="note" data-testid="queue-action">
+            {queue.action}
+          </p>
+          {queue.error ? (
+            <p className="error" role="alert" data-testid="queue-error">
+              The published queue cannot be trusted ({queue.error}). Check the run files before relying on the lists
+              below.
+            </p>
+          ) : null}
+
+          <h2 id={overpaid}>Over-paid ({queue.overpaid.length})</h2>
+          {queue.overpaid.length === 0 ? (
+            queue.error ? null : (
+              <p className="empty">
+                No household in {appeal}'s lookback was paid more than the fixed engine and the reference agree on.
+              </p>
+            )
+          ) : (
+            <div className="table-wrap">
+              <table aria-labelledby={overpaid}>
+                <thead>
+                  <tr>
+                    <th scope="col">Determination</th>
+                    <th scope="col" className="num">
+                      Issued
+                    </th>
+                    <th scope="col" className="num">
+                      Fixed engine
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {queue.overpaid.map((c) => (
+                    <tr key={c.record}>
+                      <th scope="row">{c.record}</th>
+                      <td className="num">{c.issued_cents == null ? "—" : formatCents(c.issued_cents)}</td>
+                      <td className="num">{c.correct_cents == null ? "—" : formatCents(c.correct_cents)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <h2 id={inconclusive}>Inconclusive ({queue.inconclusive.length})</h2>
+          <p className="hint">
+            The federal formula alone cannot settle these: a state option or a fact the record does not hold decides
+            them. A person looks at each one.
+          </p>
+          {queue.inconclusive.length === 0 ? (
+            queue.error ? null : <p className="empty">None.</p>
+          ) : (
+            <div className="table-wrap">
+              <table aria-labelledby={inconclusive}>
+                <thead>
+                  <tr>
+                    <th scope="col">Determination</th>
+                    <th scope="col">Issued / fixed / reference</th>
+                    <th scope="col">Why</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {queue.inconclusive.map((c) => (
+                    <tr key={c.record}>
+                      <th scope="row">{c.record}</th>
+                      <td>
+                        {c.issued ?? "—"} / {c.fixed ?? "—"} / {c.reference ?? "—"}
+                      </td>
+                      <td>{c.reasons && c.reasons.length > 0 ? c.reasons.join("; ") : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      ) : null}
+    </section>
+  );
+}

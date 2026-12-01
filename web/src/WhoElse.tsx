@@ -1,0 +1,295 @@
+import { useEffect, useId, useState } from "react";
+
+import {
+  fetchHouseholds,
+  fetchLookback,
+  fetchLookbacks,
+  type Checks,
+  type HouseholdPage,
+  type LookbackSummary,
+  type UnderpaidHousehold,
+} from "./api";
+import { formatCents } from "./money";
+
+const PAGE = 50;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export function monthName(month: string): string {
+  const [year, number] = month.split("-");
+  return `${MONTHS[Number(number) - 1] ?? "?"} ${year ?? ""}`;
+}
+
+function count(n: number): string {
+  return n.toLocaleString("en-US");
+}
+
+/** Pick the appeal whose lookback to show; the first published one by default. */
+export function useAppeals(): { appeals: string[]; appeal: string; setAppeal: (a: string) => void; error: string } {
+  const [appeals, setAppeals] = useState<string[]>([]);
+  const [appeal, setAppeal] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    fetchLookbacks()
+      .then((runs) => {
+        const ids = runs.map((r) => r.appeal);
+        setAppeals(ids);
+        setAppeal((current) => current || ids[0] || "");
+      })
+      .catch((e: unknown) => setError(String(e)));
+  }, []);
+  return { appeals, appeal, setAppeal, error };
+}
+
+export function AppealPicker(props: { appeals: string[]; appeal: string; onChange: (a: string) => void }) {
+  const id = useId();
+  if (props.appeals.length <= 1) return null;
+  return (
+    <div className="field picker">
+      <label htmlFor={id}>Appeal</label>
+      <select id={id} value={props.appeal} onChange={(e) => props.onChange(e.target.value)}>
+        {props.appeals.map((a) => (
+          <option key={a} value={a}>
+            {a}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+export function IntegrityNote({ checks }: { checks: Checks }) {
+  if (checks.remedies_csv_sha256 && checks.totals_equal_summary) {
+    return (
+      <p className="checked" data-testid="integrity">
+        Checked on load: the remedies file matches the sha256 the run published, and every total below
+        was recomputed from it.
+      </p>
+    );
+  }
+  return (
+    <p className="error" role="alert" data-testid="integrity">
+      These figures do not match the published run (
+      {checks.remedies_csv_sha256 ? "" : "the remedies file hash differs; "}
+      {checks.totals_equal_summary ? "" : "recomputed totals differ"}). Do not rely on them.
+    </p>
+  );
+}
+
+export function WhoElse() {
+  const { appeals, appeal, setAppeal, error: listError } = useAppeals();
+  const [summary, setSummary] = useState<LookbackSummary | null>(null);
+  const [checks, setChecks] = useState<Checks | null>(null);
+  const [page, setPage] = useState<HouseholdPage | null>(null);
+  const [offset, setOffset] = useState(0);
+  const [error, setError] = useState("");
+  const heading = useId();
+
+  // Each request applies its answer only while its appeal (and page) is still the one selected,
+  // so a slow earlier response can never replace the current one.
+  useEffect(() => {
+    if (!appeal) return;
+    let current = true;
+    setSummary(null);
+    setChecks(null);
+    setError("");
+    fetchLookback(appeal)
+      .then((body) => {
+        if (!current) return;
+        setSummary(body.summary);
+        setChecks(body.checks);
+      })
+      .catch((e: unknown) => current && setError(String(e)));
+    return () => {
+      current = false;
+    };
+  }, [appeal]);
+
+  useEffect(() => {
+    if (!appeal) return;
+    let current = true;
+    fetchHouseholds(appeal, offset, PAGE)
+      .then((body) => current && setPage(body))
+      .catch((e: unknown) => current && setError(String(e)));
+    return () => {
+      current = false;
+    };
+  }, [appeal, offset]);
+
+  const choose = (next: string) => {
+    setPage(null);
+    setOffset(0);
+    setAppeal(next);
+  };
+
+  const failure = error || listError;
+  return (
+    <section className="panel page" aria-labelledby={heading}>
+      <h1 id={heading}>Who else did the same bug under-pay?</h1>
+      <AppealPicker appeals={appeals} appeal={appeal} onChange={choose} />
+      {failure ? (
+        <p className="error" role="alert">
+          {failure}
+        </p>
+      ) : null}
+      {!summary && !failure ? <p className="empty">Loading the published lookback…</p> : null}
+      {summary && checks ? <Overview summary={summary} checks={checks} /> : null}
+      {page ? <HouseholdTable page={page} onPage={setOffset} /> : null}
+    </section>
+  );
+}
+
+function Overview({ summary, checks }: { summary: LookbackSummary; checks: Checks }) {
+  const window = [...summary.window].sort();
+  const firstMonth = window[0] ?? "";
+  const lastMonth = window[window.length - 1] ?? "";
+  const others = summary.other_households;
+  const inconclusive = summary.classes.INCONCLUSIVE ?? 0;
+  return (
+    <>
+      <p className="lede">
+        Appeal {summary.appeal} showed that release <code>{summary.buggy_release}</code> paid too little. After the fix (
+        <code>{summary.fixed_release}</code>) Recount replayed {count(summary.determinations)} monthly determinations
+        for {count(summary.units)} households in the restoration window, {monthName(firstMonth)} to {monthName(lastMonth)} (7 CFR 273.17(b)), with the fixed engine and with the independent
+        reference engine. A month counts as under-paid only when both agree.
+      </p>
+      <p className="notice" role="note">
+        This run's timeline is {summary.timeline}. The households come from USDA's public QC FY2024 sample; the appeal
+        is constructed. Remedies are proposals for a person to approve.
+      </p>
+      <IntegrityNote checks={checks} />
+      <dl className="tiles">
+        <div className="tile tile-accent">
+          <dt>Other households under-paid</dt>
+          <dd data-testid="other-households">{count(others.households_underpaid ?? 0)}</dd>
+        </div>
+        <div className="tile tile-accent">
+          <dt>Proposed for them</dt>
+          <dd data-testid="other-total">{formatCents(others.remedy_total_cents)}</dd>
+          <p className="tile-note">{count(others.remedy_rows)} household-months</p>
+        </div>
+        <div className="tile">
+          <dt>The appellant</dt>
+          <dd data-testid="appellant-total">{formatCents(summary.appellant.remedy_total_cents)}</dd>
+          <p className="tile-note">{count(summary.appellant.remedy_rows)} months</p>
+        </div>
+        <div className="tile">
+          <dt>Benefits lowered, debts created</dt>
+          <dd data-testid="adverse">{count(summary.adverse_actions)}</dd>
+          <p className="tile-note">Recount has no way to do either</p>
+        </div>
+        <div className="tile">
+          <dt>Refused by the envelope</dt>
+          <dd data-testid="refusals">{count(summary.envelope_refusals)}</dd>
+        </div>
+        <div className="tile">
+          <dt>Sent to a person</dt>
+          <dd data-testid="queued">{count(summary.caseworker_queue_rows + inconclusive)}</dd>
+          <p className="tile-note">
+            {count(summary.caseworker_queue_rows)} over-paid, {count(inconclusive)} inconclusive.{" "}
+            <a href="#/caseworker">Caseworker queue</a>
+          </p>
+        </div>
+      </dl>
+      <p className="ledger">
+        Every remedy points to its issuance entry in a hash-chained ledger of {count(summary.ledger_head.seq)} entries.
+        Its head hash is the anchor; check the chain with{" "}
+        <code className="wrap">
+          python -m lookback.cli ledger verify evidence/runs/{summary.appeal}/ledger.jsonl --anchor{" "}
+          {summary.ledger_head.hash}
+        </code>
+      </p>
+    </>
+  );
+}
+
+function monthIndex(month: string): number {
+  const [year, number] = month.split("-").map(Number);
+  return (year ?? 0) * 12 + (number ?? 1) - 1;
+}
+
+/** Every month, with consecutive months joined: "Oct 2023 to Dec 2023, Jun 2024". */
+export function monthRuns(months: string[]): string {
+  const runs: string[][] = [];
+  for (const month of months) {
+    const run = runs[runs.length - 1];
+    const last = run?.[run.length - 1];
+    if (run && last !== undefined && monthIndex(month) === monthIndex(last) + 1) run.push(month);
+    else runs.push([month]);
+  }
+  return runs
+    .map((run) => {
+      const first = run[0] ?? "";
+      const last = run[run.length - 1] ?? "";
+      return first === last ? monthName(first) : `${monthName(first)} to ${monthName(last)}`;
+    })
+    .join(", ");
+}
+
+function PerMonth({ h }: { h: UnderpaidHousehold }) {
+  const amounts = [...new Set(h.months.map((m) => m.remedy_cents))];
+  if (amounts.length === 1 && amounts[0] !== undefined) return <>{formatCents(amounts[0])}</>;
+  return (
+    <details>
+      <summary>Differs by month</summary>
+      <ul className="month-list">
+        {h.months.map((m) => (
+          <li key={m.month}>
+            {monthName(m.month)}: {formatCents(m.remedy_cents)}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+function HouseholdTable({ page, onPage }: { page: HouseholdPage; onPage: (offset: number) => void }) {
+  const caption = useId();
+  const from = page.total === 0 ? 0 : page.offset + 1;
+  const to = Math.min(page.offset + page.limit, page.total);
+  return (
+    <div className="table-wrap">
+      <table aria-describedby={caption}>
+        <caption id={caption}>
+          Under-paid households, largest remedy first. Showing {count(from)} to {count(to)} of {count(page.total)}.
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Household</th>
+            <th scope="col">Months under-paid</th>
+            <th scope="col" className="num">
+              Per month
+            </th>
+            <th scope="col" className="num">
+              Proposed
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {page.items.map((h) => (
+            <tr key={h.unit_id} data-unit={h.unit_id}>
+              <th scope="row">
+                {h.unit_id}
+                {h.appellant ? <span className="badge">appellant</span> : null}
+              </th>
+              <td>
+                {h.months.length}: {monthRuns(h.months.map((m) => m.month))}
+              </td>
+              <td className="num">
+                <PerMonth h={h} />
+              </td>
+              <td className="num">{formatCents(h.remedy_cents)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="pager">
+        <button type="button" onClick={() => onPage(Math.max(0, page.offset - page.limit))} disabled={page.offset === 0}>
+          Previous
+        </button>
+        <button type="button" onClick={() => onPage(page.offset + page.limit)} disabled={to >= page.total}>
+          Next
+        </button>
+      </div>
+    </div>
+  );
+}
