@@ -4,7 +4,7 @@ SHELL := /bin/bash
 UV ?= uv
 PY := $(UV) run --frozen
 
-.PHONY: help setup lint test verify compare web e2e registry regs-fetch params eval qc-download serve ledger-verify lookback controls
+.PHONY: help setup lint test verify compare web e2e registry regs-fetch params eval qc-download serve ledger-verify lookback controls e3-key
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
@@ -71,6 +71,10 @@ lookback: ## Bisect, replay and propose remedies for an appeal (APPEAL=A-001), t
 		--releases engine-v0.0.1 engine-v0.1.0 engine-v0.2.0 --fixed engine-v0.2.0
 	$(PY) python -m lookback.cli ledger verify evidence/runs/$(APPEAL)/ledger.jsonl
 	gzip -nkf evidence/runs/$(APPEAL)/ledger.jsonl
+
+E3_RUN ?= e3-r1
+e3-key: ## Build the E3 answer keys into data/answer_keys (writes the hash file only if absent)
+	$(PY) python -m evals.answer_key --run $(E3_RUN)
 
 controls: ## Run the gate-control eval
 	@echo "make controls: not implemented yet (T-031)" >&2; exit 2
