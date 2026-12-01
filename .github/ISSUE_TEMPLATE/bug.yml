@@ -1,0 +1,53 @@
+name: Bug
+description: A wrong result found by tests, an eval or a person.
+title: "Bug: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happened
+      description: Inputs, the result, and where it was seen (test, eval file, page).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen, and the source that says so
+      description: Cite the regulation, table or golden case.
+    validations:
+      required: true
+  - type: dropdown
+    id: found_by
+    attributes:
+      label: Found by
+      options:
+        - E1 QC fidelity
+        - E2 oracle agreement
+        - Golden case
+        - Engine vs reference
+        - Monitoring
+        - Person
+    validations:
+      required: true
+  - type: dropdown
+    id: direction
+    attributes:
+      label: Effect of the fix on benefits
+      options:
+        - Raises or leaves every benefit unchanged
+        - Lowers at least one benefit (needs the reduces-benefit label and human approval)
+        - Not known yet
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      value: |
+        1. A reproducing test is pushed first and fails on the merge-base.
+        2. After the fix the test passes and golden cases stay at 100%.
+        3. The engine agrees with the reference engine on the seeded corpus.
+        4. The benefit-delta report is posted on the pull request.
+    validations:
+      required: true
