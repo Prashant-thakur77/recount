@@ -25,6 +25,8 @@ from factory.github import linked_issues
         ("<!-- Closes #99 -->\nCloses #3", [3]),
         ("Use `Closes #42` in the body", []),
         ("```\nFixes #42\n```\nFixes #2", [2]),
+        ("````\nFixes #42\n`````\nFixes #2", [2]),
+        ("~~~\nCloses #4\n~~~~\nCloses #5", [5]),
         ("prefixes #4 and suffix-fixes #5", []),
         ("", []),
         (None, []),

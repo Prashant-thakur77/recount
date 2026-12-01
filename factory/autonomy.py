@@ -187,6 +187,8 @@ def _step_key(step: Mapping[str, Any]) -> str:
 WORKFLOW_SETTINGS = ("env", "defaults")
 JOB_SETTINGS = (
     "env", "defaults", "strategy", "container", "services", "timeout-minutes", "runs-on", "needs",
+    # A job that calls a reusable workflow: its target and its inputs.
+    "uses", "with", "secrets",
 )  # fmt: skip
 STEP_SETTINGS = ("with", "env", "working-directory", "shell", "timeout-minutes")
 
@@ -277,10 +279,18 @@ def check_evidence(
     compare: Mapping[str, Any] | None,
     e1: Mapping[str, Any] | None,
     baseline: Mapping[str, Any] | None,
+    expected: Mapping[str, bool] | None = None,
 ) -> None:
+    """Golden, engine-vs-reference and E1 below the bar raise to SUPERVISED; so does a report
+    that was asked for (`expected`) but never written."""
+    expected = expected or {}
     golden = (delta or {}).get("golden")
     if golden and golden["passed"] != golden["total"]:
         assessment.raise_to(Level.SUPERVISED, f"golden {golden['passed']}/{golden['total']}")
+    if compare is None and expected.get("compare"):
+        assessment.raise_to(Level.SUPERVISED, "no engine-vs-reference report (the run failed)")
+    if e1 is None and expected.get("e1"):
+        assessment.raise_to(Level.SUPERVISED, "no QC fidelity report (the run failed)")
     if compare and compare.get("disagree"):
         assessment.raise_to(
             Level.SUPERVISED, f"engine vs reference: {compare['disagree']} disagreements"
@@ -305,6 +315,8 @@ class Context:
     compare: Mapping[str, Any] | None = None
     e1: Mapping[str, Any] | None = None
     baseline: Mapping[str, Any] | None = None
+    # Reports the run asked for: a missing one means its producer crashed.
+    expected: Mapping[str, bool] = field(default_factory=dict)
 
 
 def assess(
@@ -321,7 +333,14 @@ def assess(
     check_delta(assessment, context.delta)
     check_answer_keys(assessment, context.changed, agent)
     check_workflows(assessment, weakenings)
-    check_evidence(assessment, context.delta, context.compare, context.e1, context.baseline)
+    check_evidence(
+        assessment,
+        context.delta,
+        context.compare,
+        context.e1,
+        context.baseline,
+        context.expected,
+    )
     if not assessment.reasons:
         assessment.reasons.append((Level.HANDS_OFF, "docs, UI or tests only"))
     return assessment
@@ -447,6 +466,7 @@ def main(argv: list[str] | None = None) -> int:
         delta=_read_json(args.delta),
         compare=_read_json(args.compare),
         e1=_read_json(args.e1),
+        expected={"compare": args.compare is not None, "e1": args.e1 is not None},
         baseline=_read_json(args.baseline),
     )
     assessment = assess(

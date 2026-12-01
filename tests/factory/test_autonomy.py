@@ -243,3 +243,30 @@ def test_the_card_shows_level_delta_and_checks() -> None:
     assert "Golden: 18/18 · Engine vs reference: 0 disagreements" in card
     assert "QC fidelity: 96.37% (baseline 96.37%)" in card
     assert "Changed paths (2)" in card
+
+
+def test_a_report_that_was_asked_for_but_never_written_is_not_hands_off() -> None:
+    context = Context(changed=("docs/x.md",), delta=_delta(), expected={"compare": True})
+    assessment = assess(context)
+    assert assessment.level == Level.SUPERVISED
+    assert assessment.why() == ["no engine-vs-reference report (the run failed)"]
+    assert assess(Context(changed=("docs/x.md",), delta=_delta())).level == Level.HANDS_OFF
+
+
+REUSABLE = """
+on: pull_request
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+    with:
+      strict: true
+"""
+
+
+def test_a_reusable_workflow_job_cannot_be_repointed_or_softened() -> None:
+    def weak(head: str) -> list[str]:
+        return workflow_weakenings({"w.yml": REUSABLE}, {"w.yml": head})
+
+    assert weak(REUSABLE) == []
+    assert any("changed its `uses`" in x for x in weak(REUSABLE.replace("checks.yml", "noop.yml")))
+    assert any("changed its `with`" in x for x in weak(REUSABLE.replace("true", "false")))

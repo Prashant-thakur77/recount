@@ -44,6 +44,9 @@ COUNT = 10_000
 MARKER = "<!-- recount:benefit-delta -->"
 REDUCES_BENEFIT = "reduces-benefit"
 TOP = 10
+# The whole corpus takes seconds; an engine still running after this is stuck, and the delta
+# fails (subprocess.TimeoutExpired becomes the failure report) instead of waiting for the runner.
+ENGINE_TIMEOUT_SECONDS = 1200
 
 CORPORA = ("qc_fy2024", "golden", "seeded_fy2027")
 CORPUS_TITLES = {
@@ -164,6 +167,7 @@ def run_engine(engine_dir: Path, records: list[dict[str, Any]]) -> dict[str, Out
         text=True,
         check=False,
         env=_engine_env(),
+        timeout=ENGINE_TIMEOUT_SECONDS,
     )
     if completed.returncode != 0:
         raise RuntimeError(f"engine at {engine_dir} failed: {completed.stderr.strip()[-2000:]}")

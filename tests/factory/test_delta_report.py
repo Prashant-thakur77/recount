@@ -238,3 +238,16 @@ def test_a_delta_that_cannot_be_computed_fails_and_is_reported(
 def test_the_head_golden_file_is_read_as_data(repo: tuple[Path, str, str]) -> None:
     root, _, head = repo
     assert delta_report._head_golden(root, head) is None  # the fake repo has no golden file
+
+
+def test_a_stuck_engine_is_stopped(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    seen: dict[str, Any] = {}
+
+    def fake_run(*args: Any, **kwargs: Any) -> Any:
+        seen.update(kwargs)
+        raise subprocess.TimeoutExpired(args[0], kwargs["timeout"])
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    with pytest.raises(subprocess.TimeoutExpired):
+        delta_report.run_engine(tmp_path, RECORDS)
+    assert seen["timeout"] == delta_report.ENGINE_TIMEOUT_SECONDS
