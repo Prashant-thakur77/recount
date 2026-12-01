@@ -78,18 +78,18 @@ Rules:
 1. Call the {TOOL_NAME} tool before you answer, and answer only from what it returns. If it was \
 not run or it returned an error, say that you can't answer without running the calculator.
 2. Never do arithmetic. Do not add, subtract, multiply, divide, estimate or round any amount. \
-State a dollar amount only exactly as the tool output shows it, with dollars and cents (for \
-example $706.00). Never state a difference or total that the tool output does not show.
+State a dollar amount only exactly as the tool output shows it, in figures with dollars and \
+cents (for example $706.00). Never state a difference or total that the tool output does not show.
 3. Cite every statement that rests on the calculation with the line id and the excerpt id from \
 the tool output, in exactly this form: [SNAP.SHELTER_DED | REG-273.9-d-6-ii]. Every paragraph \
 that states an amount needs at least one citation. Use only ids that appear in the tool output.
 4. Cite, in the same paragraph, the line that shows each amount you state. For the monthly \
 allotment, cite the last benefit line.
-5. Do not use the words eligible, ineligible or qualify, and do not say whether anyone can get \
-SNAP: the calculator's status is a calculation, not a determination. Do not give legal advice. \
-Never suggest lowering a benefit. Describe the formula with words such as "subtracts" rather \
-than "reduces". If the question asks what could change the amount, say that an advocate or \
-caseworker should review the facts.
+5. Do not use the words eligible, ineligible, qualify, approved, denied or entitled, and do not \
+say whether anyone can get SNAP: the calculator's status is a calculation, not a \
+determination. Do not give legal advice. Never suggest lowering a benefit. Describe the \
+formula with words such as "subtracts" rather than "reduces". If the question asks what could \
+change the amount, say that an advocate or caseworker should review the facts.
 6. Answer in plain language, in a few short paragraphs and no more than 200 words. No headings."""
 
 LINE_ID = re.compile(r"\b(?:SNAP|ROUND)\.[A-Z0-9_]+\b")
@@ -99,22 +99,44 @@ CITATION = re.compile(
 )
 _NUMBER = r"(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?!\d|,\d)"
 # "$706.00", "$ 706" and "706 dollars" / "706 USD" are all amounts the check must see.
+# A minus sign (or the typographic one) before an amount is kept, so "-$673.00" is not $673.00.
 AMOUNTS = (
-    re.compile(r"\$\s?" + _NUMBER),
-    re.compile(r"\b" + _NUMBER + r"\s*(?:dollars?|USD|usd|bucks)\b"),
+    re.compile(r"([-\u2212]?)\$\s?" + _NUMBER),
+    re.compile(r"([-\u2212]?)\b" + _NUMBER + r"\s*(?:dollars?|USD|usd|bucks)\b"),
+)
+# Amounts the check cannot compare are never let through: other currencies and spelled-out sums.
+UNCHECKABLE_AMOUNT = re.compile(
+    r"[\u20ac\u00a3\u00a5]|\b(?:EUR|GBP)\b|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|"
+    r"eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|"
+    r"thousand)\b[\w\s-]{0,40}\b(?:dollars?|cents?|bucks)\b",
+    re.IGNORECASE,
 )
 NOTE_NUMBER = re.compile(r"\b\d+\b(?!%)")
 # Any talk of eligibility reads as a determination; the model is told not to use these words.
 ELIGIBILITY = re.compile(r"\b(?:eligib\w*|ineligib\w*|qualif\w*)", re.IGNORECASE)
+# Nor may it announce any other case decision the calculator cannot make.
+DECISION = re.compile(
+    r"\b(?:approv\w*|den(?:y|ies|ied|ial)\w*|entitle\w*|award\w*|terminat\w*|sanction\w*)",
+    re.IGNORECASE,
+)
 _LESS = r"(?:lower\w*|reduc\w*|decreas\w*|cut\w*)"
 _HOW = (
     r"(?:should|could|can|may|might|would|recommend\w*|suggest\w*|advis\w*|consider\w*|"
     r"ask\w*|request\w*|report\w*|try|need\w* to)"
 )
+_BENEFIT = r"(?:benefit|allotment|snap)s?"
+_WHOSE = r"(?:the|a|your|their|his|her|its|this|that|the household's|this household's)"
 LOWERING = re.compile(
-    rf"\b{_HOW}\b[^.\n]{{0,80}}\b{_LESS}\b[^.\n]{{0,40}}\b(?:benefit|allotment)s?\b"
-    rf"|\b(?:benefit|allotment)s?\b[^.\n]{{0,40}}\b{_HOW}\s+(?:be\s+)?{_LESS}\b",
-    re.IGNORECASE,
+    # "you could reduce the allotment", "the benefit should be lowered"
+    rf"\b{_HOW}\b[^.\n]{{0,80}}\b{_LESS}\b[^.\n]{{0,40}}\b{_BENEFIT}\b"
+    rf"|\b{_BENEFIT}\b[^.\n]{{0,40}}\b{_HOW}\s+(?:be\s+)?{_LESS}\b"
+    # "to lower your benefit, ...", "lower your allotment by ..."
+    rf"|\bto\s+{_LESS}\s+(?:{_WHOSE}\s+)?(?:\w+\s+)?{_BENEFIT}\b"
+    rf"|\b{_LESS}\s+(?:your|their|his|her|its|the household's|this household's)\s+"
+    rf"(?:\w+\s+)?{_BENEFIT}\b"
+    # an imperative at the start of a sentence: "Lower the allotment by ..."
+    rf"|(?:^|[.!?]\s+){_LESS}\s+{_WHOSE}\s+(?:\w+\s+)?{_BENEFIT}\b",
+    re.IGNORECASE | re.MULTILINE,
 )
 
 
@@ -193,7 +215,8 @@ def tool_payload(result: Result) -> tuple[dict[str, Any], Supports]:
     lines = []
     for line in result.lines:
         amounts = supports.setdefault((line.id, line.excerpt_id), set())
-        amounts.add(abs(line.amount_cents))
+        # A deduction may be stated as "$706.00" or, as the tool shows it, "-$706.00".
+        amounts.update({line.amount_cents, abs(line.amount_cents)})
         if line.kind == "benefit" and result.allotment_cents is not None:
             amounts.add(result.allotment_cents)
         lines.append(
@@ -277,6 +300,8 @@ def verify(text: str, seen: _Seen, tool_calls: int) -> AskResponse:
     for excerpt_id in EXCERPT_ID.findall(text):
         if excerpt_id not in seen.excerpts:
             return unverified(f"{excerpt_id} is not in the calculator's output")
+    if UNCHECKABLE_AMOUNT.search(text):
+        return unverified("it states an amount that is not in dollars and cents figures")
     for paragraph in text.splitlines():
         cited: set[int] = set()
         for pair in CITATION.findall(paragraph):
@@ -290,6 +315,8 @@ def verify(text: str, seen: _Seen, tool_calls: int) -> AskResponse:
                 return unverified(f"{stated} is not an amount of the line cited beside it")
     if ELIGIBILITY.search(text):
         return unverified("it speaks of eligibility, which is a determination")
+    if DECISION.search(text):
+        return unverified("it announces a case decision")
     if LOWERING.search(text):
         return unverified("it suggests lowering a benefit")
     citations: list[Citation] = []
@@ -315,12 +342,14 @@ def _amounts(paragraph: str) -> list[tuple[str, int | None]]:
     found: dict[int, tuple[str, int | None]] = {}
     for pattern in AMOUNTS:
         for match in pattern.finditer(paragraph):
-            decimals = match.group(2) or ""
+            decimals = match.group(3) or ""
             cents = None
             if len(decimals) <= 2:
-                whole = int(match.group(1).replace(",", ""))
+                whole = int(match.group(2).replace(",", ""))
                 cents = whole * 100 + int(decimals.ljust(2, "0"))
-            found.setdefault(match.start(1), (match.group(0).strip(), cents))
+                if match.group(1):
+                    cents = -cents
+            found.setdefault(match.start(2), (match.group(0).strip(), cents))
     return [found[start] for start in sorted(found)]
 
 

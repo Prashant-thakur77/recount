@@ -25,3 +25,18 @@ Command: `qodo review --base origin/t/48-reliability --ticket <issue> --context-
 | Finding (loop 2) | Fix |
 |---|---|
 | Household details reach the model provider (recommended) | The tool result now carries only the calculation (status, allotment, lines with their notes). The household's raw inputs are no longer copied into it. Test checks no `household` block and no `categorically_eligible` field reach the model |
+
+Before loop 3 the base branch `t/48-reliability` moved (lookback state-machine commits), so the branch was rebased onto it.
+
+| Loop | Result |
+|---|---|
+| 3 | 5 new, 1 still open, 0 resolved |
+
+| Finding (loop 3) | Outcome |
+|---|---|
+| Forged approvals can close appeals (action required, `lookback/state_machine.py`) | Not this branch's change: the review compared against a base that had moved on, so the base's new GitHub checks showed up as removed. Resolved by rebasing onto the current `origin/t/48-reliability`; this branch does not touch `lookback/` |
+| Household details reach the model provider (still open) | Already fixed in loop 2 (the tool result no longer carries the household); the review re-reported it at the old line. Recorded as the known re-attribution stall |
+| Lowering advice can pass unflagged (recommended) | The check now also catches "to lower your benefit", "lower your allotment" and a sentence-initial imperative ("Lower the allotment ..."), while "applied to lower net income" and "lower net income means a higher benefit" still pass. Tests both ways |
+| Spelled-out dollar amounts go unchecked (recommended) | A minus sign is now kept ("-$673.00" no longer matches $673.00; "-$706.00" matches the shelter line as the tool shows it). Other currency symbols and spelled-out sums decline. Tests added |
+| Unfounded case decisions can be shown (recommended) | Decision words (approved, denied, denial, entitled, award, terminated, sanction) now decline, and the prompt tells the model not to use them. Tests added |
+| Rejected questions can tax the server (recommended) | The process ceiling is checked before a caller is recorded, so a rejected caller is never added, and the stale-caller sweep runs at most once a minute. Test added |

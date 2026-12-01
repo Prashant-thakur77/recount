@@ -50,6 +50,7 @@ class _Limiter:
         self.per_caller = per_caller
         self._all: deque[float] = deque()
         self._callers: dict[str, deque[float]] = {}
+        self._swept: float | None = None
         self._lock = threading.Lock()
 
     @staticmethod
@@ -61,21 +62,34 @@ class _Limiter:
         now = time.monotonic()
         with self._lock:
             self._expire(self._all, now)
-            if len(self._callers) > MAX_TRACKED_CALLERS:
-                for name in [n for n, t in self._callers.items() if not t or now - t[-1] >= 60]:
-                    del self._callers[name]
-            mine = self._callers.setdefault(caller, deque())
-            self._expire(mine, now)
-            if len(mine) >= self.per_caller or len(self._all) >= self.total:
-                return False
+            if len(self._all) >= self.total:
+                return False  # checked first: a rejected caller is never added to the map
+            mine = self._callers.get(caller)
+            if mine is not None:
+                self._expire(mine, now)
+                if len(mine) >= self.per_caller:
+                    return False
+            if mine is None:
+                if len(self._callers) >= MAX_TRACKED_CALLERS:
+                    self._sweep(now)
+                mine = self._callers.setdefault(caller, deque())
             mine.append(now)
             self._all.append(now)
             return True
+
+    def _sweep(self, now: float) -> None:
+        """Forget callers with nothing in the last minute, at most once a minute."""
+        if self._swept is not None and now - self._swept < 60:
+            return
+        self._swept = now
+        for name in [n for n, t in self._callers.items() if not t or now - t[-1] >= 60]:
+            del self._callers[name]
 
     def reset(self) -> None:
         with self._lock:
             self._all.clear()
             self._callers.clear()
+            self._swept = None
 
 
 limiter = _Limiter(ASKS_PER_MINUTE, ASKS_PER_CALLER_PER_MINUTE)

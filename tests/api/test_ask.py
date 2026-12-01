@@ -189,6 +189,13 @@ MAXIMUM = "[SNAP.MAX_ALLOTMENT | REG-273.10-e-4-ii]"
         (f"You should ask to lower the allotment {SHELTER}.", "lowering"),
         (f"Reporting a change could reduce the allotment {SHELTER}.", "lowering"),
         (f"The allotment could be lowered if costs fall {SHELTER}.", "lowering"),
+        (f"To lower your benefit, report more costs {SHELTER}.", "lowering"),
+        (f"Lower the allotment by reporting a change {SHELTER}.", "lowering"),
+        (f"The agency has approved this household {SHELTER}.", "case decision"),
+        (f"A denial would follow {SHELTER}.", "case decision"),
+        (f"The allotment is -$673.00 {NET_30}.", "-$673.00"),
+        (f"The deduction is seven hundred six dollars {SHELTER}.", "not in dollars and cents"),
+        (f"The deduction is \u20ac706.00 {SHELTER}.", "not in dollars and cents"),
         ("", "empty"),
     ],
 )  # fmt: skip
@@ -206,7 +213,9 @@ def test_amounts_of_the_cited_lines_and_their_notes_are_allowed() -> None:
         f"Gross income is $1,779.00 {GROSS}.\n"
         f"Half of income, $577.00, is subtracted from costs of $1,283.00 {SHELTER}.\n"
         f"The calculator subtracts 30% of net income, $135.00, from the maximum of $808.00, "
-        f"and each dollar of net income reduces the allotment {NET_30} {MAXIMUM}."
+        f"and each dollar of net income reduces the allotment {NET_30} {MAXIMUM}.\n"
+        f"The shelter deduction, shown as -$706.00, is applied to lower net income, so a lower "
+        f"net income means a higher benefit {SHELTER}."
     )
     client = FakeClient(_message(_tool()), _message(_text(answer)))
     assert ask("Why?", HOUSEHOLD, OPTIONS, client).status == "answered"
@@ -381,3 +390,10 @@ def test_a_question_without_a_household_is_declined_without_the_model(
     assert response.status_code == 200
     assert response.json()["reason"] == "no_household"
     assert all(not client.requests for client in fake)
+
+
+def test_rejected_callers_are_not_tracked() -> None:
+    limiter = ask_route._Limiter(total=2, per_caller=1)
+    assert limiter.allow("a") and limiter.allow("b")
+    assert not limiter.allow("c")  # the process ceiling: c is turned away before it is recorded
+    assert set(limiter._callers) == {"a", "b"}
