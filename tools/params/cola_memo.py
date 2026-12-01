@@ -141,8 +141,33 @@ def income_table(pages: list[Page], heading: str, title: str) -> dict[str, Any]:
     }
 
 
-def allotment_table(pages: list[Page], heading: str, areas: tuple[str, ...]) -> dict[str, Any]:
+# Each printed allotment table and its columns, as (area key, printed column heading).
+ALLOTMENT_TABLES: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
+    ("Maximum SNAP Allotments for 48 States and D.C.", (("contiguous", "48 States and D.C."),)),
+    ("Maximum SNAP Allotments for Guam", (("guam", "Guam"),)),
+    ("Maximum SNAP Allotments for U.S. Virgin Islands", (("virgin_islands", "Virgin Islands"),)),
+    (
+        "Maximum SNAP Allotments for Alaska",
+        (
+            ("alaska_urban", "Alaska (Urban)"),
+            ("alaska_rural_1", "Alaska (Rural 1)"),
+            ("alaska_rural_2", "Alaska (Rural 2)"),
+        ),
+    ),
+    ("Maximum SNAP Allotments for Hawaii", (("hawaii", "Hawaii"),)),
+)
+
+
+def allotment_table(
+    pages: list[Page], heading: str, columns_spec: tuple[tuple[str, str], ...]
+) -> dict[str, Any]:
     page, start = _find(pages, heading)
+    expected_header = "Household Size " + " ".join(label for _, label in columns_spec)
+    if page.lines[start + 1] != expected_header:
+        raise MemoParseError(
+            f"{heading}: column header {page.lines[start + 1]!r} is not {expected_header!r}"
+        )
+    areas = tuple(area for area, _ in columns_spec)
     columns, index = _size_rows(page, start, len(areas))
     increments = caps = None
     through_size = cap_from_size = None
@@ -307,23 +332,8 @@ def build(pdf: Path = MEMO, meta_path: Path = SOURCE_META) -> dict[str, Any]:
     pages = read_pages(pdf, meta)
 
     allotments: dict[str, Any] = {}
-    allotments.update(
-        allotment_table(pages, "Maximum SNAP Allotments for 48 States and D.C.", ("contiguous",))
-    )
-    allotments.update(allotment_table(pages, "Maximum SNAP Allotments for Guam", ("guam",)))
-    allotments.update(
-        allotment_table(
-            pages, "Maximum SNAP Allotments for U.S. Virgin Islands", ("virgin_islands",)
-        )
-    )
-    allotments.update(
-        allotment_table(
-            pages,
-            "Maximum SNAP Allotments for Alaska",
-            ("alaska_urban", "alaska_rural_1", "alaska_rural_2"),
-        )
-    )
-    allotments.update(allotment_table(pages, "Maximum SNAP Allotments for Hawaii", ("hawaii",)))
+    for heading, columns_spec in ALLOTMENT_TABLES:
+        allotments.update(allotment_table(pages, heading, columns_spec))
 
     return {
         "schema_version": 1,

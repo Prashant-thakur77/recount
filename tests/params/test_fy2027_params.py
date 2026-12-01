@@ -32,7 +32,7 @@ def params() -> dict[str, Any]:
 def validator() -> Draft202012Validator:
     schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
     Draft202012Validator.check_schema(schema)
-    return Draft202012Validator(schema)
+    return Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
 
 
 def _printed(cents: int) -> str:
@@ -134,6 +134,15 @@ ALLOTMENT_BLOCKS = {
     "Maximum SNAP Allotments for Alaska": ("alaska_urban", "alaska_rural_1", "alaska_rural_2"),
     "Maximum SNAP Allotments for Hawaii": ("hawaii",),
 }
+ALLOTMENT_HEADERS = {
+    "Maximum SNAP Allotments for 48 States and D.C.": "Household Size 48 States and D.C.",
+    "Maximum SNAP Allotments for Guam": "Household Size Guam",
+    "Maximum SNAP Allotments for U.S. Virgin Islands": "Household Size Virgin Islands",
+    "Maximum SNAP Allotments for Alaska": (
+        "Household Size Alaska (Urban) Alaska (Rural 1) Alaska (Rural 2)"
+    ),
+    "Maximum SNAP Allotments for Hawaii": "Household Size Hawaii",
+}
 
 
 @pytest.mark.parametrize("heading", list(ALLOTMENT_BLOCKS))
@@ -145,6 +154,7 @@ def test_allotment_rows_are_printed_on_the_cited_page(
     pages = {a["source"]["page"] for a in areas}
     assert len(pages) == 1, f"areas of one printed table cite different pages: {pages}"
     block = _block(page_lines[pages.pop()], heading, 12)
+    assert block[1] == ALLOTMENT_HEADERS[heading]
     for size in range(8):
         assert _row(str(size + 1), [a["by_size"][size] for a in areas]) in block
     per_person = " ".join(f"{_printed(a['each_additional'])} per additional person" for a in areas)
@@ -456,3 +466,23 @@ def test_guam_and_virgin_islands_read_the_shared_printed_column(params: dict[str
             assert areas[area]["printed_column"] == "48 States, D.C., Guam, Virgin Islands", name
             assert areas[area]["by_size"] == areas["contiguous"]["by_size"], (name, area)
             assert areas[area]["each_additional"] == areas["contiguous"]["each_additional"]
+
+
+def test_schema_rejects_an_impossible_date(
+    params: dict[str, Any], validator: Draft202012Validator
+) -> None:
+    bad = copy.deepcopy(params)
+    bad["sources"]["USDA-COLA-FY2027"]["retrieved"] = "2026-02-31"
+    assert any("is not a 'date'" in m for m in _errors(validator, bad))
+
+
+def test_parser_refuses_reordered_alaska_columns() -> None:
+    lines = ["Maximum SNAP Allotments for Alaska",
+             "Household Size Alaska (Rural 1) Alaska (Urban) Alaska (Rural 2)",
+             *(f"{n} ${n}0 ${n}1 ${n}2" for n in range(1, 9)),
+             "9-17 $1 per additional person $2 per additional person $3 per additional person",
+             "18+ $4 $5 $6"]  # fmt: skip
+    with pytest.raises(cola_memo.MemoParseError, match="column header"):
+        cola_memo.allotment_table(
+            [_page(lines)], "Maximum SNAP Allotments for Alaska", cola_memo.ALLOTMENT_TABLES[3][1]
+        )
