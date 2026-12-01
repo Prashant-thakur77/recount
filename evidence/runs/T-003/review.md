@@ -62,3 +62,5 @@ The PR review of `3ab402d` (full repository, PDF included) completed with CI gre
 | A wrong fiscal year passes validation | `validate_params` requires `effective_from` = 1 October of the prior year and `effective_to` = 30 September of `fiscal_year`; one test per field |
 
 Local review of these fixes (loop 9): 0 new; only the two artifacts above still listed.
+
+Second PR review (`a831a9b`): one finding, "Malformed files crash the validator". Fixed: `validate_params` takes any JSON value and never raises, the date check runs only for an in-range non-bool year, and the CLI reports unreadable JSON. Tests cover each malformed shape. Local loop 10: 0 new.

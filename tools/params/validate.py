@@ -32,8 +32,11 @@ def _walk(node: Any, path: str = "$") -> Iterator[tuple[str, Any]]:
         yield path, node
 
 
-def validate_params(data: dict[str, Any], schema_path: Path = SCHEMA) -> list[str]:
-    """Every problem with the parameter file; an empty list means it is valid."""
+def validate_params(data: Any, schema_path: Path = SCHEMA) -> list[str]:
+    """Every problem with the parameter file; an empty list means it is valid.
+
+    Any JSON value is accepted and reported on; nothing here raises on malformed input.
+    """
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
     errors = [
@@ -43,8 +46,11 @@ def validate_params(data: dict[str, Any], schema_path: Path = SCHEMA) -> list[st
     errors += [f"{path}: {value!r} is a float; money must be integer cents"
                for path, value in _walk(data) if isinstance(value, float)]  # fmt: skip
 
+    if not isinstance(data, dict):
+        return errors
     year = data.get("fiscal_year")
-    if isinstance(year, int):
+    # bool is a subclass of int in Python, and dates need a year inside the schema's range.
+    if isinstance(year, int) and not isinstance(year, bool) and 2000 <= year <= 2100:
         expected = {
             "effective_from": dt.date(year - 1, 10, 1).isoformat(),
             "effective_to": dt.date(year, 9, 30).isoformat(),
@@ -59,7 +65,10 @@ def main(argv: list[str] | None = None) -> int:
     paths = [Path(arg) for arg in (argv if argv is not None else sys.argv[1:])]
     failed = 0
     for path in paths:
-        problems = validate_params(json.loads(path.read_text(encoding="utf-8")))
+        try:
+            problems = validate_params(json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            problems = [f"cannot read: {exc}"]
         print(f"{path}: {'ok' if not problems else f'{len(problems)} problem(s)'}")
         for problem in problems:
             print(f"  {problem}")

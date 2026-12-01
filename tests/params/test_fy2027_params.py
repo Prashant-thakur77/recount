@@ -512,3 +512,18 @@ def test_full_validation_rejects_a_mismatched_fiscal_year(
     bad = copy.deepcopy(params)
     bad[field] = value
     assert any("does not match fiscal year" in e for e in validate_params(bad))
+
+
+@pytest.mark.parametrize(
+    "data", [[], "text", 7, None, {"fiscal_year": True}, {"fiscal_year": 10000}, {}]
+)
+def test_full_validation_reports_malformed_input_without_raising(data: Any) -> None:
+    assert validate_params(data)
+
+
+def test_validator_cli_reports_unreadable_json(tmp_path: Path) -> None:
+    from tools.params.validate import main
+
+    broken = tmp_path / "broken.json"
+    broken.write_text("{not json", encoding="utf-8")
+    assert main([str(broken)]) == 1
