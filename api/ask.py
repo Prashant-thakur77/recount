@@ -213,11 +213,15 @@ def tool_payload(result: Result) -> tuple[dict[str, Any], Supports]:
     """
     supports: Supports = {}
     lines = []
+    # The allotment is the outcome of the last benefit step only (the minimum top-up, the floor,
+    # or 30% of net income), never of the maximum allotment that comes before it.
+    benefit_lines = [line for line in result.lines if line.kind == "benefit"]
+    last_benefit = benefit_lines[-1] if benefit_lines else None
     for line in result.lines:
         amounts = supports.setdefault((line.id, line.excerpt_id), set())
         # A deduction may be stated as "$706.00" or, as the tool shows it, "-$706.00".
         amounts.update({line.amount_cents, abs(line.amount_cents)})
-        if line.kind == "benefit" and result.allotment_cents is not None:
+        if line is last_benefit and result.allotment_cents is not None:
             amounts.add(result.allotment_cents)
         lines.append(
             {

@@ -182,6 +182,7 @@ MAXIMUM = "[SNAP.MAX_ALLOTMENT | REG-273.10-e-4-ii]"
         (f"Net income is $448.00 {NET_INCOME}.\nThe maximum is $808.00.", "has no citation"),
         # A real amount, but not of the line cited beside it.
         (f"30% of net income is $706.00 {NET_30}.", "not an amount of the line cited"),
+        (f"The monthly amount is $673.00 {MAXIMUM}.", "not an amount of the line cited"),
         (f"See {SHELTER} and REG-273.17-a.", "REG-273.17-a"),
         (f"You are eligible for $673.00 {NET_30}.", "eligibility"),
         (f"The household does not qualify {SHELTER}.", "eligibility"),

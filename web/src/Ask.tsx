@@ -23,6 +23,7 @@ export function Ask({ request }: { request: Request }) {
   const key = typeof request === "string" ? request : JSON.stringify(request);
   useEffect(() => {
     latest.current += 1;
+    setProblem(null);
     setOutcome(null);
     setBusy(false);
     setActive(null);
@@ -73,6 +74,7 @@ export function Ask({ request }: { request: Request }) {
             onChange={(e) => {
               // An answer belongs to the question it was asked for: editing retires it too.
               latest.current += 1;
+              setProblem(null);
               setOutcome(null);
               setBusy(false);
               setActive(null);

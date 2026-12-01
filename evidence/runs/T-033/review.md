@@ -40,3 +40,13 @@ Before loop 3 the base branch `t/48-reliability` moved (lookback state-machine c
 | Spelled-out dollar amounts go unchecked (recommended) | A minus sign is now kept ("-$673.00" no longer matches $673.00; "-$706.00" matches the shelter line as the tool shows it). Other currency symbols and spelled-out sums decline. Tests added |
 | Unfounded case decisions can be shown (recommended) | Decision words (approved, denied, denial, entitled, award, terminated, sanction) now decline, and the prompt tells the model not to use them. Tests added |
 | Rejected questions can tax the server (recommended) | The process ceiling is checked before a caller is recorded, so a rejected caller is never added, and the stale-caller sweep runs at most once a minute. Test added |
+
+| Loop | Result |
+|---|---|
+| 4 | 2 new, 1 still open, 5 resolved |
+
+| Finding (loop 4) | Outcome |
+|---|---|
+| Answers can cite the wrong benefit line (recommended) | The allotment is now an amount of the last benefit line only (the minimum top-up, the floor or 30% of net income), not of the maximum allotment. Test: "$673.00" cited to `SNAP.MAX_ALLOTMENT` declines |
+| Corrected inputs retain a false warning (informational) | Editing the household or the question clears the warning. Playwright test added |
+| Household details reach the model provider (still open) | Same stale re-attribution as loop 3: `tool_payload()` has not copied the household since loop 2 (`grep model_dump api/ask.py` finds nothing). Left for the PR review to confirm |

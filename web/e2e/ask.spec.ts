@@ -137,3 +137,11 @@ test("an answer still in flight never appears under an edited question", async (
   await page.waitForTimeout(300); // give React time to show the stale answer, if it would
   await expect(page.getByTestId("ask-declined")).toHaveCount(0);
 });
+
+test("a warning about an empty question goes once the question is typed", async ({ page }) => {
+  await loadCbpp(page);
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Type a question first.");
+  await page.getByLabel("Your question").fill("Why?");
+  await expect(page.getByText("Type a question first.")).toHaveCount(0);
+});
