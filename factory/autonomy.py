@@ -178,9 +178,10 @@ def _never(value: Any) -> bool:
 
 
 def _newly_ignores_errors(old: Any, new: Any) -> bool:
-    """`continue-on-error` may now be on where it was certainly off before. An expression counts
-    as possibly on, since it can evaluate to true."""
-    return _never(old) and not _never(new)
+    """`continue-on-error` changed to a value that may be on. An expression counts as possibly
+    on, since it can evaluate to true, so any change away from a certainly-off value, or from
+    one expression to another, is caught."""
+    return old != new and not _never(new)
 
 
 def _step_key(step: Mapping[str, Any]) -> str:

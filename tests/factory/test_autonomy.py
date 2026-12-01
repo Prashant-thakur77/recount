@@ -323,6 +323,8 @@ def test_an_action_that_loses_its_sha_pin_is_weaker() -> None:
         ("false", "${{ github.event_name == 'push' }}", True),
         ("${{ false }}", "false", False),
         ("true", "true", False),
+        ("${{ github.event_name == 'push' }}", "true", True),
+        ("true", "false", False),
     ],
 )
 def test_continue_on_error_expressions(old: str, new: str, weaker: bool) -> None:
