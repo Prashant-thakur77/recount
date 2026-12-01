@@ -6,6 +6,7 @@ Everything above the `needs the oracle` section runs without the oracle installe
 from __future__ import annotations
 
 import ast
+import json
 import math
 import tomllib
 from pathlib import Path
@@ -42,6 +43,8 @@ from tools.compare_engines import golden_records
 from tools.corpus import corpus
 
 ROOT = Path(__file__).resolve().parents[2]
+RESULTS = ROOT / "evals" / "results" / "e2.json"
+DISAGREEMENTS = ROOT / "evals" / "disagreements.md"
 
 
 def _household(**fields: Any) -> Household:
@@ -328,6 +331,19 @@ def test_the_oracle_is_only_in_its_own_dependency_group() -> None:
     assert [d for d in groups["oracle"] if d.startswith("policyengine-us")]
     others = [d for group, deps in groups.items() if group != "oracle" for d in deps]
     assert not [d for d in others if "policyengine" in d]
+
+
+# --- the published results ----------------------------------------------------------------------
+
+
+def test_every_engine_oracle_class_in_the_results_is_triaged_in_disagreements_md() -> None:
+    results = json.loads(RESULTS.read_text(encoding="utf-8"))
+    triaged = DISAGREEMENTS.read_text(encoding="utf-8")
+    for name, stats in results["engine_oracle_classes"].items():
+        assert not name.startswith("unexplained"), f"{stats['rows']} rows are unexplained"
+        assert f"`{name}`" in triaged, f"class not triaged in disagreements.md: {name}"
+    assert results["results"]["golden"]["engine_reference"]["agreement_rate"] == 1.0
+    assert results["results"]["corpus"]["engine_reference"]["agreement_rate"] == 1.0
 
 
 # --- needs the oracle (skipped when the oracle group is not installed) --------------------------

@@ -827,7 +827,11 @@ def evaluate(seed: int, count: int) -> dict[str, Any]:
             why = triage(household, options, results[key], row)
             stats = classes.setdefault(why, ClassStats())
             stats.add(population, mine, oracle)
-            if len(stats.examples) < 3 or (population == "golden" and len(stats.examples) < 5):
+            first_status_change = mine["status"] != oracle["status"] and not any(
+                example["engine"]["status"] != example["oracle"]["status"]
+                for example in stats.examples
+            )
+            if len(stats.examples) < 3 or population == "golden" or first_status_change:
                 stats.examples.append(_example(key, record, results[key], row))
         report[population] = {name: pair.report() for name, pair in pairs.items()}
         report[population]["engine_inconclusive_reasons"] = dict(inconclusive.most_common())

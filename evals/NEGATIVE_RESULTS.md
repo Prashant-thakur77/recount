@@ -29,3 +29,14 @@ What the engine does not reproduce, from `evals/results/e1.json` (E1, USDA SNAP 
 ## What this does not show
 
 - E1 compares the engine with USDA's *constructed* benefit, which applies USDA's own conventions (whole dollars, rounding the earned deduction down). It does not show either one is what each State actually issued: `RAWBEN` differs from `FSBEN` in many units, and that is the QC error-rate story, not an engine check.
+
+## E2: the engine against an independent open-source oracle (FY2027)
+
+From `evals/results/e2.json` (`make e2`, oracle `policyengine-us` 2.157.1, January 2027). Triage: `evals/disagreements.md`.
+
+- The engine and the TypeScript reference agree on every household (golden 18 of 18, corpus 10,120 of 10,120). The oracle does not: **engine vs oracle agreement is 95.269%** of 7,715 compared corpus households (365 disagree) and 15 of 16 compared golden households (G06 disagrees).
+- No target was set for the oracle, and none is claimed met. Every one of the 366 disagreements is explained by a mechanism checked on its row; none is an engine arithmetic bug.
+- **The engine can under-pay a homeless household that also has shelter costs.** With the homeless flag set it ignores shelter costs, while 7 CFR 273.9(d)(6)(i) lets the household claim them if higher and verified. The oracle pays more on 98 such rows (up to $701 a month) and finds 3 of them eligible where the engine does not. Recorded as a candidate ticket for a human, not fixed here.
+- **The engine pays $205.66 of homeless deduction with no shelter costs entered** (40 rows, including golden G06); the oracle requires costs above zero. A difference in what the flag means, kept and reported.
+- 224 rows differ by $1 because the engine rounds each step to whole dollars and the oracle rounds once; 4 more by $1 because the oracle rounds sub-cent net income to the cent first.
+- 2,405 corpus households are INCONCLUSIVE in the engine and are not compared at all.
