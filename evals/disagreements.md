@@ -1,6 +1,6 @@
 # E2 disagreements: engine and reference vs the open-source oracle
 
-Every number here is copied from `evals/results/e2.json`, produced by `make e2` (ticket T-027). Rerunning `make e2` regenerates that file byte for byte: the corpus is seeded and its SHA-256 is recorded in the file.
+Every number here is copied from `evals/results/e2.json`, produced by `make e2` (ticket T-027). Rerunning `make e2` with the same Python and oracle versions (both recorded in the file) regenerates it byte for byte: the corpus is seeded and its SHA-256 is recorded too.
 
 - **Oracle:** `policyengine-us` 2.157.1 (on `policyengine-core` 3.39.0), installed only in the `oracle` dependency group. Nothing under `engine/`, `api/` or `lookback/` imports it (a test checks).
 - **Month simulated:** January 2027 (FY2027). **States:** the 48 States and D.C. are simulated as Florida, whose options in the oracle match Recount's federal defaults (checked on every run: no standard medical deduction, child support as a deduction, no mandatory standard utility allowance, homeless deduction available, no State formula). Alaska, Hawaii, Guam and the Virgin Islands are simulated as themselves, with the SNAP region (including the Alaska tier) set from Recount's area.
@@ -151,7 +151,8 @@ The oracle's excess shelter deduction is $1,564.51 ($2,648.79 - half of $2,168.5
 
 ## Engine bugs, oracle bugs and candidate tickets
 
-- **Engine bugs found: none.** Every disagreement is a modelling difference whose mechanism reproduces the oracle's result exactly.
+- **Engine arithmetic bugs found: none.** Every disagreement has a mechanism that reproduces the oracle's result exactly, and the engine computes what its inputs say on every row.
+- **But one engine behaviour can under-pay, and it may be a bug:** class 2 (and the 21 class 4 rows with shelter costs). Whether it is an engine bug or a modelling difference depends on what the `homeless_shelter_deduction` input is meant to mean, which is a product decision for a human. It is labelled a modelling difference here only because the engine follows its documented input contract; it is raised as the candidate ticket below and must not be read as cleared.
 - **Oracle bugs found: none.**
 - **Candidate engine ticket (needs a human decision, `engine/` only, not in this PR):** *Homeless households with higher shelter costs.* When `homeless_shelter_deduction` is true and `shelter_costs_cents` is above zero, the engine ignores the costs. 7 CFR 273.9(d)(6)(i) lets the household claim actual costs instead "if actual costs are higher and verified". On 98 rows (77 in class 2 and the 21 class 4 rows with shelter costs) the excess shelter deduction would pay more, by up to $701 a month, and on 3 rows it changes ineligible to eligible. Options for the human: return INCONCLUSIVE with the reason "verified actual shelter costs may give a higher deduction (7 CFR 273.9(d)(6)(i))", or add an input for verified costs and take the higher deduction. Either is favour-only. It does not reduce any benefit.
 
