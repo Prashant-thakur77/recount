@@ -1,0 +1,19 @@
+sections:
+  '273.10':
+    api_url: https://www.ecfr.gov/api/versioner/v1/full/2026-11-01/title-7.xml?part=273&section=273.10
+    ecfr_date: '2026-11-01'
+    file: 273.10.xml
+    reader_url: https://www.ecfr.gov/current/title-7/section-273.10
+    retrieved: '2026-12-01'
+  '273.17':
+    api_url: https://www.ecfr.gov/api/versioner/v1/full/2026-11-01/title-7.xml?part=273&section=273.17
+    ecfr_date: '2026-11-01'
+    file: 273.17.xml
+    reader_url: https://www.ecfr.gov/current/title-7/section-273.17
+    retrieved: '2026-12-01'
+  '273.9':
+    api_url: https://www.ecfr.gov/api/versioner/v1/full/2026-11-01/title-7.xml?part=273&section=273.9
+    ecfr_date: '2026-11-01'
+    file: 273.9.xml
+    reader_url: https://www.ecfr.gov/current/title-7/section-273.9
+    retrieved: '2026-12-01'
