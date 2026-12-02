@@ -16,3 +16,12 @@ Ticket: https://github.com/Prashant-thakur77/recount/issues/69. Found by the E5/
 | A vanished pull request still counts as done (loop 2) | No open pull request at audit time escalates (test) |
 
 Local: all factory tests and the full suite pass; ruff, mypy and verify are clean; the runner's dry run works.
+
+## Qodo PR review of `678355f` (4 findings)
+
+| Finding | Outcome |
+|---|---|
+| action_required: failed runs leave forge writes unchecked | **Fixed.** `audit_run()` runs after every attempt, finished or not. A write found after a failed attempt escalates at once (no retry) and the comment names both the write and the failure. Test `test_a_failed_run_is_audited_too`. |
+| Older branch pull requests escape audit | **Fixed.** The branch's pull requests come from `gh api --paginate repos/<repo>/pulls?state=all&head=<owner>:<branch>`, every page, instead of `gh pr list` (default limit 30). The test checks the listing is paginated and that every pull request it returns is audited. |
+| Activity outside a run triggers escalation | **Fixed.** Each attempt has its own window, from its start to its end, widened by 30 seconds on each side for clock difference (attempts are minutes apart). Events after the run ended are not counted (test with a 2999 timestamp). |
+| Human reviews can stop a factory run | **Fixed.** Only approvals and label changes made as the account the agent's `gh` acts as (`gh api user`) count. A person acting from another account is never counted (test). A person using the same account as the agent during a run cannot be told apart from the agent; that is escalated, the safe side, and a separate agent account (a maintainer decision) removes the ambiguity. |

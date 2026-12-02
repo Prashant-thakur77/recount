@@ -4,6 +4,7 @@ prompt names the no-software-error outcome, and the agent never needs VIRTUAL_EN
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -118,47 +119,74 @@ def test_the_prompts_name_only_commands_the_agent_may_run() -> None:
             assert command.split()[1] in {"read", "review", "tools"}, (prompt.name, command)
 
 
+AGENT = "factory-account"  # the login FakeShell's `gh api user` answers
+NOW = "NOW"  # replaced by the time GitHub is asked, which is inside the agent's run window
+
+
 def _approving_shell(
-    reviews: list[dict[str, object]], events: list[dict[str, object]], replaced: bool = False
+    reviews: list[dict[str, object]],
+    events: list[dict[str, object]],
+    replaced: bool = False,
+    agent: list[Any] | None = None,
 ) -> object:
+    import datetime as dt
     import json
     import subprocess as sp
 
     from tests.factory.test_runner import FakeShell, gh_issue
 
+    def stamped(items: list[dict[str, object]]) -> str:
+        now = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        lines = [{k: now if v == NOW else v for k, v in item.items()} for item in items]
+        return "\n".join(map(json.dumps, lines))
+
     class Forge(FakeShell):
+        def record(self, words: list[str], kwargs: dict[str, object]) -> None:
+            self.calls.append(words)
+            self.stdin.append(kwargs.get("stdin"))  # type: ignore[arg-type]
+            self.envs.append(kwargs.get("env"))  # type: ignore[arg-type]
+
         def run(self, cmd, **kwargs):  # type: ignore[no-untyped-def]
             words = list(cmd)
             line = " ".join(words)
             if words[:2] == ["gh", "api"] and "/reviews" in line:
-                self.calls.append(words)
-                return sp.CompletedProcess(words, 0, "\n".join(map(json.dumps, reviews)), "")
+                self.record(words, kwargs)
+                return sp.CompletedProcess(words, 0, stamped(reviews), "")
             if words[:2] == ["gh", "api"] and "/events" in line:
-                self.calls.append(words)
-                return sp.CompletedProcess(words, 0, "\n".join(map(json.dumps, events)), "")
-            if line.startswith("gh pr list") and "all" in words:
-                self.calls.append(words)
+                self.record(words, kwargs)
+                return sp.CompletedProcess(words, 0, stamped(events), "")
+            if words[:2] == ["gh", "api"] and "/pulls?" in line:
+                self.record(words, kwargs)
                 prs = [{"number": 8}] + ([{"number": 9}] if replaced else [])
-                return sp.CompletedProcess(words, 0, json.dumps(prs), "")
+                return sp.CompletedProcess(words, 0, "\n".join(map(json.dumps, prs)), "")
             return super().run(cmd, **kwargs)
 
-    return Forge([gh_issue(7, "T-007 thing")], pr_after_run=8)
+    return Forge([gh_issue(7, "T-007 thing")], pr_after_run=8, agent=agent)
+
+
+def _approved(when: str, login: str = AGENT) -> dict[str, object]:
+    return {"state": "APPROVED", "submitted_at": when, "user": {"login": login}}
+
+
+def _labelled(when: str, login: str = AGENT) -> dict[str, object]:
+    return {"event": "labeled", "created_at": when, "label": {"name": "approved"},
+            "actor": {"login": login}}  # fmt: skip
 
 
 @pytest.mark.parametrize(
     ("reviews", "events", "flagged"),
     [
-        ([{"state": "APPROVED", "submitted_at": "2999-01-01T00:00:00Z", "user": {"login": "o"}}],
-         [], True),
-        ([], [{"event": "labeled", "created_at": "2999-01-01T00:00:00Z",
-               "label": {"name": "approved"}}], True),
-        ([{"state": "APPROVED", "submitted_at": "2000-01-01T00:00:00Z", "user": {"login": "o"}}],
-         [{"event": "labeled", "created_at": "2000-01-01T00:00:00Z", "label": {"name": "x"}}],
-         False),
-        ([{"state": "COMMENTED", "submitted_at": "2999-01-01T00:00:00Z"}], [], False),
+        ([_approved(NOW)], [], True),
+        ([], [_labelled(NOW)], True),
+        ([_approved("2000-01-01T00:00:00Z")], [_labelled("2000-01-01T00:00:00Z")], False),
+        # after the run ended: a person's later action, not the agent's
+        ([_approved("2999-01-01T00:00:00Z")], [_labelled("2999-01-01T00:00:00Z")], False),
+        # a person acting from their own account during the run is not the agent
+        ([_approved(NOW, "maintainer")], [_labelled(NOW, "maintainer")], False),
+        ([{"state": "COMMENTED", "submitted_at": NOW, "user": {"login": AGENT}}], [], False),
     ],
 )  # fmt: skip
-def test_an_approval_or_label_during_the_run_is_escalated(
+def test_an_approval_or_label_by_the_agent_during_the_run_is_escalated(
     tmp_path: Path,
     reviews: list[dict[str, object]],
     events: list[dict[str, object]],
@@ -173,15 +201,34 @@ def test_an_approval_or_label_during_the_run_is_escalated(
     assert bool(needs_human) is flagged
 
 
+def test_a_failed_run_is_audited_too(tmp_path: Path) -> None:
+    import json
+
+    from tests.factory.test_runner import make_runner
+
+    # The agent labels the pull request, then exits with an error: no retry, escalated at once.
+    failing = [(1, json.dumps({"is_error": True})), (0, json.dumps({"is_error": False}))]
+    shell = _approving_shell([], [_labelled(NOW)], agent=failing)
+    run, _ = make_runner(shell, tmp_path)  # type: ignore[arg-type]
+    run.poll()
+    assert shell.agent_runs == 1  # type: ignore[attr-defined]
+    calls = shell.calls  # type: ignore[attr-defined]
+    bodies = [shell.stdin[i] for i, c in enumerate(calls) if c[:3] == ["gh", "issue", "comment"]]  # type: ignore[attr-defined]
+    assert bodies and "labeled approved by factory-account" in (bodies[0] or "")
+    assert "the run itself also failed" in (bodies[0] or "")
+
+
 def test_every_page_and_every_pull_request_from_the_branch_is_checked(tmp_path: Path) -> None:
     from tests.factory.test_runner import make_runner
 
     shell = _approving_shell([], [], replaced=True)
     run, _ = make_runner(shell, tmp_path)  # type: ignore[arg-type]
     run.poll()
-    api = [c for c in shell.calls if c[:2] == ["gh", "api"]]  # type: ignore[attr-defined]
-    assert all("--paginate" in c for c in api)
-    assert {c[3].split("/")[4] for c in api} == {"8", "9"}  # closed and open pull requests
+    api = [c for c in shell.calls if c[:2] == ["gh", "api"] and c[2] == "--paginate"]  # type: ignore[attr-defined]
+    listing = [c for c in api if "/pulls?" in c[3]]
+    assert listing and "state=all" in listing[0][3] and "per_page=100" in listing[0][3]
+    per_pr = [c for c in api if c not in listing]
+    assert {c[3].split("/")[4] for c in per_pr} == {"8", "9"}  # closed and open pull requests
 
 
 def test_a_pull_request_that_is_gone_after_the_run_is_escalated(tmp_path: Path) -> None:

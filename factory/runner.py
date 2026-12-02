@@ -57,6 +57,16 @@ RETRY_LIMIT = 2
 AGENT_TIMEOUT_SECONDS = 3600
 POLL_SECONDS = 300
 LIST_LIMIT = 1000
+# GitHub's clock and ours can differ by a few seconds; an attempt's audit window is widened by
+# this much on each side (attempts are minutes apart, so it never reaches the previous one).
+AUDIT_MARGIN = dt.timedelta(seconds=30)
+
+
+def _stamp(moment: dt.datetime) -> str:
+    """UTC in GitHub's timestamp format, which sorts as text."""
+    return moment.astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 OUTPUT_TAIL = 1500
 
 # Tools the headless agent may use without a prompt, and tools it may never use. The deny list
@@ -363,6 +373,8 @@ def _tail(text: str) -> str:
 
 
 class Runner:
+    _login: str | None = None  # the GitHub account gh acts as, looked up once
+
     def __init__(
         self,
         repo: str,
@@ -457,42 +469,74 @@ class Runner:
 
     def _paged(self, path: str) -> list[dict[str, Any]]:
         """Every item of a GitHub list endpoint, across all pages (one JSON object per line)."""
-        out = self._read(["gh", "api", "--paginate", f"{path}?per_page=100", "--jq", ".[]"])
+        page = f"{path}{'&' if '?' in path else '?'}per_page=100"
+        out = self._read(["gh", "api", "--paginate", page, "--jq", ".[]"])
         return [json.loads(line) for line in out.splitlines() if line.strip()]
 
     def branch_prs(self, branch: str) -> list[int]:
-        """Every pull request from the branch, open or closed."""
-        data = self._read_json(
-            [
-                "gh", "pr", "list", "--repo", self.repo, "--state", "all",
-                "--head", branch, "--json", "number",
-            ]
-        )  # fmt: skip
-        return [int(item["number"]) for item in data or []]
+        """Every pull request from the branch, open or closed, across all pages."""
+        owner = self.repo.split("/")[0]
+        pulls = self._paged(f"repos/{self.repo}/pulls?state=all&head={owner}:{branch}")
+        return [int(item["number"]) for item in pulls]
 
-    def forge_writes(self, branch: str, since: str) -> list[str]:
-        """Approvals and label changes since `since` (UTC, GitHub's format) on any pull request
-        from the branch, including one the agent closed and replaced.
+    def agent_login(self) -> str:
+        """The GitHub account the agent's gh calls act as: the runner's own credentials."""
+        if self._login is None:
+            login = self._read(["gh", "api", "user", "--jq", ".login"]).strip()
+            if not login:
+                raise RuntimeError("gh api user returned no login")
+            self._login = login
+        return self._login
+
+    def forge_writes(self, branch: str, since: str, until: str) -> list[str]:
+        """Approvals and label changes made as the agent's account between `since` and `until`
+        (UTC, GitHub's format) on any pull request from the branch, including one the agent
+        closed and replaced.
 
         The git, gh and qodo wrappers stop mistakes, not a determined agent: code the agent runs
         (a test, a make recipe) can call the real tools by path. So after each run the runner
         also asks GitHub what actually happened. The agent never needs to approve or label.
+        A person acting from another account is never counted. A person acting from the same
+        account as the agent during the run cannot be told apart from it, so that is escalated:
+        the safe side (a separate agent account removes the ambiguity).
         """
+        login = self.agent_login()
+
+        def during(stamp: object) -> bool:
+            return isinstance(stamp, str) and since <= stamp <= until
+
+        def by_agent(item: dict[str, Any], key: str) -> bool:
+            return (item.get(key) or {}).get("login") == login
+
         found: list[str] = []
         for pr in self.branch_prs(branch):
             for review in self._paged(f"repos/{self.repo}/pulls/{pr}/reviews"):
                 if (
                     review.get("state") == "APPROVED"
-                    and (review.get("submitted_at") or "") >= since
+                    and during(review.get("submitted_at"))
+                    and by_agent(review, "user")
                 ):
-                    found.append(f"#{pr} approved by {(review.get('user') or {}).get('login')}")
+                    found.append(f"#{pr} approved by {login}")
             for event in self._paged(f"repos/{self.repo}/issues/{pr}/events"):
                 if (
                     event.get("event") in {"labeled", "unlabeled"}
-                    and (event.get("created_at") or "") >= since
+                    and during(event.get("created_at"))
+                    and by_agent(event, "actor")
                 ):
-                    found.append(f"#{pr} {event['event']} {(event.get('label') or {}).get('name')}")
+                    label = (event.get("label") or {}).get("name")
+                    found.append(f"#{pr} {event['event']} {label} by {login}")
         return found
+
+    def audit_run(self, branch: str, since: str, until: str, finished: bool) -> list[str]:
+        """What the agent wrote to GitHub that only a person may write, checked after every
+        attempt, finished or not; a finished one must also leave its pull request open."""
+        try:
+            writes = self.forge_writes(branch, since, until)
+            if finished and self.pr_for_branch(branch) is None:
+                writes.append("no open pull request from the branch after the run")
+        except (RuntimeError, OSError, ValueError) as exc:
+            writes = [f"could not check the pull request on GitHub: {exc}"]
+        return writes
 
     def labels_now(self, issue: Issue) -> frozenset[str]:
         data = self._read_json(
@@ -531,7 +575,6 @@ class Runner:
             return False
 
         last_error = ""
-        started = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         for attempt in range(1, RETRY_LIMIT + 1):
             text = build_prompt(issue, branch, self.base, attempt, last_error)
             if self.dry_run:
@@ -542,25 +585,24 @@ class Runner:
                 self.log("  would then require an open pull request from the branch")
                 self.log(f"  after {RETRY_LIMIT} failed runs: would add {NEEDS_HUMAN} and comment")
                 return True
+            since = _stamp(dt.datetime.now(dt.UTC) - AUDIT_MARGIN)
             try:
                 last_error = self.run_agent(text, path, branch)
             except (RuntimeError, OSError) as exc:
                 last_error = f"{type(exc).__name__}: {exc}"
+            until = _stamp(dt.datetime.now(dt.UTC) + AUDIT_MARGIN)
+            writes = self.audit_run(branch, since, until, finished=not last_error)
+            if writes:
+                blocker = (
+                    "approvals or labels appeared on the pull request during the agent's "
+                    "run, which only a person may add: " + "; ".join(writes)
+                )
+                if last_error:
+                    blocker += f" (the run itself also failed: {last_error})"
+                self.escalate(issue, branch, path, blocker, runs=attempt)
+                return False
             if not last_error:
                 self.log(f"  #{issue.number}: pull request open from {branch}")
-                try:
-                    writes = self.forge_writes(branch, started)
-                    if self.pr_for_branch(branch) is None:
-                        writes.append("no open pull request from the branch after the run")
-                except (RuntimeError, OSError, ValueError) as exc:
-                    writes = [f"could not check the pull request on GitHub: {exc}"]
-                if writes:
-                    blocker = (
-                        "approvals or labels appeared on the pull request during the agent's "
-                        "run, which only a person may add: " + "; ".join(writes)
-                    )
-                    self.escalate(issue, branch, path, blocker, runs=attempt)
-                    return False
                 return True
             self.log(f"  run {attempt} of {RETRY_LIMIT} did not finish: {last_error}")
             if self.agent_stopped(issue):

@@ -103,6 +103,8 @@ class FakeShell(runner.Shell):
             return subprocess.CompletedProcess(words, 0 if self.branch_exists else 1, "", "")
         if words[:2] == ["git", "-C"] and "rev-parse" in words:
             return subprocess.CompletedProcess(words, 0, self.worktree_head + "\n", "")
+        if words[:3] == ["gh", "api", "user"]:
+            return subprocess.CompletedProcess(words, 0, "factory-account\n", "")
         if words[0] == "claude":
             self.agent_runs += 1
             outcome = self.agent.pop(0) if self.agent else (0, json.dumps({"is_error": False}))
