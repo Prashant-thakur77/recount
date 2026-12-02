@@ -57,3 +57,9 @@ The two informational findings stay with the maintainer.
 | remediation: changing a voice can leave old takes (reference identified by its first 4 KiB) | **Fixed.** `tts_takes.py` records the whole reference file's sha256 per line and `takes_check.py` treats a take as stale when it differs. Test first (red commit `a14c5f5`): `test_a_replaced_voice_reference_makes_its_takes_stale`. The local report was backfilled with the hashes of the unchanged reference clips; no take is stale. |
 
 Two informational findings stay with the maintainer.
+
+## Qodo PR review of ffe713c (PR #75, 1 new finding)
+
+| Finding | Outcome |
+|---|---|
+| remediation: supplied caption timings are overwritten (`--asr` without a film hash was re-transcribed and replaced) | **Fixed.** Word timings passed with `--asr` are the caller's and are used as given, as a plain list or a cache file, and never rewritten; only the default cache is tied to the film it was transcribed from. Checked by burning captions with a supplied 555-word list: 533 word events placed and the list file unchanged (same md5). |

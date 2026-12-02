@@ -234,10 +234,13 @@ def main():
     fixes = [tuple(f.split("=>", 1)) for f in a.fix]
     cues = read_srt(a.cues, fixes)
     asr_path = a.asr or os.path.splitext(a.out)[0] + ".asr.json"
-    # the cache names the film it came from: timings from an earlier render must never be reused
+    # word timings passed with --asr are the caller's and used as given (a plain list or a cache
+    # file); the default cache names the film it came from and is redone for a different render
     film_sha = hashlib.sha256(open(a.film, "rb").read()).hexdigest()
     cached = json.load(open(asr_path)) if os.path.exists(asr_path) else None
-    if isinstance(cached, dict) and cached.get("film_sha256") == film_sha:
+    if a.asr and cached is not None:
+        asr = cached["words"] if isinstance(cached, dict) else cached
+    elif isinstance(cached, dict) and cached.get("film_sha256") == film_sha:
         asr = cached["words"]
     else:
         asr = transcribe(a.film)
