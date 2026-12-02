@@ -1,0 +1,133 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Cap,Inter,64,&H00D4EA5E,&H00FFFFFF,&H66000000,&H80000000,-1,0,0,0,100,100,0,0,1,3,2,2,120,120,110,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:02.65,Cap,,0,0,0,,{\k72}A {\k56}retiree {\k18}wins {\k18}a {\k20}food {\k28}benefit {\k38}appeal.
+Dialogue: 0,0:00:03.04,0:00:05.55,Cap,,0,0,0,,{\k4}The {\k24}agency {\k30}had {\k18}paid {\k74}$216 {\k62}a {\k24}month,
+Dialogue: 0,0:00:05.64,0:00:06.67,Cap,,0,0,0,,{\k26}not {\k62}$217.
+Dialogue: 0,0:00:07.46,0:00:08.99,Cap,,0,0,0,,{\k34}The {\k20}judge {\k36}orders {\k18}it {\k14}to {\k16}pay
+Dialogue: 0,0:00:08.84,0:00:09.61,Cap,,0,0,0,,{\k22}back {\k40}$7.
+Dialogue: 0,0:00:10.32,0:00:11.51,Cap,,0,0,0,,{\k52}Case {\k52}closed.
+Dialogue: 0,0:00:12.46,0:00:13.85,Cap,,0,0,0,,{\k20}Recount {\k22}works {\k18}a {\k26}benefit {\k26}out {\k12}to
+Dialogue: 0,0:00:13.70,0:00:14.15,Cap,,0,0,0,,{\k12}the {\k18}cent,
+Dialogue: 0,0:00:14.36,0:00:15.95,Cap,,0,0,0,,{\k14}and {\k24}every {\k24}line {\k26}quotes {\k22}the {\k34}regulation
+Dialogue: 0,0:00:15.80,0:00:16.53,Cap,,0,0,0,,{\k26}it {\k32}applies.
+Dialogue: 0,0:00:17.36,0:00:19.09,Cap,,0,0,0,,{\k8}The {\k22}rule {\k42}says {\k10}round {\k34}once.
+Dialogue: 0,0:00:19.28,0:00:20.61,Cap,,0,0,0,,{\k10}The {\k24}old {\k24}code {\k32}rounded {\k28}twice,
+Dialogue: 0,0:00:20.46,0:00:21.63,Cap,,0,0,0,,{\k38}and {\k22}lost {\k20}a {\k22}dollar.
+Dialogue: 0,0:00:22.40,0:00:23.07,Cap,,0,0,0,,{\k52}Usually,
+Dialogue: 0,0:00:23.18,0:00:24.19,Cap,,0,0,0,,{\k38}that's {\k12}where {\k10}it {\k26}ends.
+Dialogue: 0,0:00:24.44,0:00:26.77,Cap,,0,0,0,,{\k14}The {\k28}same {\k24}bug {\k24}keeps {\k56}under-paying {\k44}everyone {\k28}else,
+Dialogue: 0,0:00:26.84,0:00:28.35,Cap,,0,0,0,,{\k18}and {\k24}almost {\k50}nobody {\k44}appeals.
+Dialogue: 0,0:00:28.98,0:00:30.01,Cap,,0,0,0,,{\k30}We {\k36}measured {\k22}it.
+Dialogue: 0,0:00:30.16,0:00:31.75,Cap,,0,0,0,,{\k20}Fixing {\k44}only {\k18}the {\k20}3 {\k26}people {\k16}who
+Dialogue: 0,0:00:31.60,0:00:35.89,Cap,,0,0,0,,{\k34}appealed {\k24}reached {\k38}3 {\k14}of {\k174}13,358 {\k74}under-paid {\k56}households.
+Dialogue: 0,0:00:36.76,0:00:38.27,Cap,,0,0,0,,{\k1}And {\k24}lost {\k42}benefits {\k24}can {\k12}be {\k34}restored
+Dialogue: 0,0:00:38.12,0:00:39.89,Cap,,0,0,0,,{\k32}for {\k32}12 {\k32}months {\k32}at {\k34}most.
+Dialogue: 0,0:00:40.28,0:00:41.71,Cap,,0,0,0,,{\k20}Every {\k20}month {\k18}of {\k22}waiting {\k28}is {\k20}money
+Dialogue: 0,0:00:41.56,0:00:42.61,Cap,,0,0,0,,{\k32}gone {\k30}for {\k28}good.
+Dialogue: 0,0:00:43.54,0:00:45.01,Cap,,0,0,0,,{\k14}Recount {\k22}turns {\k14}a {\k30}single {\k28}appeal {\k24}win
+Dialogue: 0,0:00:44.86,0:00:46.33,Cap,,0,0,0,,{\k26}into {\k20}a {\k14}fix {\k34}for {\k38}everyone.
+Dialogue: 0,0:00:46.52,0:00:47.73,Cap,,0,0,0,,{\k8}It {\k12}is {\k14}a {\k28}software {\k44}factory,
+Dialogue: 0,0:00:47.90,0:00:49.31,Cap,,0,0,0,,{\k16}and {\k16}Qodo {\k26}checks {\k34}every {\k34}step.
+Dialogue: 0,0:00:50.14,0:00:51.61,Cap,,0,0,0,,{\k26}The {\k30}decision {\k36}becomes {\k18}a {\k22}ticket,
+Dialogue: 0,0:00:51.78,0:00:53.33,Cap,,0,0,0,,{\k20}with {\k30}numbered {\k46}acceptance {\k44}criteria.
+Dialogue: 0,0:00:54.04,0:00:56.47,Cap,,0,0,0,,{\k52}The {\k52}factory's {\k30}agent {\k44}writes {\k24}the {\k26}failing
+Dialogue: 0,0:00:56.32,0:00:57.03,Cap,,0,0,0,,{\k20}test {\k36}first,
+Dialogue: 0,0:00:57.08,0:00:58.03,Cap,,0,0,0,,{\k14}and {\k16}pushes {\k22}it {\k28}alone.
+Dialogue: 0,0:00:58.48,0:00:59.21,Cap,,0,0,0,,{\k1}CI {\k28}turns {\k30}red:
+Dialogue: 0,0:00:59.30,0:01:00.11,Cap,,0,0,0,,{\k10}a {\k18}dollar {\k38}short.
+Dialogue: 0,0:01:01.24,0:01:01.77,Cap,,0,0,0,,{\k2}Then {\k14}the {\k22}fix.
+Dialogue: 0,0:01:02.18,0:01:03.41,Cap,,0,0,0,,{\k12}Qodo {\k26}reviews {\k18}it {\k22}before {\k14}the {\k16}pull
+Dialogue: 0,0:01:03.26,0:01:04.05,Cap,,0,0,0,,{\k28}request {\k36}exists,
+Dialogue: 0,0:01:04.24,0:01:05.61,Cap,,0,0,0,,{\k14}and {\k22}again {\k22}on {\k10}the {\k16}pull {\k38}request.
+Dialogue: 0,0:01:06.26,0:01:07.79,Cap,,0,0,0,,{\k44}Qodo {\k26}catches {\k28}real {\k40}holes.
+Dialogue: 0,0:01:08.02,0:01:08.43,Cap,,0,0,0,,{\k26}Here,
+Dialogue: 0,0:01:08.58,0:01:10.43,Cap,,0,0,0,,{\k24}one {\k32}merged {\k28}pull {\k30}request {\k20}could {\k36}unlock
+Dialogue: 0,0:01:10.28,0:01:11.63,Cap,,0,0,0,,{\k36}remedies {\k24}while {\k10}the {\k22}other {\k20}half {\k8}of
+Dialogue: 0,0:01:11.48,0:01:12.61,Cap,,0,0,0,,{\k14}the {\k14}fix {\k16}was {\k20}still {\k34}open.
+Dialogue: 0,0:01:12.98,0:01:13.27,Cap,,0,0,0,,{\k14}Fixed,
+Dialogue: 0,0:01:13.12,0:01:13.93,Cap,,0,0,0,,{\k24}with {\k12}a {\k30}test.
+Dialogue: 0,0:01:14.84,0:01:15.83,Cap,,0,0,0,,{\k28}A {\k26}second {\k30}engine,
+Dialogue: 0,0:01:15.96,0:01:17.25,Cap,,0,0,0,,{\k16}written {\k40}separately {\k26}in {\k32}TypeScript,
+Dialogue: 0,0:01:17.40,0:01:18.53,Cap,,0,0,0,,{\k16}must {\k32}agree {\k20}to {\k14}the {\k16}cent.
+Dialogue: 0,0:01:18.80,0:01:21.31,Cap,,0,0,0,,{\k22}On {\k146}10,138 {\k68}households,
+Dialogue: 0,0:01:21.48,0:01:22.01,Cap,,0,0,0,,{\k10}it {\k28}does.
+Dialogue: 0,0:01:22.60,0:01:24.39,Cap,,0,0,0,,{\k56}The {\k30}agent {\k36}cannot {\k42}merge.
+Dialogue: 0,0:01:24.74,0:01:25.71,Cap,,0,0,0,,{\k6}When {\k12}it {\k18}tried {\k14}to {\k16}mark {\k16}the
+Dialogue: 0,0:01:25.56,0:01:26.43,Cap,,0,0,0,,{\k30}appeal {\k42}merged,
+Dialogue: 0,0:01:26.64,0:01:27.69,Cap,,0,0,0,,{\k4}the {\k22}state {\k28}machine {\k36}refused,
+Dialogue: 0,0:01:27.54,0:01:29.09,Cap,,0,0,0,,{\k34}and {\k20}wrote {\k14}the {\k34}refusal {\k22}to {\k16}a
+Dialogue: 0,0:01:28.94,0:01:30.03,Cap,,0,0,0,,{\k58}hash-chained {\k36}ledger.
+Dialogue: 0,0:01:30.64,0:01:31.79,Cap,,0,0,0,,{\k10}Only {\k20}a {\k24}person {\k46}merges,
+Dialogue: 0,0:01:31.98,0:01:33.55,Cap,,0,0,0,,{\k12}and {\k24}GitHub {\k34}must {\k44}confirm {\k28}who.
+Dialogue: 0,0:01:34.32,0:01:35.89,Cap,,0,0,0,,{\k16}Then {\k14}the {\k32}question {\k28}nobody {\k52}asks:
+Dialogue: 0,0:01:36.12,0:01:36.69,Cap,,0,0,0,,{\k14}who {\k28}else?
+Dialogue: 0,0:01:37.46,0:01:39.07,Cap,,0,0,0,,{\k28}Recount {\k38}replays {\k20}over {\k24}half {\k14}a {\k22}million
+Dialogue: 0,0:01:38.92,0:01:40.11,Cap,,0,0,0,,{\k30}past {\k32}monthly {\k42}payments,
+Dialogue: 0,0:01:40.20,0:01:41.45,Cap,,0,0,0,,{\k18}with {\k14}the {\k20}fixed {\k30}engine {\k18}and {\k10}the
+Dialogue: 0,0:01:41.30,0:01:42.75,Cap,,0,0,0,,{\k20}second {\k32}engine {\k24}side {\k16}by {\k38}side.
+Dialogue: 0,0:01:43.56,0:01:46.63,Cap,,0,0,0,,{\k106}4,203 {\k72}other {\k40}households {\k26}were {\k48}under-paid
+Dialogue: 0,0:01:46.48,0:01:47.47,Cap,,0,0,0,,{\k20}by {\k14}the {\k24}same {\k26}bug.
+Dialogue: 0,0:01:47.32,0:01:49.53,Cap,,0,0,0,,{\k206}$30,526,
+Dialogue: 0,0:01:49.38,0:01:51.59,Cap,,0,0,0,,{\k128}proposed {\k34}back {\k18}to {\k26}them,
+Dialogue: 0,0:01:51.60,0:01:53.63,Cap,,0,0,0,,{\k24}each {\k44}inside {\k22}its {\k48}12-month {\k50}window.
+Dialogue: 0,0:01:54.64,0:01:55.89,Cap,,0,0,0,,{\k2}This {\k24}run {\k20}is {\k12}a {\k28}preview {\k24}on
+Dialogue: 0,0:01:55.74,0:01:57.13,Cap,,0,0,0,,{\k40}simulated {\k38}payment {\k46}history.
+Dialogue: 0,0:01:57.38,0:01:58.93,Cap,,0,0,0,,{\k22}Remedies {\k12}are {\k28}proposed {\k36}only {\k26}after {\k16}a
+Dialogue: 0,0:01:58.78,0:01:59.93,Cap,,0,0,0,,{\k24}person {\k40}merges {\k14}the {\k22}fix.
+Dialogue: 0,0:02:00.76,0:02:01.89,Cap,,0,0,0,,{\k10}And {\k10}it {\k16}only {\k30}pays {\k32}out.
+Dialogue: 0,0:02:02.16,0:02:03.91,Cap,,0,0,0,,{\k16}Nothing {\k20}in {\k30}Recount {\k22}can {\k24}lower {\k14}a {\k34}benefit,
+Dialogue: 0,0:02:03.92,0:02:05.35,Cap,,0,0,0,,{\k20}create {\k16}a {\k14}debt {\k12}or {\k20}close {\k16}a {\k22}case.
+Dialogue: 0,0:02:05.58,0:02:07.83,Cap,,0,0,0,,{\k28}Unclear {\k26}cases {\k24}go {\k10}to {\k14}a {\k62}caseworker, {\k30}untouched.
+Dialogue: 0,0:02:09.00,0:02:10.57,Cap,,0,0,0,,{\k16}Why {\k20}not {\k16}just {\k28}ask {\k14}a {\k20}chat {\k28}model?
+Dialogue: 0,0:02:10.42,0:02:12.97,Cap,,0,0,0,,{\k52}On {\k46}200 {\k28}real {\k38}cases {\k2}it {\k38}matched
+Dialogue: 0,0:02:12.82,0:02:15.31,Cap,,0,0,0,,{\k84}USDA {\k100}87% {\k12}of {\k12}the {\k26}time,
+Dialogue: 0,0:02:15.16,0:02:17.71,Cap,,0,0,0,,{\k40}and {\k22}missed {\k26}by {\k14}up {\k78}to {\k60}$365.
+Dialogue: 0,0:02:18.90,0:02:20.73,Cap,,0,0,0,,{\k58}Recount {\k20}matched {\k90}96%,
+Dialogue: 0,0:02:20.58,0:02:22.71,Cap,,0,0,0,,{\k36}and {\k40}never {\k30}missed {\k22}by {\k14}more {\k16}than {\k40}$3.
+Dialogue: 0,0:02:24.06,0:02:26.43,Cap,,0,0,0,,{\k60}Against {\k60}USDA's {\k20}own {\k58}calculations {\k24}for
+Dialogue: 0,0:02:26.28,0:02:28.79,Cap,,0,0,0,,{\k152}44,275 {\k84}households,
+Dialogue: 0,0:02:29.08,0:02:31.69,Cap,,0,0,0,,{\k16}Recount {\k40}matches {\k16}to {\k14}the {\k14}cent {\k146}96.37%
+Dialogue: 0,0:02:31.54,0:02:32.19,Cap,,0,0,0,,{\k12}of {\k10}the {\k28}time.
+Dialogue: 0,0:02:32.76,0:02:34.19,Cap,,0,0,0,,{\k18}Its {\k20}first {\k24}run {\k20}missed {\k18}the {\k28}target,
+Dialogue: 0,0:02:34.04,0:02:36.27,Cap,,0,0,0,,{\k44}at {\k164}91.72%.
+Dialogue: 0,0:02:36.12,0:02:37.45,Cap,,0,0,0,,{\k50}That {\k16}miss {\k16}is {\k36}published,
+Dialogue: 0,0:02:37.60,0:02:38.55,Cap,,0,0,0,,{\k10}and {\k8}it {\k10}is {\k20}how {\k18}this {\k14}bug
+Dialogue: 0,0:02:38.40,0:02:39.03,Cap,,0,0,0,,{\k16}was {\k32}found.
+Dialogue: 0,0:02:39.52,0:02:41.75,Cap,,0,0,0,,{\k56}And {\k16}on {\k26}bugs {\k24}we {\k28}planted {\k58}ourselves,
+Dialogue: 0,0:02:42.18,0:02:44.33,Cap,,0,0,0,,{\k4}the {\k32}lookback {\k28}found {\k38}every {\k50}under-paid {\k48}household:
+Dialogue: 0,0:02:44.18,0:02:48.67,Cap,,0,0,0,,{\k208}13,358 {\k50}of {\k176}13,358.
+Dialogue: 0,0:02:49.46,0:02:50.51,Cap,,0,0,0,,{\k50}Under {\k20}the {\k20}hood:
+Dialogue: 0,0:02:50.72,0:02:52.15,Cap,,0,0,0,,{\k4}the {\k28}factory {\k26}runner {\k22}works {\k26}one {\k22}ticket
+Dialogue: 0,0:02:52.00,0:02:52.77,Cap,,0,0,0,,{\k18}at {\k12}a {\k32}time,
+Dialogue: 0,0:02:52.84,0:02:53.35,Cap,,0,0,0,,{\k18}with {\k18}git,
+Dialogue: 0,0:02:53.42,0:02:55.31,Cap,,0,0,0,,{\k32}GitHub {\k20}and {\k24}Qodo {\k34}behind {\k18}a {\k16}guard
+Dialogue: 0,0:02:55.16,0:02:56.49,Cap,,0,0,0,,{\k20}that {\k34}refuses {\k64}merges.
+Dialogue: 0,0:02:57.30,0:02:58.23,Cap,,0,0,0,,{\k12}Then {\k24}Qodo {\k42}reviews,
+Dialogue: 0,0:02:58.08,0:03:00.01,Cap,,0,0,0,,{\k60}locally {\k26}and {\k12}on {\k24}every {\k18}pull {\k38}request.
+Dialogue: 0,0:03:00.56,0:03:02.67,Cap,,0,0,0,,{\k20}CI {\k40}checks {\k28}benefit {\k44}changes {\k8}and {\k20}red
+Dialogue: 0,0:03:02.52,0:03:03.31,Cap,,0,0,0,,{\k34}before {\k30}green.
+Dialogue: 0,0:03:03.75,0:03:05.71,Cap,,0,0,0,,{\k29}The {\k32}lookback {\k26}runs {\k30}each {\k32}tagged {\k32}engine
+Dialogue: 0,0:03:05.56,0:03:08.31,Cap,,0,0,0,,{\k28}release {\k22}on {\k72}USDA's {\k16}public {\k78}quality-control {\k44}records,
+Dialogue: 0,0:03:08.48,0:03:09.97,Cap,,0,0,0,,{\k6}and {\k28}every {\k22}step {\k24}lands {\k20}on {\k12}the {\k22}ledger.
+Dialogue: 0,0:03:10.86,0:03:12.95,Cap,,0,0,0,,{\k1}The {\k22}app {\k22}is {\k78}FastAPI {\k42}and {\k30}React,
+Dialogue: 0,0:03:12.80,0:03:14.41,Cap,,0,0,0,,{\k44}on {\k50}AWS {\k52}Lambda.
+Dialogue: 0,0:03:15.10,0:03:16.25,Cap,,0,0,0,,{\k22}What {\k20}makes {\k22}it {\k36}different?
+Dialogue: 0,0:03:17.06,0:03:19.55,Cap,,0,0,0,,{\k30}A {\k22}winning {\k40}appeal {\k48}becomes {\k20}a {\k28}failing {\k46}test.
+Dialogue: 0,0:03:20.18,0:03:22.03,Cap,,0,0,0,,{\k32}Two {\k46}engines {\k40}agree {\k20}to {\k12}the {\k20}cent.
+Dialogue: 0,0:03:22.58,0:03:24.11,Cap,,0,0,0,,{\k28}The {\k30}lookback {\k32}finds {\k48}everyone,
+Dialogue: 0,0:03:24.18,0:03:25.61,Cap,,0,0,0,,{\k26}and {\k28}only {\k26}ever {\k20}pays {\k28}out.
+Dialogue: 0,0:03:26.16,0:03:27.63,Cap,,0,0,0,,{\k42}Every {\k26}step {\k14}is {\k14}on {\k12}a {\k24}ledger,
+Dialogue: 0,0:03:27.72,0:03:28.69,Cap,,0,0,0,,{\k30}checked {\k24}by {\k28}Qodo.
+Dialogue: 0,0:03:29.56,0:03:30.21,Cap,,0,0,0,,{\k50}Recount.
+Dialogue: 0,0:03:30.46,0:03:31.09,Cap,,0,0,0,,{\k26}One {\k22}win,
+Dialogue: 0,0:03:31.26,0:03:32.15,Cap,,0,0,0,,{\k6}and {\k20}everyone {\k24}is {\k24}found.
+Dialogue: 0,0:03:32.50,0:03:33.17,Cap,,0,0,0,,{\k14}Try {\k10}it {\k28}live.

@@ -1,0 +1,51 @@
+{
+  "mutant": "B6",
+  "title": "Standard deduction looked up for one person fewer than the unit size",
+  "buggy_release": "mutant B6 on engine-v0.2.0",
+  "fixed_release": "engine-v0.2.0",
+  "appeal": {
+    "unit": "QC24-10489-8644",
+    "record": "QC24-10489-8644/2023-10",
+    "issued_cents": 127900,
+    "ordered_cents": 129400,
+    "bisect": [
+      "engine-v0.2.0",
+      "mutant B6 on engine-v0.2.0"
+    ],
+    "first_release_with_the_wrong_amount": "mutant B6 on engine-v0.2.0"
+  },
+  "determinations": 531372,
+  "window": {
+    "anchor_date": "2024-10-15",
+    "rule": "REG-273.17-b",
+    "months": 12
+  },
+  "outside_window": 0,
+  "classes": {
+    "UNCHANGED": 479845,
+    "UNDERPAID": 51455,
+    "INCONCLUSIVE": 72
+  },
+  "remedy_rows": 51455,
+  "households_with_remedies": 4363,
+  "remedy_total_cents": 41749400,
+  "caseworker_queue_rows": 0,
+  "disagreement_rows": 0,
+  "envelope_refusals": 0,
+  "negative_remedies": 0,
+  "adverse_actions": 0,
+  "remedies_csv_sha256": "c9c1fdf3e03090a485b4c22adaa11517ce97b7f3c13e19706ce24d2294894ba9",
+  "issued_history_rows_sha256": "5fb5c805bcdb73142fced68c46dd26405a65b7d0a4ffbc2143927bec7cb6ab92",
+  "review_files_sha256": {
+    "caseworker-queue.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "inconclusive.json": "e76ce8302c4183ac8e9864296b4ecbc75a16d7146c98923cc69b5f33461144e1",
+    "disagreements.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+  },
+  "ledger": {
+    "entries": 102984,
+    "head_hash": "4bdc7d6472bde3bac4b0c0472dc43b604743d4b68752cd3d53bfe4e2438bbb9c",
+    "sha256": "7db669fc1a3fa4b71f19d4f26c673e30779b87cd6f7c2c8a87d99e2031a24ffa",
+    "verified": true,
+    "kept_at": "data/lookback/e3/e3-r1/B6/ledger.jsonl"
+  }
+}

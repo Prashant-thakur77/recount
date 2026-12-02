@@ -1,0 +1,33 @@
+$ python -m factory.runner --dry-run --once
+# run 2026-12-01T21:32:29Z on branch t/29-factory-runner at aa9d3ca, against the live repository. One issue title naming a third-party project is shortened to its SPEC wording ("open-source oracle"); every other line is verbatim
+DRY RUN: 21 open issue(s) labelled ready-for-agent in Prashant-thakur77/recount
+  #1 T-001 Repo bootstrap: skip (open pull request #3)
+  #2 T-002 Regulation registry from eCFR: skip (open pull request #4)
+  #5 T-003 FY2027 parameters from the USDA COLA memo: skip (open pull request #6)
+  #7 T-004 Engine v0: allotment with cited explanation: skip (open pull request #8)
+  #9 T-005 Independent TypeScript reference engine: skip (open pull request #10)
+  #11 T-007 API: calc, demo allotment and health: skip (open pull request #12)
+  #13 T-008 Calculator UI with cited explanation: skip (open pull request #14)
+  #15 T-009 Deploy to AWS Lambda with a smoke test: skip (open pull request #16)
+  #17 T-010 QC FY2024 download, codebook map and FY2024 parameters: skip (open pull request #18)
+  #19 T-010b Reference reads fiscal years without a large-household cap: skip (open pull request #20)
+  #21 T-011 E1: QC FY2024 fidelity eval and baseline: skip (open pull request #22)
+  #23 T-012 Bug: excess shelter deduction is rounded twice (found by E1): skip (open pull request #24)
+  #25 T-012b Reference: round the excess shelter deduction once: skip (open pull request #26)
+  #27 T-021 Hash-chained ledger and recount ledger verify: skip (open pull request #33)
+  #28 T-034 Skills: golden-household-check, qc-fidelity, lookback-audit, snap-rules: skip (open pull request #35)
+  #29 T-035-runner Factory runner: polls ready-for-agent issues: eligible
+  #30 T-037 Factory diagram checked against the real gates: eligible
+  #31 T-025 Benefit-delta CI job and proof card: skip (open pull request #36)
+  #32 T-026 repro-first CI job: eligible
+  #34 T-023 Lookback: issuance history, bisect, replay, envelope and remedies: skip (open pull request #38)
+  #39 T-027 E2: open-source oracle (eval-only): eligible
+DRY RUN: would work #29 on t/29-factory-runner-polls-ready-for-agent with factory/prompts/implement.md
+  would run: gh issue edit 29 --repo Prashant-thakur77/recount --add-label agent-working
+  would run: git fetch origin main
+  would run: git worktree add -b t/29-factory-runner-polls-ready-for-agent ../RECOUNT-fb-29-factory-runner-polls-ready-for-agent origin/main
+  would run the agent (run 1 of up to 2), prompt of 8978 characters on stdin, with git and gh wrapped by the runner's guard and a reduced environment:
+  would run: claude -p --output-format json --permission-mode acceptEdits --allowedTools Read Edit Write Glob Grep Skill Bash(make *) Bash(uv *) Bash(npx *) Bash(npm *) Bash(git *) Bash(gh *) Bash(qodo *) Bash(ls *) Bash(cat *) --disallowedTools Bash(gh pr merge *) Bash(git merge *) Bash(git pull *) Bash(git push * main*) Bash(git push * master*) Bash(gh api *merge*)  (in ../RECOUNT-fb-29-factory-runner-polls-ready-for-agent)
+  would then require an open pull request from the branch
+  after 2 failed runs: would add needs-human and comment
+# exit status 0

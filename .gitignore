@@ -19,6 +19,7 @@ reference/dist/
 *.tsbuildinfo
 playwright-report/
 test-results/
+.vitest/
 
 # Data (raw downloads and generated stores are rebuilt by make targets)
 data/qc/raw/
@@ -38,3 +39,21 @@ data/ledger.duckdb
 
 # Local planning notes (kept out of the public repo)
 docs/PLAN.md
+data/lookback/
+data/answer_keys/
+evidence/runs/*/ledger.jsonl
+evidence/runs/.*/
+evidence/runs/.*.lock
+evidence/runs/*/*.lock
+
+# Demo film: everything rebuilt by video/build.sh and video/capture.mjs
+video/work/
+video/out/
+video/captures/
+video/narration/vo_full.wav
+video/film/out/
+video/film/public/captures/
+video/node_modules/
+video/refs/
+video/master.wav
+video/premaster.wav
