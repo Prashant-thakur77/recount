@@ -73,3 +73,10 @@ Qodo's review of PR #41 at `85d6cdb` raised six findings on `factory/runner.py` 
 Loop 2 left no High or Medium finding. Residual, noted by the loop 2 summary and not raised as a finding: if the release fails and the pull request is closed before GitHub recovers, the claim stays; the local blocker log names the issue.
 
 Checks: `make lint`, `make test` (518 Python passed, 1 skipped; 32 vitest) and `make verify` (4/4 invariants) pass.
+
+## Qodo PR review of 6fa27a9 (1 new finding)
+
+| Finding | Level | Outcome |
+|---|---|---|
+| One failed claim blocks all later issues: `poll()` returned after `work()` even when the claim failed, so an issue whose label edit always fails was picked first on every poll | action required | Fixed. `claim()` is split out of `work()`; `poll()` moves on to the next eligible issue when a claim fails. Test first (red commit `e4361a8`): `test_a_failed_claim_moves_on_to_the_next_eligible_issue`. Local gate: no new finding. |
+| Failed claim release logs a blocker on every poll | informational | Left for the maintainer. |
