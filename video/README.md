@@ -16,7 +16,7 @@ Run once:
 ```bash
 cd video && npm install && (cd film && npm ci)
 # the narrators' reference clips (refs/girl.wav, refs/boy.wav) are not committed; supply your own two voices
-bash build.sh        # takes, captures, film: out/recount.mp4, out/recount-720p.mp4, out/recount.srt
+bash build.sh        # out/recount.mp4, out/recount-720p.mp4, out/recount.srt, out/DESCRIPTION.md
 ```
 
 `build.sh` makes every voice take whose words changed (`takes_check.py`) and records any missing screen capture

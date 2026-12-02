@@ -41,6 +41,7 @@ $TTS tools/karaoke_burn.py --film work/premaster.mp4 --cues narration/captions/f
     --font-file work/fonts/IBMPlexSans-latin.woff2 --weight 700 --accent E0A526 --size 58 --zones zones.json | tail -2
 ffmpeg -y -loglevel error -i out/recount.mp4 -vf scale=-2:720 -c:v libx264 -preset slow -crf 26 -c:a aac -b:a 128k -movflags +faststart out/recount-720p.mp4
 cp narration/captions/film.srt out/recount.srt
+python3 describe.py   # out/DESCRIPTION.md: upload title, description and chapters
 $TTS tools/qa_video.py out/recount.mp4 --scenes film/film.json --sheet out/qa --vo narration/vo_full.wav | tail -8
 $TTS tools/qa_video.py out/recount-720p.mp4 --scenes film/film.json --sheet out/qa720 --vo narration/vo_full.wav | tail -8
 echo BUILD_DONE
