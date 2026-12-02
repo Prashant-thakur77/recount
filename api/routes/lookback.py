@@ -13,7 +13,7 @@ import csv
 import hashlib
 import io
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path as FsPath
 from typing import Annotated, Any
@@ -41,6 +41,7 @@ class Published:
     queue_error: str | None = None
     disagreements: list[dict[str, Any]] = field(default_factory=list)
     verification: list[dict[str, Any]] = field(default_factory=list)
+    run: str = ""  # sha256 of lookback.json: answers from different runs never mix
 
 
 def _folder(appeal: str) -> FsPath:
@@ -70,6 +71,39 @@ class DamagedRun(ValueError):
     """A published file cannot be read as the run wrote it."""
 
 
+# What the pages read from lookback.json: a summary without these is damaged, not shown.
+SUMMARY_FIELDS: dict[str, type] = {
+    "window": list, "classes": dict, "appellant": dict, "other_households": dict,
+    "ledger_head": dict, "determinations": int, "units": int, "caseworker_queue_rows": int,
+    "adverse_actions": int, "envelope_refusals": int,
+}  # fmt: skip
+SUMMARY_COUNTS = {
+    "appellant": ("remedy_rows", "remedy_total_cents"),
+    "other_households": ("households_underpaid", "remedy_rows", "remedy_total_cents"),
+    "ledger_head": ("seq",),
+}
+
+
+def _is_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _shape_error(summary: dict[str, Any]) -> str | None:
+    for name, kind in SUMMARY_FIELDS.items():
+        value = summary.get(name)
+        if not isinstance(value, kind) or isinstance(value, bool):
+            return f"{name} is missing or not {kind.__name__}"
+    for section, names in SUMMARY_COUNTS.items():
+        for name in names:
+            if not _is_int(summary[section].get(name)):
+                return f"{section}.{name} is not an integer"
+    if not all(isinstance(month, str) for month in summary["window"]):
+        return "window is not a list of months"
+    if not isinstance(summary["ledger_head"].get("hash"), str):
+        return "ledger_head.hash is not a string"
+    return None
+
+
 def _households(data: bytes, appeal: str) -> list[dict[str, Any]]:
     try:
         rows = list(csv.DictReader(io.StringIO(data.decode("utf-8"))))
@@ -87,19 +121,26 @@ def load(folder_name: str, stamp: tuple[tuple[str, int, int, int, int], ...]) ->
     folder = FsPath(folder_name)
     appeal = folder.name
     try:
-        summary: dict[str, Any] = json.loads((folder / "lookback.json").read_text("utf-8"))
+        raw = (folder / "lookback.json").read_bytes()
+        summary: dict[str, Any] = json.loads(raw.decode("utf-8"))
         if not isinstance(summary, dict):
             raise ValueError("lookback.json is not an object")
-    except (UnicodeDecodeError, ValueError) as exc:
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
         raise HTTPException(status_code=500, detail=f"{appeal}: lookback.json is damaged") from exc
+    if why := _shape_error(summary):
+        raise HTTPException(status_code=500, detail=f"{appeal}: lookback.json is damaged: {why}")
     remedies = folder / f"remedies-{appeal}.csv"
-    data = remedies.read_bytes() if remedies.is_file() else b""
     error = None
     try:
-        households = _households(data, appeal)
+        data = remedies.read_bytes() if remedies.is_file() else b""
+    except OSError as exc:
+        data, error = b"", f"the remedies file cannot be read: {type(exc).__name__}"
+    try:
+        households = _households(data, appeal) if error is None else []
     except DamagedRun as exc:
         households, error = [], str(exc)
-    return _checked(summary, households, data, folder, error)
+    checked = _checked(summary, households, data, folder, error)
+    return replace(checked, run=hashlib.sha256(raw).hexdigest())
 
 
 def _aggregate(rows: list[dict[str, str]], appeal: str) -> list[dict[str, Any]]:
@@ -174,6 +215,9 @@ def _checked(
         except FileNotFoundError:
             queue_errors.append(f"{name} is missing")
             return []
+        except OSError:  # a directory or an unreadable file: this run's queue, not the others
+            queue_errors.append(f"{name} cannot be read")
+            return []
         if recorded and hashlib.sha256(raw).hexdigest() != recorded.get(name):
             queue_errors.append(f"{name} does not match the sha256 the run recorded")
         try:
@@ -187,6 +231,8 @@ def _checked(
         return items
 
     overpaid, inconclusive, disagreements = (listed(name) for name in REVIEW_FILES)
+    if not all(isinstance(c.get(k), dict) for c in disagreements for k in ("fixed", "reference")):
+        queue_errors.append("disagreements.json has a case without both engine outcomes")
     # Runs since T-038 also list households paid more only if a person verifies their costs.
     has_verification = "verification_queue_rows" in summary
     verification = listed("needs-verification.json") if has_verification else []
@@ -231,7 +277,7 @@ def list_lookbacks() -> list[dict[str, Any]]:
 @router.get("/api/lookbacks/{appeal}", summary="One lookback: its summary and integrity checks")
 def get_lookback(appeal: APPEAL) -> dict[str, Any]:
     run = published(appeal)
-    return {"summary": run.summary, "checks": run.checks, "error": run.error}
+    return {"summary": run.summary, "checks": run.checks, "error": run.error, "run": run.run}
 
 
 @router.get(
@@ -251,6 +297,7 @@ def get_households(
         "items": run.households[offset : offset + limit],
         "checks": run.checks,
         "error": run.error,
+        "run": run.run,
     }
 
 

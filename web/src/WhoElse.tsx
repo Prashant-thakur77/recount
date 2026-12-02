@@ -57,8 +57,13 @@ export function AppealPicker(props: { appeals: string[]; appeal: string; onChang
   );
 }
 
-export function IntegrityNote({ checks }: { checks: Checks }) {
-  if (checks.remedies_csv_sha256 && checks.totals_equal_summary) {
+export function IntegrityNote({ checks, households = "" }: { checks: Checks; households?: string }) {
+  const reasons = [
+    checks.remedies_csv_sha256 ? "" : "the remedies file hash differs",
+    checks.totals_equal_summary ? "" : "recomputed totals differ",
+    households,
+  ].filter(Boolean);
+  if (reasons.length === 0) {
     return (
       <p className="checked" data-testid="integrity">
         Checked on load: the remedies file matches the sha256 the run published, and every total below
@@ -68,9 +73,7 @@ export function IntegrityNote({ checks }: { checks: Checks }) {
   }
   return (
     <p className="error" role="alert" data-testid="integrity">
-      These figures do not match the published run (
-      {checks.remedies_csv_sha256 ? "" : "the remedies file hash differs; "}
-      {checks.totals_equal_summary ? "" : "recomputed totals differ"}). Do not rely on them.
+      These figures do not match the published run ({reasons.join("; ")}). Do not rely on them.
     </p>
   );
 }
@@ -79,6 +82,7 @@ export function WhoElse() {
   const { appeals, appeal, setAppeal, error: listError } = useAppeals();
   const [summary, setSummary] = useState<LookbackSummary | null>(null);
   const [checks, setChecks] = useState<Checks | null>(null);
+  const [run, setRun] = useState("");
   const [page, setPage] = useState<HouseholdPage | null>(null);
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState("");
@@ -92,12 +96,14 @@ export function WhoElse() {
     let current = true;
     setSummary(null);
     setChecks(null);
+    setRun("");
     setError("");
     fetchLookback(appeal)
       .then((body) => {
         if (!current) return;
         setSummary(body.summary);
         setChecks(body.checks);
+        setRun(body.run);
       })
       .catch((e: unknown) => current && setError(String(e)));
     return () => {
@@ -127,8 +133,8 @@ export function WhoElse() {
   };
 
   const failure = error || listError || pageError;
-  // The table is trusted only if both answers passed their checks: the summary's and the
-  // household page's own (the files could change between the two requests).
+  // The table is trusted only if both answers passed their checks, the summary's and the
+  // household page's own, and both come from the same run (it could be replaced in between).
   const combined: Checks | null =
     checks && page
       ? {
@@ -137,6 +143,12 @@ export function WhoElse() {
             checks.totals_equal_summary && page.checks.totals_equal_summary && !page.error,
         }
       : checks;
+  // Without a household answer from the same run, nothing below is certified.
+  const householdProblem = pageError
+    ? "the households could not be loaded"
+    : page && page.run !== run
+      ? "the summary and the households come from different versions of the run; reload the page"
+      : "";
   return (
     <section className="panel page" aria-labelledby={heading}>
       <h1 id={heading}>Who else did the same bug under-pay?</h1>
@@ -147,7 +159,9 @@ export function WhoElse() {
         </p>
       ) : null}
       {!summary && !failure ? <p className="empty">Loading the published lookback…</p> : null}
-      {summary && combined ? <Overview summary={summary} checks={combined} /> : null}
+      {summary && combined ? (
+        <Overview summary={summary} checks={combined} households={householdProblem} />
+      ) : null}
       {/* An amount is labelled proposed only once the run's summary says it is not a preview; until
           then, or if the summary cannot be loaded, the households are still shown with a neutral label. */}
       {page && !summary ? (
@@ -167,7 +181,7 @@ export function WhoElse() {
   );
 }
 
-function Overview({ summary, checks }: { summary: LookbackSummary; checks: Checks }) {
+function Overview({ summary, checks, households }: { summary: LookbackSummary; checks: Checks; households: string }) {
   const window = [...summary.window].sort();
   const firstMonth = window[0] ?? "";
   const lastMonth = window[window.length - 1] ?? "";
@@ -195,7 +209,7 @@ function Overview({ summary, checks }: { summary: LookbackSummary; checks: Check
           proposed. Remedies are proposed only after a person merges the fix and the appeal's own record says so.
         </p>
       ) : null}
-      <IntegrityNote checks={checks} />
+      <IntegrityNote checks={checks} households={households} />
       <dl className="tiles">
         <div className="tile tile-accent">
           <dt>Other households under-paid</dt>
