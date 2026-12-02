@@ -145,25 +145,6 @@ test("a demo household's special facts and State options are sent, not replaced 
   await expect(page.getByText(/Fiscal year 2026/)).toBeVisible();
 });
 
-test("a failed demo load stays on screen after an edit and can be retried", async ({ page }) => {
-  let fail = true;
-  await page.route("**/api/demo/fixtures", async (route) => {
-    if (fail) await route.fulfill({ status: 503, body: "unavailable" });
-    else await route.continue();
-  });
-  await page.goto("/");
-  const problem = page.getByText(/Could not load demo households/);
-  await expect(problem).toBeVisible();
-  await page.getByLabel("Earned income", { exact: true }).fill("100");
-  await expect(problem).toBeVisible();
-
-  fail = false;
-  await page.getByRole("button", { name: "Load demo households again" }).click();
-  await expect(problem).toHaveCount(0);
-  await page.getByLabel("Start from a demo household").selectOption("cbpp-3person-fy2027");
-  await expect(page.getByTestId("allotment")).toHaveText("$673.00 / month");
-});
-
 test("retrying the demo load from the keyboard keeps focus on the page", async ({ page }) => {
   let fail = true;
   await page.route("**/api/demo/fixtures", async (route) => {
@@ -181,4 +162,23 @@ test("retrying the demo load from the keyboard keeps focus on the page", async (
   await page.keyboard.press("Enter"); // succeeds: focus moves to the households it loaded
   await expect(page.getByText(/Could not load demo households/)).toHaveCount(0);
   await expect(page.getByLabel("Start from a demo household")).toBeFocused();
+});
+
+test("a failed demo load stays on screen after an edit and can be retried", async ({ page }) => {
+  let fail = true;
+  await page.route("**/api/demo/fixtures", async (route) => {
+    if (fail) await route.fulfill({ status: 503, body: "unavailable" });
+    else await route.continue();
+  });
+  await page.goto("/");
+  const problem = page.getByText(/Could not load demo households/);
+  await expect(problem).toBeVisible();
+  await page.getByLabel("Earned income", { exact: true }).fill("100");
+  await expect(problem).toBeVisible();
+
+  fail = false;
+  await page.getByRole("button", { name: "Load demo households again" }).click();
+  await expect(problem).toHaveCount(0);
+  await page.getByLabel("Start from a demo household").selectOption("cbpp-3person-fy2027");
+  await expect(page.getByTestId("allotment")).toHaveText("$673.00 / month");
 });
