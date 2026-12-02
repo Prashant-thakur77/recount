@@ -22,3 +22,8 @@
 
 - The stack tip `t/72-readme-setup-gaps` at `1853320` (T-038's review rounds and T-041), image `recount:18533208bb95`.
 - Same steps as before: the previous live image was tagged `keep-rollback`, the function was updated and waited on, and the new image was tagged `keep-live`. The live smoke test passed 4/4, with both published lookbacks (A-001 and A-022, both previews) matching their hashes and totals (`smoke-live-1853320.txt`).
+
+## Redeploy of `932ecde` (2026-12-02)
+
+- The stack tip `t/72-readme-setup-gaps` at `932ecde`, after the PR review fixes for the ledger (#33), Who else and the caseworker queue (#44), the invariants (#47), the Reliability page (#51) and the calculator's keyboard retry (#14) were merged up the stack. Image `recount:932ecdeb17c0`.
+- Same steps as before: the previous live image was tagged `keep-rollback`, the function was updated and waited on, and the new image was tagged `keep-live`. The live smoke test passed 4/4, with both published lookbacks matching their hashes and totals (`smoke-live-932ecde.txt`). The live lookback endpoints now name the run they come from (`run`, the sha256 of `lookback.json`).
