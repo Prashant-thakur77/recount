@@ -285,10 +285,14 @@ def report(
     finished: str,
     with_parameters: list[int] | None = None,
     calculated: list[int] | None = None,
+    calculated_error: str | None = None,
 ) -> dict[str, Any]:
     verdict = evaluate(results)
     with_parameters = with_parameters or []
-    calculated = calculated or []
+    if calculated_error:
+        # unknown, not empty: every changed year would otherwise read as uncovered
+        verdict["failures"].append(f"fiscal years calculated: {calculated_error}")
+    calculated_years = None if calculated_error else (calculated or [])
     # The years the change touches: those given, plus any parameter file in the change.
     from_files = {y for f in changed or [] if (y := fiscal_year_of(f)) is not None}
     changed_years = (
@@ -297,7 +301,7 @@ def report(
         else sorted(set(fiscal_years or []) | from_files)
     )
     for year in changed_years or []:
-        if year not in calculated:
+        if calculated_years is not None and year not in calculated_years:
             verdict["stop_and_ask"].append(
                 f"the change touches FY{year}, but no golden household or corpus record "
                 f"calculates FY{year}: add sourced golden cases (and run the qc-fidelity skill)"
@@ -305,6 +309,17 @@ def report(
     if not with_parameters:
         verdict["failures"].append(f"no parameter files found in {PARAMS_DIR}/")
     guarded = None if changed is None else [f for f in changed if f.startswith(GUARDED_PREFIXES)]
+    # AGENTS.md rule 4: the two engines never change in the same pull request, or the reference
+    # stops being independent. Agreement between them proves nothing if both moved together.
+    if (
+        changed
+        and any(f.startswith("engine/") for f in changed)
+        and any(f.startswith("reference/") for f in changed)
+    ):
+        verdict["stop_and_ask"].append(
+            "the change modifies both engine/ and reference/ (AGENTS.md rule 4: never in the same "
+            "pull request): split it, or check that --base is this pull request's own target"
+        )
     if base and changed is None:
         verdict["failures"].append(f"changed files: base ref {base!r} cannot be resolved")
     if not head:
@@ -323,7 +338,7 @@ def report(
             # only those are covered by the golden and engine-vs-reference steps.
             "fiscal_years_changed": changed_years,
             "fiscal_years_with_parameters": with_parameters,
-            "fiscal_years_calculated": calculated,
+            "fiscal_years_calculated": calculated_years,
             "base": base,
             "changed_files": changed,
             "guarded_files": guarded,
@@ -374,6 +389,14 @@ def main(argv: list[str] | None = None) -> int:
     root: Path = args.root.resolve()
     started = _now()
     results = [run_step(step, root) for step in steps(args.seed, args.count, root)]
+    # listing the calculated years reads the same files the steps checked: a malformed file the
+    # steps already reported must not stop the evidence from being written
+    calculated: list[int] | None = None
+    calculated_error = None
+    try:
+        calculated = calculated_fiscal_years(root, args.seed, args.count)
+    except Exception as error:  # recorded as a failure in the evidence
+        calculated_error = f"{type(error).__name__}: {error}"
     data = report(
         args.ticket,
         sorted(set(args.fiscal_year)) if args.fiscal_year else None,
@@ -384,7 +407,8 @@ def main(argv: list[str] | None = None) -> int:
         started,
         _now(),
         with_parameters=sorted(y for f in param_files(root) if (y := fiscal_year_of(f))),
-        calculated=calculated_fiscal_years(root, args.seed, args.count),
+        calculated=calculated,
+        calculated_error=calculated_error,
     )
     out: Path = args.out or root / "evidence" / "runs" / args.ticket / "golden.json"
     out.parent.mkdir(parents=True, exist_ok=True)
