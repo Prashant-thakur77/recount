@@ -1,0 +1,11 @@
+{
+  "household": {
+    "fiscal_year": 2027,
+    "unit_size": 3,
+    "earned_income_cents": 177900,
+    "dependent_care_cents": 5200,
+    "shelter_costs_cents": 128300,
+    "assets_cents": 0
+  },
+  "options": {}
+}

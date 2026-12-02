@@ -16,7 +16,12 @@ interface GoldenCase {
   id: string;
   household: Household;
   options?: Options;
-  expected: { status: string; allotment_cents: number | null; net_income_cents?: number };
+  expected: {
+    status: string;
+    allotment_cents: number | null;
+    net_income_cents?: number;
+    if_costs_verified_allotment_cents?: number;
+  };
 }
 
 describe("golden households", () => {
@@ -36,6 +41,8 @@ describe("golden households", () => {
       // A case without an expected net income is one that stops before any arithmetic, so the
       // reference must not have computed one either. Nothing is skipped silently.
       expect(result.net_income_cents).toBe(big(c.expected.net_income_cents));
+      // 7 CFR 273.9(d)(6)(i): the higher allotment unverified actual costs would give, else null.
+      expect(result.if_costs_verified_allotment_cents).toBe(big(c.expected.if_costs_verified_allotment_cents));
     });
   }
 });

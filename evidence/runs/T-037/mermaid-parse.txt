@@ -1,0 +1,4 @@
+$ node check.mjs docs/factory.mmd   # mermaid 11.4.1 parse in Node with jsdom, outside the repository
+parsed ok {"diagramType":"flowchart-v2","config":{}}
+# negative control: a node with an unclosed label
+PARSE ERROR Parse error on line 4:

@@ -1,0 +1,55 @@
+name: cola-watch
+
+# Weekly: read USDA's SNAP cost-of-living adjustment page and open a `cola` issue for a memo
+# Recount has no parameter file for, or a changed memo for a year it has (tools/cola_watch.py).
+# The job only opens issues: it never edits engine/params/, pushes or opens a pull request.
+# A fetch error, a block page or a page with no memo links fails the run with the reason; the
+# request is not retried in another form.
+
+on:
+  schedule:
+    - cron: "23 14 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Print the issues it would open instead of opening them
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: cola-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - name: Check the COLA page and open a ticket for a new or changed memo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          args=(--repo "$REPO")
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          uv run --frozen python -m tools.cola_watch "${args[@]}" | tee "$RUNNER_TEMP/cola-watch.txt"
+          {
+            echo '```'
+            cat "$RUNNER_TEMP/cola-watch.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

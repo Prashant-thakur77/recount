@@ -40,7 +40,10 @@ def test_a_missing_reference_outcome_is_reported(monkeypatch: pytest.MonkeyPatch
 
 @pytest.mark.skipif(shutil.which("npx") is None, reason="needs Node to run the reference")
 def test_engine_and_reference_agree_on_a_small_corpus() -> None:
-    records = compare_engines.golden_records() + corpus(11, 300)
+    generated = corpus(11, 300)
+    records = (
+        compare_engines.golden_records() + generated + compare_engines.verified_variants(generated)
+    )
     agree, disagreements = compare_engines.compare(records)
     assert disagreements == [] and agree == len(records)
 
@@ -68,3 +71,22 @@ def test_boundary_households_sit_exactly_on_each_limit() -> None:
     for record_id, status in outcomes.items():
         expected = Status.ELIGIBLE if record_id.endswith("-at") else Status.INELIGIBLE
         assert status == expected, record_id
+
+
+def test_verified_variants_copy_only_homeless_households_with_costs() -> None:
+    generated = corpus(20270, 10_000)
+    variants = compare_engines.verified_variants(generated)
+    by_id = {r["id"]: r for r in generated}
+    assert variants
+    for variant in variants:
+        original = by_id[variant["id"].removesuffix("-verified")]
+        assert original["household"]["homeless_shelter_deduction"] is True
+        assert original["household"]["shelter_costs_cents"] > 0
+        assert variant["household"] == {**original["household"], "shelter_costs_verified": True}
+        assert variant["options"] == original["options"]
+    assert len(variants) == sum(
+        1
+        for r in generated
+        if r["household"].get("homeless_shelter_deduction")
+        and r["household"].get("shelter_costs_cents")
+    )

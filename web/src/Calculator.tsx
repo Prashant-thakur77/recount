@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { Ask } from "./Ask";
 import { calculate, fetchFixtures, type Fixture, type Household, type Line, type Options, type Result } from "./api";
 import { centsToInput, formatCents, parseDollars } from "./money";
 
@@ -39,6 +40,7 @@ interface Form {
   elderly: string;
   money: Record<MoneyField, string>;
   homeless: boolean;
+  costsVerified: boolean;
   categorical: "unknown" | "yes" | "no";
   rounding: Options["net_30pct_rounding"];
   childSupport: "unknown" | "deduction" | "exclusion";
@@ -63,6 +65,7 @@ const EMPTY: Form = {
     assets_cents: "0",
   },
   homeless: false,
+  costsVerified: false,
   categorical: "unknown",
   rounding: "round_30pct_up",
   childSupport: "unknown",
@@ -89,6 +92,7 @@ function fromFixture(f: Fixture): Form {
     elderly: String(h.elderly_or_disabled_members ?? 0),
     money,
     homeless: h.homeless_shelter_deduction ?? false,
+    costsVerified: h.shelter_costs_verified ?? false,
     categorical: h.categorically_eligible === true ? "yes" : h.categorically_eligible === false ? "no" : "unknown",
     rounding: f.options.net_30pct_rounding ?? "round_30pct_up",
     childSupport: f.options.child_support ?? "unknown",
@@ -129,6 +133,8 @@ function toRequest(form: Form): { household: Household; options: Options } | str
       medical_expenses_cents: cents.medical_expenses_cents ?? 0,
       shelter_costs_cents: cents.shelter_costs_cents ?? 0,
       homeless_shelter_deduction: form.homeless,
+      // Only a homeless household has the choice (7 CFR 273.9(d)(6)(i)); otherwise unstated.
+      ...(form.homeless ? { shelter_costs_verified: form.costsVerified } : {}),
       assets_cents: cents.assets_cents ?? null,
       categorically_eligible: form.categorical === "unknown" ? null : form.categorical === "yes",
       program: form.program,
@@ -320,6 +326,24 @@ export function Calculator() {
               />
               <label htmlFor={id("homeless")}>Homeless household taking the homeless shelter deduction</label>
             </div>
+            {form.homeless ? (
+              <>
+                <div className="check">
+                  <input
+                    type="checkbox"
+                    id={id("verified")}
+                    checked={form.costsVerified}
+                    aria-describedby={`${id("verified")}-hint`}
+                    onChange={(e) => set("costsVerified", e.target.checked)}
+                  />
+                  <label htmlFor={id("verified")}>Shelter costs are verified</label>
+                </div>
+                <p className="hint" id={`${id("verified")}-hint`}>
+                  A homeless household may claim its actual shelter costs instead of the homeless shelter deduction if
+                  they are higher and verified (7 CFR 273.9(d)(6)(i)).
+                </p>
+              </>
+            ) : null}
           </fieldset>
 
           <fieldset>
@@ -415,6 +439,8 @@ export function Calculator() {
         ) : null}
         {result ? <ResultView result={result} /> : <p className="empty">Choose a demo household or enter one, then Calculate.</p>}
       </section>
+
+      <Ask request={toRequest(form)} />
     </div>
   );
 }
@@ -437,6 +463,13 @@ function ResultView({ result }: { result: Result }) {
           {result.allotment_cents !== null ? <span className="per"> / month</span> : null}
         </p>
       </div>
+      {result.if_costs_verified_allotment_cents !== null ? (
+        <p className="if-verified" data-testid="if-verified">
+          If the shelter costs are verified, the household can claim them instead of the homeless shelter deduction
+          (7 CFR 273.9(d)(6)(i)): {formatCents(result.if_costs_verified_allotment_cents)} / month. This amount is not
+          paid until the costs are verified.
+        </p>
+      ) : null}
       {reasons.length > 0 ? (
         <ul className="reasons">
           {reasons.map((r) => (
