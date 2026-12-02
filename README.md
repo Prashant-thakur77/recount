@@ -36,7 +36,7 @@ make serve     # http://127.0.0.1:8000; another port: make serve PORT=8001
 ```
 
 - `make browsers` installs the Playwright version `web/` locks; run any `npx playwright` command from `web/`, not the repository root. On a fresh Linux machine Chromium may also need system libraries: `cd web && npx playwright install --with-deps chromium`.
-- `make serve` rebuilds the UI first and runs the API with `--reload`, so it is for development; the deployed container serves the same app without reloading.
+- `make serve` checks `PORT`, rebuilds the UI first and runs the API with `--reload`, so it is for development; the deployed container serves the same app without reloading. It stays in the foreground: use a second terminal for the request below, and stop it with Ctrl+C.
 - The tests that read the USDA QC FY2024 file (4 today) are skipped until it is present; `make qc-download` fetches it and checks its checksum. Tests that replay old releases also skip in a clone without the release tags (`git fetch --tags`).
 
 Ask for one household's allotment while `make serve` runs (the example is a demo household from `data/golden/households.yaml`):
@@ -46,7 +46,7 @@ curl -s -X POST http://127.0.0.1:8000/api/calc -H 'Content-Type: application/jso
   -d @docs/examples/calc-request.json
 ```
 
-The answer is ELIGIBLE with `allotment_cents` 67300 ($673) and an explanation in which every line cites 7 CFR 273. The full API is described at http://127.0.0.1:8000/docs.
+The answer has `status` ELIGIBLE and `allotment_cents` 67300 ($673), and its `lines` explain each step, each with the 7 CFR 273 paragraph it applies in `rule`. The full API is described at http://127.0.0.1:8000/docs.
 
 ## How changes are made
 

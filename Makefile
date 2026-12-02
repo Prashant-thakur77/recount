@@ -4,7 +4,7 @@ SHELL := /bin/bash
 UV ?= uv
 PY := $(UV) run --frozen
 
-.PHONY: help setup lint test verify compare web e2e registry regs-fetch params eval qc-download serve browsers ledger-verify lookback lookback-proposed controls
+.PHONY: help setup lint test verify compare web e2e registry regs-fetch params eval qc-download serve port-check browsers ledger-verify lookback lookback-proposed controls
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
@@ -63,8 +63,10 @@ e2e: web ## Browser tests: the real API serving the built UI (run make browsers 
 
 PORT ?= 8000
 export PORT
-serve: web ## Build the UI, then run the API on http://127.0.0.1:8000 (PORT=...) with --reload
+port-check:
 	@case "$$PORT" in ''|*[!0-9]*) echo "PORT must be a number, got '$$PORT'" >&2; exit 2;; esac
+
+serve: port-check web ## Build the UI, then run the API on http://127.0.0.1:8000 (PORT=...) with --reload
 	$(PY) uvicorn api.main:app --reload --port "$$PORT"
 
 LEDGER ?= data/lookback/ledger.jsonl

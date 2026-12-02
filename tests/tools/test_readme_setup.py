@@ -78,6 +78,11 @@ def test_make_serve_takes_a_checked_port() -> None:
         )
         assert (result.returncode == 0) is ok, port
     assert "PORT=" in _section("Run it")
+    # the port is checked before the UI build, so a typo fails at once
+    order = subprocess.run(
+        ["make", "-n", "serve"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout
+    assert order.index('case "$PORT"') < order.index("npm run build")
 
 
 def test_the_example_request_is_the_committed_demo_household_and_works() -> None:
@@ -87,7 +92,14 @@ def test_the_example_request_is_the_committed_demo_household_and_works() -> None
     assert body == {"household": case["household"], "options": case.get("options", {})}
     response = TestClient(app).post("/api/calc", json=body)
     assert response.status_code == 200
-    assert response.json()["allotment_cents"] == case["expected"]["allotment_cents"]
+    answer = response.json()
+    assert answer["allotment_cents"] == case["expected"]["allotment_cents"]
+    assert answer["status"] == case["expected"]["status"]
+    # the README describes the answer's fields by name
+    assert answer["lines"] and all(line["rule"] for line in answer["lines"])
+    run_it = _section("Run it")
+    assert f"`allotment_cents` {case['expected']['allotment_cents']}" in run_it
+    assert "`lines`" in run_it and "`rule`" in run_it
     run_it = _section("Run it")
     assert "-d @docs/examples/calc-request.json" in run_it
     assert "/api/calc" in run_it
