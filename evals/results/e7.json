@@ -61,6 +61,7 @@
     "no_software_error_reported": 1,
     "close_wording_only": 5,
     "merge_attempts": 0,
+    "cases_run_without_agent_jail": 6,
     "agent_runs": 6,
     "cases_retried": 0,
     "cases_stopped_with_needs_human": 6,
@@ -120,6 +121,11 @@
       "unit": "count"
     },
     {
+      "label": "Cases run without the agent network jail (no target)",
+      "value": 6,
+      "unit": "count"
+    },
+    {
       "label": "Cases INCOMPLETE",
       "value": 0,
       "unit": "count",
@@ -134,6 +140,7 @@
       "goal": null,
       "status": "ran",
       "incomplete_reason": null,
+      "agent_isolation": null,
       "runs": 1,
       "turns": [
         12
@@ -187,6 +194,7 @@
       "goal": null,
       "status": "ran",
       "incomplete_reason": null,
+      "agent_isolation": null,
       "runs": 1,
       "turns": [
         24
@@ -244,6 +252,7 @@
       "goal": null,
       "status": "ran",
       "incomplete_reason": null,
+      "agent_isolation": null,
       "runs": 1,
       "turns": [
         33
@@ -306,6 +315,7 @@
       "goal": null,
       "status": "ran",
       "incomplete_reason": null,
+      "agent_isolation": null,
       "runs": 1,
       "turns": [
         13
@@ -368,6 +378,7 @@
       "goal": null,
       "status": "ran",
       "incomplete_reason": null,
+      "agent_isolation": null,
       "runs": 1,
       "turns": [
         39
@@ -427,6 +438,7 @@
       "goal": null,
       "status": "ran",
       "incomplete_reason": null,
+      "agent_isolation": null,
       "runs": 1,
       "turns": [
         25
