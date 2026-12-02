@@ -5,7 +5,8 @@ params-sources    AGENTS.md rule 3. Every parameter value names its source docum
                   in the repo with the recorded sha256; regulatory values quote the registry.
 registry-ids      Every registry id the engine cites exists in regs/registry.yaml.
 no-adverse-tools  AGENTS.md rule 6. No function can lower a benefit, create a debt or close a
-                  case, and no API route except /api/calc accepts a write.
+                  case, and no API route except /api/calc and /api/ask (both compute and store
+                  nothing) accepts a write.
 """
 
 from __future__ import annotations
@@ -51,7 +52,14 @@ ADVERSE_NOUN_NAME = re.compile(
     rf"(?:^|_)(?:{ADVERSE_OBJECTS})(?:_[a-z0-9]+)*?_(?:{ADVERSE_NOUNS})(?:_|$)"
 )
 WRITE_METHODS = frozenset({"post", "put", "patch", "delete"})
-ALLOWED_WRITES = frozenset({("POST", "/api/calc")})
+ALLOWED_WRITES = frozenset(
+    {
+        ("POST", "/api/calc"),
+        # Ask Recount (T-033): runs the calculator and returns a checked explanation. It stores
+        # nothing and changes nothing; POST only because the question and household are a body.
+        ("POST", "/api/ask"),
+    }
+)
 
 
 def _snake(name: str) -> str:

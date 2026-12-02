@@ -14,7 +14,13 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-PUBLISHED = {"lookback.json", "caseworker-queue.json", "inconclusive.json", "disagreements.json"}
+PUBLISHED = {
+    "lookback.json",
+    "caseworker-queue.json",
+    "inconclusive.json",
+    "disagreements.json",
+    "needs-verification.json",
+}
 
 
 def _docker_works() -> bool:
@@ -38,8 +44,9 @@ def test_the_build_context_carries_exactly_the_published_lookback_files(tmp_path
     assert result.returncode == 0, result.stderr[-2000:]
     found = {line.split("/runs/", 1)[1].split()[0] for line in result.stderr.splitlines()
              if "/runs/" in line and "COPY" not in line and "find" not in line}  # fmt: skip
-    runs = sorted(p for p in (ROOT / "evidence" / "runs").glob("A-*") if p.is_dir())
+    runs = sorted(p.parent for p in (ROOT / "evidence" / "runs").glob("A-*/lookback.json"))
     assert runs, "no published runs to check"
-    expected = {f"{run.name}/{name}" for run in runs for name in PUBLISHED}
+    # Every published file that a run has (older runs predate some of them) ships, and no other.
+    expected = {f"{run.name}/{name}" for run in runs for name in PUBLISHED if (run / name).exists()}
     expected |= {f"{run.name}/remedies-{run.name}.csv" for run in runs}
     assert found == expected

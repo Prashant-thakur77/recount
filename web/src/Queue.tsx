@@ -23,6 +23,7 @@ export function Queue() {
   const overpaid = useId();
   const inconclusive = useId();
   const disputed = useId();
+  const verify = useId();
 
   useEffect(() => {
     if (!appeal) return;
@@ -89,6 +90,40 @@ export function Queue() {
                       <th scope="row">{c.record}</th>
                       <td className="num">{c.issued_cents == null ? "—" : formatCents(c.issued_cents)}</td>
                       <td className="num">{c.correct_cents == null ? "—" : formatCents(c.correct_cents)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <h2 id={verify}>Paid more only if a person verifies ({queue.needs_verification.length})</h2>
+          <p className="hint">
+            These households would get more under the fix if their actual shelter costs are verified (7 CFR
+            273.9(d)(6)(i)). Recount proposes nothing until a person checks.
+          </p>
+          {queue.needs_verification.length === 0 ? (
+            problem ? null : <p className="empty">None in this run.</p>
+          ) : (
+            <div className="table-wrap">
+              <table aria-labelledby={verify}>
+                <thead>
+                  <tr>
+                    <th scope="col">Determination</th>
+                    <th scope="col" className="num">
+                      Issued
+                    </th>
+                    <th scope="col" className="num">
+                      If costs are verified
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {queue.needs_verification.map((c) => (
+                    <tr key={c.record}>
+                      <th scope="row">{c.record}</th>
+                      <td className="num">{formatCents(c.issued_cents)}</td>
+                      <td className="num">{formatCents(c.if_costs_verified_cents)}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -57,16 +57,20 @@
   },
   "caseworker_queue_rows": 0,
   "disagreement_rows": 0,
+  "verification_queue_rows": 0,
   "adverse_actions": 0,
   "envelope_refusals": 0,
   "remedies_csv_sha256": "89e209fd35f7be1166b184e06233597c349165c74d379686f5efddff90c5b56e",
   "review_files_sha256": {
     "caseworker-queue.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
     "inconclusive.json": "e76ce8302c4183ac8e9864296b4ecbc75a16d7146c98923cc69b5f33461144e1",
-    "disagreements.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    "disagreements.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "needs-verification.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
   },
+  "stage": "preview",
+  "appeal_state_at_run": null,
   "ledger_head": {
     "seq": 61140,
-    "hash": "b379b59229cda93b6bec090d135dbfe2294654e0629cb4343a157e4c6a8206d2"
+    "hash": "8f84748b069f1a8591f1abf15fd87b7a924f190e6b0ad666b65a3a8d94f92328"
   }
 }
