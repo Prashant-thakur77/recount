@@ -695,6 +695,16 @@ def test_a_failed_claim_is_logged_and_the_poll_carries_on(tmp_path: Path) -> Non
     assert any("#7: could not claim" in line and "skipping it this poll" in line for line in lines)
 
 
+def test_a_failed_claim_moves_on_to_the_next_eligible_issue(tmp_path: Path) -> None:
+    shell = FakeShell(
+        [gh_issue(7, "T-007 API"), gh_issue(8, "T-008 UI")],
+        fail=f"gh issue edit 7 --repo {REPO} --add-label {WORKING}",
+    )
+    run, _ = make_runner(shell, tmp_path)
+    assert run.poll() == 8
+    assert shell.commands(f"gh issue edit 8 --repo {REPO} --add-label {WORKING}")
+
+
 def test_the_poller_keeps_polling_after_a_failed_claim(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
