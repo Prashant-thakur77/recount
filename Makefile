@@ -61,8 +61,9 @@ e2e: web ## Browser tests: the real API serving the built UI (needs: npx playwri
 serve: web ## Build the UI, then run the API serving it on http://127.0.0.1:8000
 	$(PY) uvicorn api.main:app --reload
 
-ledger-verify: ## Re-hash the remedy ledger chain
-	@echo "make ledger-verify: not implemented yet (T-021)" >&2; exit 2
+LEDGER ?= data/lookback/ledger.jsonl
+ledger-verify: ## Re-hash the lookback ledger chain (LEDGER=path)
+	$(PY) python -m lookback.cli ledger verify $(LEDGER)
 
 controls: ## Run the gate-control eval
 	@echo "make controls: not implemented yet (T-031)" >&2; exit 2

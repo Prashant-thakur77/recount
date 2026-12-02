@@ -44,7 +44,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["tools", "tests", "api", "evals", "engine/recount_engine", "engine/tests"]
+files = ["tools", "tests", "api", "evals", "lookback", "engine/recount_engine", "engine/tests"]
 plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
