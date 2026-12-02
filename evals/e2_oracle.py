@@ -569,13 +569,36 @@ def rederive(
     """Status, net income and allotment under one choice of each modelling difference.
 
     `ENGINE_CONFIG` follows the engine: whole-dollar rounding of each income and deduction
-    step, and the homeless flag replacing the shelter deduction. `ORACLE_CONFIG` follows the
+    step, and the homeless flag replacing the shelter deduction, except that a homeless unit
+    with verified shelter costs is computed both ways and gets actual costs when they pay a
+    strictly higher allotment (7 CFR 273.9(d)(6)(i), as engine/recount_engine/calculate.py
+    does; a tie keeps the homeless deduction). `ORACLE_CONFIG` follows the
     oracle: exact cents to net income, rounded to the cent and then to the dollar, and the
     homeless deduction only when the unit has shelter costs and it beats the excess shelter
     deduction. `evaluate` checks that each configuration reproduces its own side on every row,
     so a triage class is named only when changing that one choice reproduces the other side.
     Parameter values are Recount's; `parameter_comparison` shows the oracle's are the same.
     """
+    if (
+        homeless == "flag"
+        and household.homeless_shelter_deduction
+        and household.shelter_costs_cents > 0
+        and household.shelter_costs_verified is True
+    ):
+        flagged = _rederive_one(household, options, rounding, homeless)
+        unflagged = household.model_copy(update={"homeless_shelter_deduction": False})
+        actual = _rederive_one(unflagged, options, rounding, homeless)
+        paid = flagged["allotment_cents"] if flagged["status"] == "ELIGIBLE" else 0
+        if actual["status"] == "ELIGIBLE" and actual["allotment_cents"] > paid:
+            return actual
+        return flagged
+    return _rederive_one(household, options, rounding, homeless)
+
+
+def _rederive_one(
+    household: Household, options: Options, rounding: Rounding, homeless: Homeless
+) -> dict[str, Any]:
+    """One pass of `rederive`'s arithmetic with the shelter choice the household states."""
     params = load(FISCAL_YEAR)
     rules = regulatory()
     area, size = household.area, household.unit_size
