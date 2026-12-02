@@ -4,7 +4,7 @@ SHELL := /bin/bash
 UV ?= uv
 PY := $(UV) run --frozen
 
-.PHONY: help setup lint test verify compare web e2e registry regs-fetch params eval qc-download serve ledger-verify lookback controls e3-key e3
+.PHONY: help setup lint test verify compare web e2e registry regs-fetch params eval qc-download serve port-check browsers ledger-verify lookback lookback-proposed controls e3-key e3
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
@@ -56,21 +56,41 @@ qc-download: ## Download the USDA QC FY2024 file, verify its checksum, unpack to
 web: ## Type-check and build the web UI into web/dist
 	cd web && npm run build
 
-e2e: web ## Browser tests: the real API serving the built UI (needs: npx playwright install chromium)
+browsers: ## Install the Chromium build the e2e tests use (the Playwright version web/ locks)
+	cd web && npx playwright install chromium
+
+e2e: web ## Browser tests: the real API serving the built UI (run make browsers once first)
 	cd web && npx playwright test
 
-serve: web ## Build the UI, then run the API serving it on http://127.0.0.1:8000
-	$(PY) uvicorn api.main:app --reload
+PORT ?= 8000
+export PORT
+port-check:
+	@case "$$PORT" in ''|*[!0-9]*) echo "PORT must be a number, got '$$PORT'" >&2; exit 2;; esac
+
+# The port is checked before the build starts, even under make -j: the build is run from the recipe.
+serve: port-check ## Build the UI, then run the API on http://127.0.0.1:8000 (PORT=...) with --reload
+	$(MAKE) web
+	$(PY) uvicorn api.main:app --reload --port "$$PORT"
 
 LEDGER ?= data/lookback/ledger.jsonl
 ledger-verify: ## Re-hash the lookback ledger chain (LEDGER=path)
 	$(PY) python -m lookback.cli ledger verify $(LEDGER)
 
 APPEAL ?= A-001
-lookback: ## Bisect, replay and propose remedies for an appeal (APPEAL=A-001), then verify the ledger
-	$(PY) python -m lookback.run --appeal $(APPEAL) --seed 20240930 --as-of 2024-10-15 \
-		--releases engine-v0.0.1 engine-v0.1.0 engine-v0.2.0 --fixed engine-v0.2.0
+RELEASES ?= engine-v0.0.1 engine-v0.1.0 engine-v0.2.0
+FIXED ?= engine-v0.2.0
+APPEAL_LEDGER ?= evidence/appeals/$(APPEAL)/appeal-ledger.jsonl
+LOOKBACK = $(PY) python -m lookback.run --appeal $(APPEAL) --seed 20240930 --as-of 2024-10-15 \
+	--releases $(RELEASES) --fixed $(FIXED)
+lookback: ## Preview the lookback for an appeal before its fix is merged (APPEAL=A-001); proposes nothing
+	$(LOOKBACK) --preview $(if $(wildcard $(APPEAL_LEDGER)),--appeal-ledger $(APPEAL_LEDGER))
 	$(PY) python -m lookback.cli ledger verify evidence/runs/$(APPEAL)/ledger.jsonl
+	gzip -nkf evidence/runs/$(APPEAL)/ledger.jsonl
+
+lookback-proposed: ## After a person merges the fix: propose remedies, record the appeal's moves
+	$(LOOKBACK) --appeal-ledger $(APPEAL_LEDGER)
+	$(PY) python -m lookback.cli ledger verify evidence/runs/$(APPEAL)/ledger.jsonl
+	$(PY) python -m lookback.cli ledger verify $(APPEAL_LEDGER)
 	gzip -nkf evidence/runs/$(APPEAL)/ledger.jsonl
 
 E3_RUN ?= e3-r1

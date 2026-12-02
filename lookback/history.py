@@ -13,10 +13,13 @@ import hashlib
 import json
 import random
 from dataclasses import dataclass
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
 from evals.e1_qc_fidelity import CSV, to_unit
+
+SAME_AS_RECORDED = Fraction(3, 5)  # share of months whose earnings stay as recorded
 
 MONTHS = [
     f"{y}-{m:02d}"
@@ -41,7 +44,9 @@ class Determination:
 
 def _vary(rng: random.Random, cents: int) -> int:
     """Same as recorded 60% of the time, otherwise up or down by up to 15%, in whole dollars."""
-    if cents == 0 or rng.random() < 0.6:
+    # An exact 3/5, not the float 0.6: the draws are multiples of 2**-53, and the two cut-offs
+    # differ only for the single draw equal to float(0.6), so the published history is unchanged.
+    if cents == 0 or Fraction(rng.random()) < SAME_AS_RECORDED:
         return cents
     factor = rng.randint(85, 115)
     return (cents * factor // 100) // 100 * 100
