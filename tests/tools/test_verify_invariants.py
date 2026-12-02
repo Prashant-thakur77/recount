@@ -67,6 +67,40 @@ def _tree(tmp_path: Path, files: dict[str, str | bytes]) -> Path:
             "def f(total: int, n: int) -> float:\n    return total / n\n",
             "division",
         ),
+        (
+            "engine/recount_engine/x.py",
+            "def f(root_cents: int, household_size: int) -> float:\n"
+            "    return root_cents / household_size\n",
+            "division",
+        ),
+        (
+            "engine/recount_engine/x.py",
+            "def f(profile_total: int, n: int) -> float:\n    return profile_total / n\n",
+            "division",
+        ),
+        (
+            "api/x.py",
+            "def f(units: list[dict[str, int]], count: int) -> float:\n"
+            "    return sum(u['remedy_cents'] for u in units) / count\n",
+            "division",
+        ),
+        (
+            "api/x.py",
+            "def totals(units: list[dict[str, int]]) -> tuple[int, int]:\n"
+            "    return len(units), sum(u['remedy_cents'] for u in units)\n"
+            "def mean(units: list[dict[str, int]], n: int) -> float:\n"
+            "    return totals(units)[1] / n\n",
+            "division",
+        ),
+        (
+            "lookback/x.py",
+            "def totals(units: list[dict[str, int]]) -> tuple[int, int]:\n"
+            "    return len(units), sum(u['remedy_cents'] for u in units)\n"
+            "def mean(units: list[dict[str, int]], n: int) -> float:\n"
+            "    months, owed = totals(units)\n"
+            "    return owed / n\n",
+            "division",
+        ),
     ],
 )
 def test_float_money_is_reported(tmp_path: Path, where: str, code: str, what: str) -> None:
@@ -301,6 +335,57 @@ class TestParamsSources:
         section["areas"]["contiguous"] = 2500.0
         (root / "engine/params/fy2027.json").write_text(json.dumps(data), "utf-8")
         assert any("float" in v.message for v in check_params_sources(root))
+
+    @pytest.mark.parametrize("source_id", [[], {}, 7])
+    def test_a_source_id_that_is_not_a_string_is_reported_not_raised(
+        self, tmp_path: Path, source_id: object
+    ) -> None:
+        root, data = _params_tree(tmp_path)
+        section = data["minimum_benefit"]
+        assert isinstance(section, dict)
+        section["source"]["source_id"] = source_id
+        (root / "engine/params/fy2027.json").write_text(json.dumps(data), "utf-8")
+        found = check_params_sources(root)
+        assert any("minimum_benefit" in v.message for v in found)
+
+    def test_a_source_path_with_a_nul_is_reported_not_raised(self, tmp_path: Path) -> None:
+        root, data = _params_tree(tmp_path)
+        sources = data["sources"]
+        assert isinstance(sources, dict)
+        next(iter(sources.values()))["file"] = "data/sources/x\u0000.pdf"
+        (root / "engine/params/fy2027.json").write_text(json.dumps(data), "utf-8")
+        assert any("is not a file in the repo" in v.message for v in check_params_sources(root))
+
+    @pytest.mark.parametrize("value", [True, False, "20", None, -20, [20]])
+    def test_a_regulatory_value_that_is_not_a_whole_number_is_reported(
+        self, tmp_path: Path, value: object
+    ) -> None:
+        root, _ = _params_tree(tmp_path)
+        path = root / "engine/params/regulatory.json"
+        reg = json.loads(path.read_text())
+        reg["values"]["earned_income_deduction_percent"]["value"] = value
+        path.write_text(json.dumps(reg), "utf-8")
+        found = check_params_sources(root)
+        assert any("earned_income_deduction_percent" in v.message for v in found)
+
+    def test_a_regulatory_record_without_a_value_is_reported(self, tmp_path: Path) -> None:
+        root, _ = _params_tree(tmp_path)
+        path = root / "engine/params/regulatory.json"
+        reg = json.loads(path.read_text())
+        del reg["values"]["earned_income_deduction_percent"]["value"]
+        path.write_text(json.dumps(reg), "utf-8")
+        found = check_params_sources(root)
+        assert any("earned_income_deduction_percent" in v.message for v in found)
+
+    def test_a_missing_or_unknown_regulatory_value_is_reported(self, tmp_path: Path) -> None:
+        root, _ = _params_tree(tmp_path)
+        path = root / "engine/params/regulatory.json"
+        reg = json.loads(path.read_text())
+        reg["values"]["unknown_percent"] = reg["values"].pop("shelter_income_share_percent")
+        path.write_text(json.dumps(reg), "utf-8")
+        messages = [v.message for v in check_params_sources(root)]
+        assert any("shelter_income_share_percent" in m for m in messages)
+        assert any("unknown_percent" in m for m in messages)
 
     def test_a_regulatory_quote_that_is_not_in_the_registry_is_reported(
         self, tmp_path: Path
