@@ -69,3 +69,33 @@ Local Qodo review of these fixes, loop 1 (2 new findings, both fixed): a later `
 | A-022 stops at guard, so no remedy is proposed yet | Unchanged, by design: only a person can merge #60 and #63 (see above for the two commands that follow). |
 
 To close the appeal after the remedies are proposed, a person comments on issue #67 (or approves #60 or #63) with the line `approve remedies <remedies_csv_sha256 from the remedy-proposed move>`, then records `Appeal.move("<login>", "closed", evidence={"approved_by": "<login>", "approval_url": "<link to that comment or review>"})`.
+
+## Qodo PR review of `b1b18f6` (3 new)
+
+| Finding | Outcome |
+|---|---|
+| action_required: preview approval can close a later appeal | **Fixed.** A preview can publish the same remedies file before the real proposal, so the approval must also be written after the `remedy-proposed` move (an edited comment counts from its last edit). An approval from before, from the same second (both clocks count whole seconds, so the order cannot be told; found by the local review of this fix), or with no time, is refused. Tests: two more cases in `test_a_remedy_approval_must_name_the_proposed_remedies`, and `test_an_approval_in_the_same_second_as_the_proposal_is_refused`. |
+| Maintainers cannot record the merge as shown | **Fixed.** The instructions now construct the appeal with the person's login in `people` (below); without it the state machine refuses every human move, by design. |
+| Preview amounts briefly appear proposed | **Fixed.** The household table is shown only once the run's summary has loaded, so its amount column is never labelled before the run's stage is known. |
+
+How a person records the two human moves (from a checkout, with `gh` signed in as that person):
+
+```python
+from pathlib import Path
+from lookback.ledger import Ledger
+from lookback.state_machine import Appeal
+
+appeal = Appeal(
+    "A-022",
+    Ledger(Path("evidence/appeals/A-022/appeal-ledger.jsonl")),
+    people=frozenset({"<your login>"}),
+)
+appeal.move("<your login>", "merged", evidence={"prs": [60, 63], "merged_by": "<your login>"})
+# then: make lookback-proposed APPEAL=A-022 RELEASES="engine-v0.2.0 engine-v0.3.0" FIXED=engine-v0.3.0
+# then, after commenting "approve remedies <remedies_csv_sha256>" on issue #67:
+appeal.move(
+    "<your login>",
+    "closed",
+    evidence={"approved_by": "<your login>", "approval_url": "<link to that comment>"},
+)
+```

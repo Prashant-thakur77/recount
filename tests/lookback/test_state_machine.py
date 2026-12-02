@@ -26,8 +26,13 @@ PROPOSAL: dict[str, object] = {"remedies_csv_sha256": SHA}
 ISSUE = "https://github.com/Prashant-thakur77/recount/issues/40"
 
 
-def _said(login: str, body: str, on: int = 40, state: str | None = None) -> dict[str, object]:
-    return {"login": login, "body": body, "on": on, "state": state}
+LATER = "2999-01-01T00:00:00Z"  # after any proposal a test records
+
+
+def _said(
+    login: str, body: str, on: int = 40, state: str | None = None, at: str | None = LATER
+) -> dict[str, object]:
+    return {"login": login, "body": body, "on": on, "state": state, "at": at}
 
 
 C = "https://github.com/Prashant-thakur77/recount/issues/40#issuecomment-"
@@ -39,6 +44,9 @@ GITHUB_APPROVALS = {
     f"{C}5": _said("someone-else", f"approve remedies {SHA}"),  # written by someone else
     f"{PULL}27#pullrequestreview-6": _said("owner", f"approve remedies {SHA}", 27, "COMMENTED"),
     f"{PULL}27#pullrequestreview-7": _said("owner", f"approve remedies {SHA}", 27, "APPROVED"),
+    # written for a preview that published the same file, before the real proposal
+    f"{C}8": _said("owner", f"approve remedies {SHA}", at="2000-01-01T00:00:00Z"),
+    f"{C}10": _said("owner", f"approve remedies {SHA}", at=None),  # no time to compare
 }
 
 HAPPY = ["triage", "reproduce", "fix", "review", "guard", "merged", "lookback",
@@ -258,6 +266,8 @@ def _proposed(appeal: Appeal, proposal: dict[str, object] = PROPOSAL) -> None:
         (f"{C}4", "is on #41"),  # posted somewhere else
         (f"{C}5", "GitHub records 'someone-else'"),
         (f"{PULL}27#pullrequestreview-6", "not an approval"),  # a review that only comments
+        (f"{C}8", "is not later than the remedy-proposed move"),
+        (f"{C}10", "is not later than the remedy-proposed move"),
     ],
 )
 def test_a_remedy_approval_must_name_the_proposed_remedies(
@@ -276,6 +286,18 @@ def test_an_approval_of_exactly_the_proposed_remedies_closes_the_appeal(
     _proposed(appeal)
     appeal.move("owner", "closed", evidence={"approved_by": "owner", "approval_url": url})
     assert appeal.state == "closed"
+
+
+def test_an_approval_in_the_same_second_as_the_proposal_is_refused(tmp_path: Path) -> None:
+    approvals: dict[str, dict[str, object]] = {}
+    a = Appeal("A-005", Ledger(tmp_path / "l.jsonl"), people=frozenset({"owner"}),
+               merged_by=GITHUB_MERGES.get, approval=approvals.get)  # fmt: skip
+    a.open("advocate", {"issue": ISSUE})
+    _proposed(a)
+    proposed_at = a.ledger.entries()[-1]["ts"]
+    approvals[APPROVAL] = _said("owner", f"approve remedies {SHA}", at=proposed_at)
+    with pytest.raises(IllegalTransition, match="not later than"):
+        a.move("owner", "closed", evidence={"approved_by": "owner", "approval_url": APPROVAL})
 
 
 def test_a_proposal_without_a_remedies_hash_cannot_be_approved(appeal: Appeal) -> None:

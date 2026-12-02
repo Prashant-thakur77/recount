@@ -148,7 +148,8 @@ export function WhoElse() {
       ) : null}
       {!summary && !failure ? <p className="empty">Loading the published lookback…</p> : null}
       {summary && combined ? <Overview summary={summary} checks={combined} /> : null}
-      {page ? <HouseholdTable page={page} onPage={setOffset} preview={summary?.stage === "preview"} /> : null}
+      {/* The table waits for the run's summary, so an amount is never labelled before its stage is known. */}
+      {page && summary ? <HouseholdTable page={page} onPage={setOffset} preview={summary.stage === "preview"} /> : null}
     </section>
   );
 }

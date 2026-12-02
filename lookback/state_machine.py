@@ -8,6 +8,7 @@ so an attempt to skip a step (for example from intake straight to merged) leaves
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 import subprocess
@@ -78,7 +79,7 @@ def github_merged_by(pr: str) -> str | None:
 
 
 # What GitHub says about an approval link: who wrote it, its text, the issue or pull request it
-# is on, and (for a review) its state.
+# is on, when it was written, and (for a review) its state.
 Approval = dict[str, Any]
 ApprovalLookup = Callable[[str], Approval | None]
 ISSUE_URL = re.compile(rf"^https://github\.com/{re.escape(REPO)}/issues/(?P<number>\d+)$")
@@ -92,11 +93,25 @@ def github_approval(url: str) -> Approval | None:
     if match["comment"]:
         data = _gh_json(f"repos/{REPO}/issues/comments/{match['comment']}")
         on, state = int(str(data.get("issue_url", "/0")).rsplit("/", 1)[1]), None
+        # An edited comment counts from its last edit: the text approved is the text now.
+        at = data.get("updated_at") or data.get("created_at")
     else:
         data = _gh_json(f"repos/{REPO}/pulls/{match['number']}/reviews/{match['review']}")
-        on, state = int(match["number"]), data.get("state")
+        on, state, at = int(match["number"]), data.get("state"), data.get("submitted_at")
     login = (data.get("user") or {}).get("login")
-    return {"login": login, "body": str(data.get("body") or ""), "on": on, "state": state}
+    body = str(data.get("body") or "")
+    return {"login": login, "body": body, "on": on, "state": state, "at": at}
+
+
+def _moment(stamp: object) -> dt.datetime | None:
+    """A timezone-aware time from GitHub's or the ledger's ISO 8601 text, or None."""
+    if not isinstance(stamp, str):
+        return None
+    try:
+        moment = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo is not None else None
 
 
 def approval_line(remedies_sha256: str) -> re.Pattern[str]:
@@ -267,8 +282,9 @@ class Appeal:
         """Why the link is not this person's approval of exactly the proposed remedies, or None.
 
         It must be a comment or an approving review by the actor, on the appeal's issue or one of
-        its fix pull requests, with the line `approve remedies <sha256>` naming the remedies file
-        the `remedy-proposed` move recorded. Any other comment by the same person is not enough.
+        its fix pull requests, written after the `remedy-proposed` move, with the line
+        `approve remedies <sha256>` naming the remedies file that move recorded. Any other
+        comment by the same person is not enough.
         """
         proposals = [e for e in self._transitions() if e["payload"]["to"] == "remedy-proposed"]
         digest = (
@@ -278,6 +294,7 @@ class Appeal:
         )
         if not isinstance(digest, str) or not digest:
             return "the remedy-proposed move records no remedies file hash to approve"
+        proposed_at = _moment(proposals[-1].get("ts"))
         try:
             found = self._approval(url)
         except (LookupError, OSError, ValueError, subprocess.SubprocessError) as exc:
@@ -295,6 +312,13 @@ class Appeal:
             )
         if not approval_line(digest).search(str(found.get("body", ""))):
             return f"the approval does not contain the line 'approve remedies {digest}'"
+        # A preview can publish the same remedies file before the real proposal; an approval
+        # written then approved a preview, not the proposal on the appeal's record.
+        approved_at = _moment(found.get("at"))
+        # Both clocks count whole seconds, so the same second cannot show which came first.
+        if proposed_at is None or approved_at is None or approved_at <= proposed_at:
+            return (f"the approval ({found.get('at')}) is not later than the remedy-proposed "
+                    f"move ({proposals[-1].get('ts')})")  # fmt: skip
         return None
 
     def _refuse(self, actor: str, to: str, why: str) -> None:
