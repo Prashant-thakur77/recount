@@ -88,3 +88,9 @@ Up the stack, the checker as changed since `5e6c2d5` was applied as a patch to `
 **Known limits.** The money-division check is a static heuristic over names and data flow within one file. It cannot see every way cents reach a division: values passed in from other modules, dynamic attribute access (`getattr`, `setattr`, `__dict__`), `eval`-like constructs, and containers whose cents sit only in keys and are then read through `.items()` (the key from `.items()` is treated as not money, so that ordinary keys can be divided). It may also over-report, for example because an attribute name given cents counts as money everywhere in its module. Integer-cents correctness does not rest on this check alone. The engine's own types (integer cents and `Exact` fractions), the golden cases and the engine-vs-reference comparison also enforce it.
 
 Local: `make lint` clean, all pytest tests pass, `make verify` 8/8 on the real tree.
+
+## Qodo PR review of 478d739 (1 finding, recorded as a known limit)
+
+| Finding | Level | Outcome |
+|---|---|---|
+| Default-argument money division goes unseen: a `:=` inside a comprehension inside a function's default argument (`def f(seed=[(last := amount_cents) for _ in [0]])`) binds `last` at module level, but the check tracks it in the function's scope, so a later module-level `last / n` is not reported | remediation recommended | Valid, and left unfixed on purpose as one more case under "Known limits" above. This is the fifth round of edge cases in a heuristic checker; each round closed real gaps, but the remaining ones need constructs no code in this repository uses. Integer cents are also held by the engine's own types and by the golden and engine-vs-reference tests. Left for the maintainer to decide whether to keep refining the checker or replace it with a type-based check. |
