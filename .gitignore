@@ -19,6 +19,7 @@ reference/dist/
 *.tsbuildinfo
 playwright-report/
 test-results/
+.vitest/
 
 # Data (raw downloads and generated stores are rebuilt by make targets)
 data/qc/raw/
