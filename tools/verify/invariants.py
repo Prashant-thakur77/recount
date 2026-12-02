@@ -84,6 +84,9 @@ def _cents_name(name: str) -> bool:
 
 
 _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef)
+# A comprehension's targets are its own (Python 3); only a `:=` inside one binds outside it.
+_COMPREHENSIONS = (ast.GeneratorExp, ast.ListComp, ast.SetComp, ast.DictComp)
+_NESTED = _SCOPES + _COMPREHENSIONS
 _ASSIGNS = (ast.Assign, ast.AnnAssign, ast.AugAssign, ast.NamedExpr)
 WHOLE = -1  # a function's whole return value holds cents, not one tuple element of it
 # Calls whose result holds cents when an argument does: arithmetic, and the builtins that pass
@@ -153,11 +156,14 @@ class _Money:
         if isinstance(node, ast.Tuple | ast.List | ast.Set):
             return any(money(e) for e in node.elts)
         if isinstance(node, ast.GeneratorExp | ast.ListComp | ast.SetComp):
-            return money(node.elt)
-        if isinstance(node, ast.Dict):
-            return any(money(v) for v in node.values)
+            return self._within(node)(node.elt, numbers)
+        if isinstance(node, ast.Dict):  # a `**mapping` entry has no key
+            return any(money(k) for k in node.keys if k is not None) or any(
+                money(v) for v in node.values
+            )
         if isinstance(node, ast.DictComp):
-            return money(node.value)
+            inner = self._within(node)
+            return inner(node.key, numbers) or inner(node.value, numbers)
         if isinstance(node, ast.NamedExpr | ast.Await):
             return money(node.value)
         if isinstance(node, ast.Call):
@@ -168,6 +174,14 @@ class _Money:
                 return money(node.func.value)
             return called in CARRY_CALLS and any(money(a) for a in node.args)
         return False
+
+    def _within(self, node: ast.GeneratorExp | ast.ListComp | ast.SetComp | ast.DictComp) -> _Money:
+        """The money inside a comprehension: this scope's, plus its own targets."""
+        inner = _Money(set(self.names), self.attributes, self.functions)
+        for generator in node.generators:
+            source = generator.iter
+            inner.bind(generator.target, _element(source), inner.holds_cents(source))
+        return inner
 
     def holds_cents(self, node: ast.AST) -> bool:
         """Built from a value that holds cents; a number alone does not make a name money."""
@@ -222,12 +236,12 @@ class _Money:
 
 
 def _own(scope: ast.AST) -> Iterator[ast.AST]:
-    """The nodes of a scope, without the bodies of the functions defined inside it."""
+    """The nodes of a scope, without those of the functions and comprehensions inside it."""
     stack = list(ast.iter_child_nodes(scope))
     while stack:
         node = stack.pop()
         yield node
-        if not isinstance(node, _SCOPES):
+        if not isinstance(node, _NESTED):
             stack.extend(ast.iter_child_nodes(node))
 
 
@@ -269,16 +283,21 @@ def _element(iterable: ast.AST) -> ast.AST | None:
 def _money_by_scope(tree: ast.Module) -> tuple[dict[int, _Money], _Money]:
     """The money in force at each true division, and the module's own.
 
-    Followed until nothing new is found: a name is money in its function (and the functions
-    nested in it) once a binding there gives it a value that holds cents; an attribute is
-    money once any assignment in the module gives it cents; a function is money once one of
-    its own returns is.
+    Followed until nothing new is found: a name is money in its function or comprehension
+    (and the scopes nested in it) once a binding there gives it a value that holds cents; an
+    attribute is money once any assignment in the module gives it cents; a function is money
+    once one of its own returns is.
     """
     scopes: list[tuple[ast.AST, int | None]] = [(tree, None)]
     index = 0
     while index < len(scopes):
-        scopes.extend((n, index) for n in _own(scopes[index][0]) if isinstance(n, _SCOPES))
+        scopes.extend((n, index) for n in _own(scopes[index][0]) if isinstance(n, _NESTED))
         index += 1
+    # Where a `:=` binds: the nearest enclosing function or the module, never a comprehension.
+    home = list(range(len(scopes)))
+    for index, (scope, parent) in enumerate(scopes):
+        if isinstance(scope, _COMPREHENSIONS) and parent is not None:
+            home[index] = home[parent]
     functions: dict[str, set[int]] = {}
     attributes: set[str] = set()
     names: list[set[str]] = [set() for _ in scopes]
@@ -297,8 +316,11 @@ def _money_by_scope(tree: ast.Module) -> tuple[dict[int, _Money], _Money]:
                     positions = money.returned(node.value) if node.value is not None else set()
                     if positions:
                         functions.setdefault(scope.name, set()).update(positions)
+                binder = money
+                if isinstance(node, ast.NamedExpr) and home[index] != index:
+                    binder = _Money(names[home[index]], attributes, functions)
                 for target, value, source in _bindings(node):
-                    money.bind(target, value, money.holds_cents(source))
+                    binder.bind(target, value, money.holds_cents(source))
         if size() == before:
             break
     at: dict[int, _Money] = {}

@@ -71,3 +71,20 @@ Loop 1 fixes: `enumerate`, `zip`, `sorted`, `reversed`, `list`, `tuple`, `set`, 
 Up the stack, the new checker was run against `origin/t/74-film` (5da4276), `origin/t/54-appeals-e5-e7` (e87c805), `origin/t/69-factory-hardening` (1ca10f6) and `origin/t/52-ask-recount` (c74adb6). `no-float-money`, `params-sources` and `registry-ids` report nothing on any of them. `t/54` and `t/69` do not yet register these checks, so they were called directly. `t/52` adds `POST /api/ask` to the allowed write routes in its own copy of the checker. The fix merges into that copy cleanly, and `python -m tools.verify` then passes 8/8.
 
 Local: `make lint` clean, all pytest tests pass, `make verify` 8/8 on the real tree.
+
+## Qodo PR review of e3d2efb
+
+Two findings on the money tracking. Failing tests first in `a7a849c`. Both fixes are in `tools/verify/invariants.py`.
+
+| Finding | Outcome | Tests |
+|---|---|---|
+| b3f6f243 Comprehensions flag unrelated divisions | Fixed. Each comprehension is its own scope, as in Python 3, so `[count for count in amounts_cents]` no longer makes the function's own `count` money. A `:=` inside a comprehension still binds in the enclosing function, and a comprehension evaluated from outside sees its own targets | `test_division_of_values_that_hold_no_cents_passes` (comprehension target case); `test_float_money_is_reported` (`:=` escaping a comprehension) |
+| d8c8d53f Money in dictionary keys escapes checks | Fixed. Dict displays and dict comprehensions are money when their keys hold cents, not only their values | `test_float_money_is_reported` (dict comprehension and dict display key cases) |
+
+Local Qodo review of the fix (one loop, base `origin/t/46-invariants`): 0 new, 0 still open. Clean, and it named no further edge cases.
+
+Up the stack, the checker as changed since `5e6c2d5` was applied as a patch to `origin/t/74-film` (5da4276) and `origin/t/52-ask-recount` (c74adb6). It applied cleanly to both, and `python -m tools.verify` passes 8/8 on each. On t/52 that includes its own `POST /api/ask` allowance.
+
+**Known limits.** The money-division check is a static heuristic over names and data flow within one file. It cannot see every way cents reach a division: values passed in from other modules, dynamic attribute access (`getattr`, `setattr`, `__dict__`), `eval`-like constructs, and containers whose cents sit only in keys and are then read through `.items()` (the key from `.items()` is treated as not money, so that ordinary keys can be divided). It may also over-report, for example because an attribute name given cents counts as money everywhere in its module. Integer-cents correctness does not rest on this check alone. The engine's own types (integer cents and `Exact` fractions), the golden cases and the engine-vs-reference comparison also enforce it.
+
+Local: `make lint` clean, all pytest tests pass, `make verify` 8/8 on the real tree.
