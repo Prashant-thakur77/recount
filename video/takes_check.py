@@ -14,9 +14,10 @@ import hashlib
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 
-def stale(lines: list[dict], takes: Path, seeds: int = 10) -> list[str]:
+def stale(lines: list[dict[str, Any]], takes: Path, seeds: int = 10) -> list[str]:
     report_path = takes / "report.json"
     report = json.loads(report_path.read_text("utf-8")) if report_path.exists() else {}
     out = []

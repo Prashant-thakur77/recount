@@ -35,3 +35,14 @@
 | remediation: a black scene still passes QA | **Fixed.** Interior black is a failure. Both current copies pass. |
 | informational: QA passes a master that misses −14 LUFS | Left for the maintainer (Low). The current master measures −14.0 LUFS. |
 | informational: a failed voice-take conversion goes unnoticed | Left for the maintainer (Low). `takes_check.py` now also reports a missing take file. |
+
+## Qodo PR review of 796c777 (PR #75)
+
+The eight findings above show as resolved. Two new ones, both fixed:
+
+| Finding | Outcome |
+|---|---|
+| action_required: the new test fails the lint gate (bare `dict` under strict mypy) | **Fixed.** `dict[str, str]` in the test and `dict[str, Any]` in `takes_check.py`; `mypy` over the configured files and over `tests/video` and `video/takes_check.py` passes. |
+| action_required: fresh captures stop the film build (G_pr71, S_queue, S_rel shorter than their scenes) | **Fixed.** Each shot's last hold is lengthened so its explicit holds exceed what its scene needs (duration, trim and transition) by at least 2 s, and `make_film.py` now checks the plans too, so a short plan stops before anything is recorded. Checked by shortening G_pr71 back to 7 s: the build stops with "plans 7.0 s of holds, scene catch needs 9.9 s". |
+
+The two informational findings stay with the maintainer.

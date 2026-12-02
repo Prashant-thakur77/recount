@@ -29,7 +29,7 @@
      "scroll": 350
     },
     {
-     "hold": 2500
+     "hold": 3500
     }
    ]
   },
@@ -46,7 +46,7 @@
      "scroll": 300
     },
     {
-     "hold": 3000
+     "hold": 6500
     }
    ]
   },
@@ -70,7 +70,7 @@
      "scroll": 400
     },
     {
-     "hold": 2500
+     "hold": 4500
     }
    ]
   },
@@ -81,7 +81,7 @@
      "goto": "/Prashant-thakur77/recount/pull/71#discussion_r4762527589"
     },
     {
-     "hold": 7000
+     "hold": 12000
     }
    ]
   }

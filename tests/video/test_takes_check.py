@@ -17,7 +17,7 @@ takes_check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(takes_check)
 
 
-def _take(tmp: Path, line: dict, seed: int) -> None:
+def _take(tmp: Path, line: dict[str, str], seed: int) -> None:
     """Record a chosen take the way tools/tts_takes.py names it."""
     spoken = line.get("spoken", line["caption"])
     params = [spoken, seed, 0.6, 0.4, 0.7, False, "builtin"]

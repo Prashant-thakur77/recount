@@ -127,6 +127,14 @@ for clip in (HERE / "captures").glob("*.mp4"):
                 shutil.copy2(src, dst)
 
 
+# explicit holds and smooth-scroll times in each shot plan: a lower bound on the recording's length
+PLANNED = {
+    shot["id"]: sum(st.get("hold", 0) + st.get("scrollMs", 0) for st in shot["steps"]) / 1000
+    for plan in ("shots_site.json", "shots_gh.json")
+    for shot in json.loads((HERE / plan).read_text("utf-8"))["shots"]
+}
+
+
 def screen(sid: str, clip: str, url: str, trim: float = 0.0, **extra: Any) -> dict[str, Any]:
     return {
         "id": sid,
@@ -550,6 +558,12 @@ if TL:
             check=True,
         )
         need = s["duration"] + s.get("trimBefore", 0) + (s.get("transition") or {}).get("dur", 0)
+        # the shot plan must also hold long enough, so a fresh capture never comes back short
+        shot = Path(s["src"]).stem
+        held = PLANNED.get(shot, 0.0)
+        assert held >= need, (
+            f"shot {shot} plans {held:.1f} s of holds, scene {s['id']} needs {need:.1f} s: lengthen its last hold"
+        )
         assert float(probe.stdout) >= need, (
             f"{s['src']} is {float(probe.stdout):.1f} s, scene {s['id']} needs {need:.1f} s: re-capture with a longer hold"
         )
