@@ -46,4 +46,10 @@ What the 26 LLM misses look like (`llm_misses` in `e6.json`):
 - On the 8 sampled units where the engine differs from `FSBEN` (6 earned-deduction rounding, 2 Illinois standard deduction), the LLM matched `FSBEN` on 0.
 - Reading the answers in `evals/e6/answers.jsonl`: unit 14629 used $1,421 as the six-person maximum allotment (FY2024's is $1,386 in `engine/params/fy2024.json`), and unit 42301 used $2,152 as the three-person gross income limit and found the household ineligible where USDA paid $365. The LLM's misses come from wrong figures and eligibility rules, stated with the same confidence as its correct answers, and it cites no source a reader could check.
 
-What this does not show: one model, one prompt, one call per unit and 200 units. The rates carry the sampling error of 200 units, and another model, prompt or a tool that supplies the FY2024 tables could do better or worse.
+What this does not show: one model, one prompt, one answer request per unit and 200 units. The rates carry the sampling error of 200 units, and another model, prompt or a tool that supplies the FY2024 tables could do better or worse.
+
+How the calls were made (`answers_by_model`, `side_requests` and `run_caveats` in `e6.json`):
+
+- `claude-opus-5-5` wrote all 200 scored answers, one answer request per unit.
+- The CLI also sent a request of its own to `claude-haiku-5-5` in each of the 200 sessions. Its input was 263 to 278 tokens larger than the answer request's in every session, so the household facts most likely reached that model too. Nothing it returned is part of the answer or the score, but `prompt.md`'s "nothing else is sent" holds for the answer request only.
+- The run's command did not exclude the CLI's settings files, so user-level settings could apply to each call; the user settings file on the machine that ran it sets the effort level `high` for `claude-opus-5-5`, and the CLI output does not record the effort used. The runner now passes `--setting-sources ""`, so a rerun will not load that file and may not match this run.

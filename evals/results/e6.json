@@ -37,6 +37,27 @@
       "output_tokens": 10139
     }
   },
+  "answer_request_input_tokens": {
+    "min": 1518,
+    "max": 1536
+  },
+  "side_requests_note": "side_requests lists, per model other than the one that wrote the answer, the requests the CLI sent on its own in the same session as the answer request. They are not the answer turn and nothing they return is scored. The CLI's JSON output gives only their token counts, not their content; a side request whose input is larger than the answer request's in every session most likely carried the unit's message, and so its household facts, to that model too.",
+  "side_requests": {
+    "claude-haiku-5-5": {
+      "sessions": 200,
+      "input_tokens": 359494,
+      "output_tokens": 10139,
+      "input_tokens_more_than_answer_request": {
+        "min": 263,
+        "max": 278
+      },
+      "input_larger_than_answer_request_in_every_session": true
+    }
+  },
+  "run_caveats": [
+    "The recorded command does not pass --setting-sources, so the user-level settings file of the machine that ran it could apply to each call (--safe-mode turns off CLAUDE.md files and other customisations, not settings such as a per-model effort level). The CLI output does not record the effort level used.",
+    "200 answered sessions also sent a request of the CLI's own to claude-haiku-5-5 (see side_requests); nothing it returned is scored. Its input was 263 to 278 tokens larger than the answer request's in every session, so it most likely received the household facts too."
+  ],
   "cli_version": "2.1.319 (Claude Code)",
   "command": [
     "claude",

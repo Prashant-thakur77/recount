@@ -33,3 +33,15 @@ Two loops passed without progress on the last finding, so the local loop stopped
 `ruff check`, `ruff format --check`, `mypy`, `pytest` (454 passed) and `python -m tools.verify` (4/4) pass.
 
 Low findings for the maintainer: none reported.
+
+## PR review round on `ad83b43`
+
+| Finding | Outcome |
+|---|---|
+| User instructions can skew baseline answers | Fixed for future runs. `--safe-mode` already turned off CLAUDE.md files, but settings files still loaded; `cli_command()` now passes `--setting-sources ""`. The committed run used the old command and is not rerun (paid calls); `run_caveats` in `e6.json` and `NEGATIVE_RESULTS.md` say user settings could have applied, and the user settings file on the machine that ran it sets effort `high` for `claude-opus-5-5`. Test: `test_cli_command_loads_no_settings_files`. |
+| A changed prompt strands resumed runs | Fixed. `refuse_another_prompt()` stops `run()` before any call when `run.json`'s prompt hash or any recorded message hash differs from the current one. Test: `test_a_resumed_run_cannot_mix_prompts`. |
+| Missing answer text can pass as complete | Fixed. `response_problems()` rejects a missing, non-string or blank `result`; `answered()` needs a response hash and answer text, and `run()` and `evaluate()` use it. All 200 committed records have answer text. Tests: `test_a_response_without_answer_text_is_not_an_answer`, `test_a_response_hash_without_answer_text_is_incomplete`. |
+| A second model also ran on every E6 unit | Disclosed from the recorded data. Each answer record now has `model_input_tokens`; the 200 committed records were backfilled from the raw responses after checking each SHA-256 against `response_sha256` and that no other field changed. `e6.json` adds `side_requests` (200 `claude-haiku-5-5` side requests, input 263 to 278 tokens larger than the answer request's in every session, so the household facts most likely reached it) and `run_caveats`. `claude-opus-5-5` wrote all 200 scored answers; the headline numbers did not change on re-scoring. Test: `test_side_requests_of_the_cli_are_reported_apart_from_the_answer`. |
+| New E6 commands disappear from help (informational) | Fixed: the help pattern accepts digits. Test: `test_make_help_lists_the_e6_targets`. |
+
+Local review, two loops (with and without `answers.jsonl` in the pathspec): nothing new on these changes; the earlier "Readers cannot reproduce E6: `answers.jsonl` is absent" was carried over as still open, though `git ls-files evals/e6` lists the file. Gate: `ruff check`, `ruff format --check`, `mypy`, `pytest` (461 passed) and `make verify` (4/4) pass; the TypeScript reference tests were not run in this worktree (no `node_modules`) and `reference/` is unchanged.
