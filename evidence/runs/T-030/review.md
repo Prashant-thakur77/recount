@@ -45,3 +45,20 @@ Low findings for the maintainer: none reported.
 | New E6 commands disappear from help (informational) | Fixed: the help pattern accepts digits. Test: `test_make_help_lists_the_e6_targets`. |
 
 Local review, two loops (with and without `answers.jsonl` in the pathspec): nothing new on these changes; the earlier "Readers cannot reproduce E6: `answers.jsonl` is absent" was carried over as still open, though `git ls-files evals/e6` lists the file. Gate: `ruff check`, `ruff format --check`, `mypy`, `pytest` (461 passed) and `make verify` (4/4) pass; the TypeScript reference tests were not run in this worktree (no `node_modules`) and `reference/` is unchanged.
+
+## PR review round on `c6a76f4`
+
+| Finding | Outcome |
+|---|---|
+| A repeat run erases the settings warning (action required) | Fixed. `run()` returns before touching `run.json` when every unit is answered, and `refuse_another_command()` stops a resume whose recorded command differs from the current one while answers exist, so `run.json`'s command describes every answer and the settings caveat cannot be dropped by a rerun. Tests: `test_a_resumed_run_cannot_mix_commands`, `test_a_run_with_nothing_to_ask_leaves_the_run_record_alone`, `test_a_resume_with_another_command_is_refused_before_any_call`. |
+| A second model also ran on every E6 unit (re-raised) | The side request cannot be undone without a rerun, so it stays disclosed rather than hidden. `e6.json` now also computes `calls_per_unit` from the records: `claude-opus-5-5` had one session for each of the 200 units, all 200 sessions also called another model, and `only_model_id_called_once_per_unit` is false. `NEGATIVE_RESULTS.md` quotes these and says the raw responses (not committed) give the side request's token counts only. Test: `test_calls_per_unit_are_counted_from_the_records`. Headline numbers unchanged. |
+| Interrupted runs can mix prompt versions (action required) | Fixed. `run()` writes `run.json` (prompt hash, command, model) before the first call, so an interrupted run's answers are tied to their prompt. Test: `test_an_interrupted_run_has_already_recorded_its_prompt_and_command`. |
+| The published run cannot use e6-run | Fixed. The command check runs only when there are units to ask, so `make e6-run` on the 200 answered units makes no calls, leaves `run.json` alone and scores. Test: `test_a_run_with_nothing_to_ask_leaves_the_run_record_alone`. |
+| Parallel runs can discard paid answers | Fixed. `run()` holds an exclusive `flock` on `evals/e6/.run.lock` (gitignored); a second runner is refused. Test: `test_a_second_runner_is_refused_while_one_holds_the_lock`. |
+| An interruption can destroy saved answers | Fixed. `write_answers()` writes a `.partial` file and moves it into place. Test: `test_answers_are_written_whole_or_not_at_all`. |
+| Extra records distort a complete report | Fixed. Scoring refuses `answers.jsonl` rows outside the sample. Test: `test_answers_outside_the_sample_are_refused_when_scoring`. |
+| Resumed runs undercount model calls | Fixed. A unit asked again keeps the attempts and errors of its failed earlier record (`attempts` summed, `earlier_problems`). The 200 committed records all have `attempts` 1. Test: `test_a_unit_asked_again_keeps_its_earlier_attempts`. |
+| A malformed CLI reply aborts the run | Fixed. JSON that is not an object is a failed attempt and is retried. Test: `test_a_json_reply_that_is_not_an_object_is_a_failed_attempt`. |
+
+Re-scoring changed `e6.json` only by adding `calls_per_unit`. Gate: `ruff check`, `ruff format --check`, `mypy`, `pytest` (471 passed) and `make verify` (4/4) pass.
+Two local loops this round: the second found nothing new and carried the seven findings over with citations of the code before the fix (the known stale re-attribution), so the PR review is the arbiter.

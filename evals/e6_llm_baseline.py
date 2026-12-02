@@ -14,9 +14,12 @@ on the same unit, computed here. `sample` and `score` never call a model.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import csv
+import fcntl
 import hashlib
 import json
+import os
 import random
 import re
 import subprocess
@@ -24,7 +27,7 @@ import sys
 import tempfile
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -42,6 +45,7 @@ SAMPLE = E6_DIR / "sample.json"
 ANSWERS = E6_DIR / "answers.jsonl"
 RUN = E6_DIR / "run.json"
 RESPONSES = E6_DIR / "responses"
+LOCK = E6_DIR / ".run.lock"
 OUT = ROOT / "evals" / "results" / "e6.json"
 
 SEED = 302024
@@ -311,7 +315,12 @@ def ask(
                     err = done.stderr.decode(errors="replace").strip()[-300:]
                     problems = [f"exit {done.returncode}, no JSON on stdout: {err}"]
                 else:
-                    problems = response_problems(raw, model)
+                    if not isinstance(raw, dict):
+                        problems = [
+                            f"the CLI printed JSON that is not an object: {type(raw).__name__}"
+                        ]
+                    else:
+                        problems = response_problems(raw, model)
                     if not problems:
                         return done.stdout, raw, [], attempt
         if attempt < MAX_ATTEMPTS:
@@ -332,8 +341,40 @@ def read_answers(path: Path = ANSWERS) -> dict[str, dict[str, Any]]:
 
 
 def write_answers(records: Mapping[str, Mapping[str, Any]], path: Path = ANSWERS) -> None:
+    """Write the whole file to a temporary file and move it into place, so an interruption
+    leaves either the old file or the new one, never a partial one."""
     lines = [json.dumps(records[k], sort_keys=True) for k in sorted(records, key=int)]
-    path.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
+    partial = path.with_name(path.name + ".partial")
+    partial.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
+    os.replace(partial, path)
+
+
+@contextlib.contextmanager
+def run_lock(path: Path | None = None) -> Iterator[None]:
+    """One runner at a time: two runners would overwrite each other's answers."""
+    lock_path = path or LOCK
+    with lock_path.open("a") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError(
+                f"another E6 run holds {lock_path.name}; wait for it to finish"
+            ) from None
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def merge_retry(record: dict[str, Any], prior: Mapping[str, Any] | None) -> dict[str, Any]:
+    """A unit asked again keeps the count and errors of its earlier, failed attempts."""
+    if not prior:
+        return record
+    return {
+        **record,
+        "attempts": record["attempts"] + int(prior.get("attempts") or 0),
+        "earlier_problems": [*prior.get("earlier_problems", []), *prior.get("problems", [])],
+    }
 
 
 def answer_record(
@@ -391,6 +432,18 @@ def refuse_another_prompt(
         )
 
 
+def refuse_another_command(
+    records: Mapping[str, Mapping[str, Any]], meta: Mapping[str, Any], command: list[str]
+) -> None:
+    """A resumed run may only add answers asked with the command already recorded, so
+    run.json's command describes every answer in answers.jsonl."""
+    if any(answered(r) for r in records.values()) and meta.get("command", command) != command:
+        raise ValueError(
+            "run.json records answers made with another command: move answers.jsonl and "
+            "run.json aside before running with this one"
+        )
+
+
 def refuse_another_model(
     records: Mapping[str, Mapping[str, Any]], meta: Mapping[str, Any], model: str
 ) -> None:
@@ -411,6 +464,12 @@ def refuse_another_model(
 def run(cli: str, model: str, concurrency: int = 2, csv_path: Path = e1.CSV) -> int:
     if not 1 <= concurrency <= 4:
         raise ValueError("concurrency must be 1 to 4")
+    E6_DIR.mkdir(parents=True, exist_ok=True)
+    with run_lock():
+        return _run(cli, model, concurrency, csv_path)
+
+
+def _run(cli: str, model: str, concurrency: int, csv_path: Path) -> int:
     _, units = load_sample(SAMPLE, csv_path)
     system, template = load_prompt()
     command = cli_command(cli, model, system)
@@ -420,17 +479,25 @@ def run(cli: str, model: str, concurrency: int = 2, csv_path: Path = e1.CSV) -> 
     refuse_another_model(records, meta, model)
     refuse_another_prompt(records, meta, sha256(PROMPT.read_bytes()), messages)
     todo = [u for u in units if not answered(records.get(u.unit_id, {}))]
+    if not todo:
+        print(f"all {len(units)} units are answered; run.json is unchanged")
+        return 0
+    recorded_command = [*command[:-1], "<system prompt from prompt.md>"]
+    refuse_another_command(records, meta, recorded_command)
     RESPONSES.mkdir(parents=True, exist_ok=True)
     meta.update(
         {
             "cli_version": cli_version(cli),
             "model_requested": model,
-            "command": [*command[:-1], "<system prompt from prompt.md>"],
+            "command": recorded_command,
             "prompt_sha256": sha256(PROMPT.read_bytes()),
             "concurrency": concurrency,
         }
     )
     meta.setdefault("started_utc", datetime.now(UTC).isoformat(timespec="seconds"))
+    meta.pop("finished_utc", None)
+    # Recorded before the first call, so an interrupted run's answers are still tied to it.
+    RUN.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
 
     def one(unit: SampledUnit) -> dict[str, Any]:
         message = messages[unit.unit_id]
@@ -441,7 +508,7 @@ def run(cli: str, model: str, concurrency: int = 2, csv_path: Path = e1.CSV) -> 
 
     with ThreadPoolExecutor(max_workers=concurrency) as pool:
         for done, record in enumerate(pool.map(one, todo), start=1):
-            records[record["id"]] = record
+            records[record["id"]] = merge_retry(record, records.get(record["id"]))
             write_answers(records)
             status = "ok" if not record["problems"] else "; ".join(record["problems"])
             print(f"[{done}/{len(todo)}] unit {record['id']}: {status}", flush=True)
@@ -644,6 +711,9 @@ def evaluate(
     ]
     if stale:
         problems.append(f"{len(stale)} answers were asked with a different message")
+    extra = set(records) - {u.unit_id for u in units}
+    if extra:
+        problems.append(f"answers.jsonl holds {len(extra)} units outside the sample")
     answered_records = [r for r in records.values() if r.get("response_sha256")]
     foreign = [
         r["id"] for r in answered_records if r.get("answer_model") != meta.get("model_requested")
@@ -674,6 +744,20 @@ def evaluate(
         if r.get("answer_model") in (r.get("model_input_tokens") or {})
     ]
     sides = side_requests(answered_records)
+    sessions_per_unit = [int(r.get("attempts") or 1) for r in answered_records]
+    also_other = sum(
+        1
+        for r in answered_records
+        if set(r.get("model_output_tokens") or {}) - {r.get("answer_model")}
+    )
+    calls_per_unit = {
+        "model_id_sessions_per_unit_max": max(sessions_per_unit, default=0),
+        "units_with_more_than_one_model_id_session": sum(1 for n in sessions_per_unit if n > 1),
+        "units_whose_session_also_called_another_model": also_other,
+        "only_model_id_called_once_per_unit": (
+            max(sessions_per_unit, default=0) <= 1 and also_other == 0
+        ),
+    }
     return {
         "eval": "E6",
         "question": (
@@ -723,6 +807,13 @@ def evaluate(
             "message, and so its household facts, to that model too."
         ),
         "side_requests": sides,
+        "calls_per_unit_note": (
+            "Each attempt is one CLI session with one answer turn from model_id "
+            "(num_turns 1); a unit's sessions are its recorded attempts. "
+            "only_model_id_called_once_per_unit is true only when every answered unit had one "
+            "session and no session called any other model."
+        ),
+        "calls_per_unit": calls_per_unit,
         "run_caveats": run_caveats(meta, sides),
         "cli_version": meta.get("cli_version"),
         "command": meta.get("command"),

@@ -25,6 +25,8 @@ data/qc/raw/
 data/ledger.duckdb
 # Raw E6 CLI responses; their SHA-256 and answer text are committed in evals/e6/answers.jsonl
 evals/e6/responses/
+evals/e6/.run.lock
+evals/e6/answers.jsonl.partial
 *.duckdb.wal
 
 # Secrets and local settings

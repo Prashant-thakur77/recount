@@ -50,6 +50,6 @@ What this does not show: one model, one prompt, one answer request per unit and 
 
 How the calls were made (`answers_by_model`, `side_requests` and `run_caveats` in `e6.json`):
 
-- `claude-opus-5-5` wrote all 200 scored answers, one answer request per unit.
-- The CLI also sent a request of its own to `claude-haiku-5-5` in each of the 200 sessions. Its input was 263 to 278 tokens larger than the answer request's in every session, so the household facts most likely reached that model too. Nothing it returned is part of the answer or the score, but `prompt.md`'s "nothing else is sent" holds for the answer request only.
+- `claude-opus-5-5` wrote all 200 scored answers, one session per unit (`calls_per_unit`: no unit had more than one).
+- The CLI also sent a request of its own to `claude-haiku-5-5` in each of the 200 sessions. Its input was 263 to 278 tokens larger than the answer request's in every session, so the household facts most likely reached that model too. Nothing it returned is part of the answer or the score, but `prompt.md`'s "nothing else is sent" holds for the answer request only, and `only_model_id_called_once_per_unit` is false. The raw CLI responses are not committed (only their SHA-256), and they give the side request's token counts, not its content.
 - The run's command did not exclude the CLI's settings files, so user-level settings could apply to each call; the user settings file on the machine that ran it sets the effort level `high` for `claude-opus-5-5`, and the CLI output does not record the effort used. The runner now passes `--setting-sources ""`, so a rerun will not load that file and may not match this run.

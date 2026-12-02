@@ -469,3 +469,172 @@ def test_make_help_lists_the_e6_targets() -> None:
     done = subprocess.run(["make", "-s", "help"], cwd=ROOT, capture_output=True, text=True)
     names = {line.split()[0] for line in done.stdout.splitlines() if line.strip()}
     assert {"e6", "e6-run", "eval"} <= names
+
+
+def test_a_resumed_run_cannot_mix_commands() -> None:
+    records = _records({"1": "ALLOTMENT: $1.00", "2": None}, {"1": "m", "2": "m2"})
+    old = {"command": ["cli", "-p", "--safe-mode"]}
+    new = ["cli", "-p", "--safe-mode", "--setting-sources", ""]
+    e6.refuse_another_command(records, {"command": new}, new)
+    e6.refuse_another_command(records, {}, new)
+    e6.refuse_another_command({"2": records["2"]}, old, new)  # nothing answered yet
+    with pytest.raises(ValueError, match="another command"):
+        e6.refuse_another_command(records, old, new)
+
+
+def _fake_run_setup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, units: list[e6.SampledUnit],
+    records: dict[str, dict[str, Any]], meta: dict[str, Any] | None,
+) -> tuple[Path, list[dict[str, dict[str, Any]]]]:  # fmt: skip
+    run_json = tmp_path / "run.json"
+    if meta is not None:
+        run_json.write_text(json.dumps(meta), encoding="utf-8")
+    written: list[dict[str, dict[str, Any]]] = []
+
+    def no_call(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("no CLI call expected")
+
+    monkeypatch.setattr(e6, "load_sample", lambda *a, **k: ({}, units))
+    monkeypatch.setattr(e6, "read_answers", lambda *a, **k: records)
+    monkeypatch.setattr(e6, "write_answers", lambda r, *a, **k: written.append(dict(r)))
+    monkeypatch.setattr(e6, "E6_DIR", tmp_path)
+    monkeypatch.setattr(e6, "RUN", run_json)
+    monkeypatch.setattr(e6, "LOCK", tmp_path / ".run.lock")
+    monkeypatch.setattr(e6, "RESPONSES", tmp_path / "responses")
+    monkeypatch.setattr(e6, "cli_version", lambda cli: "1.0")
+    monkeypatch.setattr(e6, "ask", no_call)
+    return run_json, written
+
+
+def _message(unit: e6.SampledUnit) -> str:
+    _, template = e6.load_prompt()
+    return e6.render(template, unit.household, unit.options)
+
+
+def _meta(command: list[str]) -> dict[str, Any]:
+    return {
+        "model_requested": "model-x",
+        "prompt_sha256": hashlib.sha256(e6.PROMPT.read_bytes()).hexdigest(),
+        "command": command,
+        "cli_version": "1.0",
+    }
+
+
+def test_a_run_with_nothing_to_ask_leaves_the_run_record_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    units = [_unit("1", 21700, 21700)]
+    records = _records({"1": "ALLOTMENT: $217.00"}, {"1": _message(units[0])})
+    old_command = ["cli", "-p", "--safe-mode", "--system-prompt", "<x>"]
+    run_json, written = _fake_run_setup(tmp_path, monkeypatch, units, records, _meta(old_command))
+    before = run_json.read_bytes()
+    assert e6.run("cli", "model-x", 1) == 0
+    assert run_json.read_bytes() == before and written == []
+
+
+def test_a_resume_with_another_command_is_refused_before_any_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    units = [_unit("1", 21700, 21700), _unit("2", 2300, 2300)]
+    records = _records({"1": "ALLOTMENT: $217.00"}, {"1": _message(units[0])})
+    old_command = ["cli", "-p", "--safe-mode", "--system-prompt", "<x>"]
+    _fake_run_setup(tmp_path, monkeypatch, units, records, _meta(old_command))
+    with pytest.raises(ValueError, match="another command"):
+        e6.run("cli", "model-x", 1)
+
+
+def test_an_interrupted_run_has_already_recorded_its_prompt_and_command(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    units = [_unit("1", 21700, 21700)]
+    run_json, _ = _fake_run_setup(tmp_path, monkeypatch, units, {}, None)
+
+    def interrupted(*args: Any, **kwargs: Any) -> Any:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(e6, "ask", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        e6.run("cli", "model-x", 1)
+    meta = json.loads(run_json.read_text(encoding="utf-8"))
+    assert meta["prompt_sha256"] == hashlib.sha256(e6.PROMPT.read_bytes()).hexdigest()
+    assert "--setting-sources" in meta["command"] and "finished_utc" not in meta
+
+
+def test_a_unit_asked_again_keeps_its_earlier_attempts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    units = [_unit("1", 21700, 21700)]
+    message = _message(units[0])
+    records = _records({"1": None}, {"1": message})
+    records["1"]["attempts"] = 4
+    _, written = _fake_run_setup(tmp_path, monkeypatch, units, records, None)
+    raw = _raw(result="ALLOTMENT: $217.00")
+    monkeypatch.setattr(e6, "ask", lambda *a, **k: (json.dumps(raw).encode(), raw, [], 1))
+    assert e6.run("cli", "model-x", 1) == 0
+    record = written[-1]["1"]
+    assert record["attempts"] == 5 and record["earlier_problems"] == ["timed out"]
+    assert record["problems"] == [] and record["answer_text"] == "ALLOTMENT: $217.00"
+
+
+def test_a_second_runner_is_refused_while_one_holds_the_lock(tmp_path: Path) -> None:
+    lock = tmp_path / ".run.lock"
+    with e6.run_lock(lock), pytest.raises(ValueError, match="another E6 run"):  # noqa: SIM117
+        with e6.run_lock(lock):
+            pass
+    with e6.run_lock(lock):
+        pass
+
+
+def test_answers_are_written_whole_or_not_at_all(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "answers.jsonl"
+    e6.write_answers({"2": {"id": "2"}, "10": {"id": "10"}}, path)
+    assert path.read_text(encoding="utf-8") == '{"id": "2"}\n{"id": "10"}\n'
+
+    def crash(src: Any, dst: Any) -> None:
+        raise OSError("disk gone")
+
+    monkeypatch.setattr(os, "replace", crash)
+    with pytest.raises(OSError):
+        e6.write_answers({"3": {"id": "3"}}, path)
+    assert path.read_text(encoding="utf-8") == '{"id": "2"}\n{"id": "10"}\n'
+
+
+def test_a_json_reply_that_is_not_an_object_is_a_failed_attempt() -> None:
+    replies = [b"null", b"[]", json.dumps(_raw()).encode()]
+
+    def runner(command: list[str], stdin: str, cwd: Path) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess([], 0, replies.pop(0), b"")
+
+    _, raw, problems, attempts = e6.ask(["cli"], "m", "model-x", runner, lambda s: None)
+    assert raw is not None and problems == [] and attempts == 3
+
+
+def test_answers_outside_the_sample_are_refused_when_scoring() -> None:
+    units = [_unit("1", 21700, 21700)]
+    messages = {"1": "m1", "9": "m9"}
+    records = _records({"1": "ALLOTMENT: $217.00", "9": "ALLOTMENT: $1.00"}, messages)
+    sample = {"method": "m", "seed": 1, "size": 1, "frame_units": 9, "sample_sha256": "s",
+              "data_sha256": "d"}  # fmt: skip
+    meta = {"prompt_sha256": "p", "model_requested": "model-x"}
+    with pytest.raises(ValueError, match="1 units outside the sample"):
+        e6.evaluate(sample, units, records, meta, "p", {"1": "m1"})
+
+
+def test_calls_per_unit_are_counted_from_the_records() -> None:
+    units = [_unit("1", 21700, 21700), _unit("2", 2300, 2400)]
+    messages = {"1": "m1", "2": "m2"}
+    records = _records({"1": "ALLOTMENT: $217.00", "2": "ALLOTMENT: $23.00"}, messages)
+    records["1"]["attempts"], records["2"]["attempts"] = 1, 2
+    records["2"]["model_output_tokens"] = {"model-x": 10, "side": 3}
+    sample = {"method": "m", "seed": 1, "size": 2, "frame_units": 9, "sample_sha256": "s",
+              "data_sha256": "d"}  # fmt: skip
+    meta = {"prompt_sha256": "p", "model_requested": "model-x"}
+    report = e6.evaluate(sample, units, records, meta, "p", messages)
+    assert report["calls_per_unit"] == {
+        "model_id_sessions_per_unit_max": 2,
+        "units_with_more_than_one_model_id_session": 1,
+        "units_whose_session_also_called_another_model": 1,
+        "only_model_id_called_once_per_unit": False,
+    }

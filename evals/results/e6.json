@@ -54,6 +54,13 @@
       "input_larger_than_answer_request_in_every_session": true
     }
   },
+  "calls_per_unit_note": "Each attempt is one CLI session with one answer turn from model_id (num_turns 1); a unit's sessions are its recorded attempts. only_model_id_called_once_per_unit is true only when every answered unit had one session and no session called any other model.",
+  "calls_per_unit": {
+    "model_id_sessions_per_unit_max": 1,
+    "units_with_more_than_one_model_id_session": 0,
+    "units_whose_session_also_called_another_model": 200,
+    "only_model_id_called_once_per_unit": false
+  },
   "run_caveats": [
     "The recorded command does not pass --setting-sources, so the user-level settings file of the machine that ran it could apply to each call (--safe-mode turns off CLAUDE.md files and other customisations, not settings such as a per-model effort level). The CLI output does not record the effort level used.",
     "200 answered sessions also sent a request of the CLI's own to claude-haiku-5-5 (see side_requests); nothing it returned is scored. Its input was 263 to 278 tokens larger than the answer request's in every session, so it most likely received the household facts too."
