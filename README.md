@@ -16,6 +16,13 @@ Recount is not an eligibility determination system and not legal advice. All hou
 - **Reference engine** (`reference/`): an independent TypeScript implementation. CI compares it with the engine on golden households, boundary households and a seeded corpus of 10,000.
 - **API and UI** (`api/`, `web/`): FastAPI plus a React calculator, deployed as one container to AWS Lambda.
 
+## Prerequisites
+
+- [uv](https://docs.astral.sh/uv/) for Python. The project needs Python 3.12+; uv downloads a suitable Python itself if the one on your PATH is older.
+- Node 20+ with npm, for the web UI and the TypeScript reference engine.
+- git, with the release tags (a normal clone fetches them; the lookback runs old releases from them).
+- `make` and a POSIX shell (Linux or macOS).
+
 ## Run it
 
 ```bash
@@ -23,9 +30,23 @@ make setup     # Python (uv) and Node dependencies
 make test      # Python and TypeScript tests
 make verify    # repository invariants
 make compare   # engine vs reference on golden + 10,000 seeded households
-make e2e       # browser tests against the real API (npx playwright install chromium first)
-make serve     # http://127.0.0.1:8000
+make browsers  # once: the Chromium build the e2e tests use (cd web && npx playwright install chromium)
+make e2e       # browser tests against the real API
+make serve     # http://127.0.0.1:8000; another port: make serve PORT=8001
 ```
+
+- `make browsers` installs the Playwright version `web/` locks; run any `npx playwright` command from `web/`, not the repository root. On a fresh Linux machine Chromium may also need system libraries: `cd web && npx playwright install --with-deps chromium`.
+- `make serve` rebuilds the UI first and runs the API with `--reload`, so it is for development; the deployed container serves the same app without reloading.
+- The tests that read the USDA QC FY2024 file (4 today) are skipped until it is present; `make qc-download` fetches it and checks its checksum. Tests that replay old releases also skip in a clone without the release tags (`git fetch --tags`).
+
+Ask for one household's allotment while `make serve` runs (the example is a demo household from `data/golden/households.yaml`):
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/calc -H 'Content-Type: application/json' \
+  -d @docs/examples/calc-request.json
+```
+
+The answer is ELIGIBLE with `allotment_cents` 67300 ($673) and an explanation in which every line cites 7 CFR 273. The full API is described at http://127.0.0.1:8000/docs.
 
 ## How changes are made
 

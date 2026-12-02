@@ -4,7 +4,7 @@ SHELL := /bin/bash
 UV ?= uv
 PY := $(UV) run --frozen
 
-.PHONY: help setup lint test verify compare web e2e registry regs-fetch params eval qc-download serve ledger-verify lookback lookback-proposed controls
+.PHONY: help setup lint test verify compare web e2e registry regs-fetch params eval qc-download serve browsers ledger-verify lookback lookback-proposed controls
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
@@ -55,11 +55,17 @@ qc-download: ## Download the USDA QC FY2024 file, verify its checksum, unpack to
 web: ## Type-check and build the web UI into web/dist
 	cd web && npm run build
 
-e2e: web ## Browser tests: the real API serving the built UI (needs: npx playwright install chromium)
+browsers: ## Install the Chromium build the e2e tests use (the Playwright version web/ locks)
+	cd web && npx playwright install chromium
+
+e2e: web ## Browser tests: the real API serving the built UI (run make browsers once first)
 	cd web && npx playwright test
 
-serve: web ## Build the UI, then run the API serving it on http://127.0.0.1:8000
-	$(PY) uvicorn api.main:app --reload
+PORT ?= 8000
+export PORT
+serve: web ## Build the UI, then run the API on http://127.0.0.1:8000 (PORT=...) with --reload
+	@case "$$PORT" in ''|*[!0-9]*) echo "PORT must be a number, got '$$PORT'" >&2; exit 2;; esac
+	$(PY) uvicorn api.main:app --reload --port "$$PORT"
 
 LEDGER ?= data/lookback/ledger.jsonl
 ledger-verify: ## Re-hash the lookback ledger chain (LEDGER=path)
