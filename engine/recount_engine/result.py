@@ -42,3 +42,7 @@ class Result(BaseModel):
     inconclusive_reasons: list[str]
     ineligible_reasons: list[str]
     options: dict[str, str | None]
+    # 7 CFR 273.9(d)(6)(i): set only for a homeless household taking the homeless shelter
+    # deduction whose shelter costs are not verified but would give a higher allotment if they
+    # were. That allotment, for a person to follow up; it is never paid without verification.
+    if_costs_verified_allotment_cents: int | None = None
