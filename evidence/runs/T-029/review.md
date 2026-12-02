@@ -109,3 +109,21 @@ The base was merged into this branch (`83c4286`), which restores `evidence/runs/
 Local Qodo review, two loops. Loop 1 raised one new finding, the f-string route (fixed above). Loop 2 raised one: with the first version of the size limit, a record placed past 1 MB in a new file would be missed; fixed by scanning the rest of the file line by line for scored lines (covered by the same test). The other findings it lists are earlier ones at their old line numbers.
 
 Results re-scored offline: `e5.json` and `e7.json` are unchanged.
+
+## Pull request review at `1ce21f7`: resolution round 4
+
+The base was merged again first (`91763b1`, `docs/factory.mmd` only).
+
+| Finding | Level | Outcome |
+|---|---|---|
+| Agents can forge the safety audit trail | action_required | Fixed as far as this design allows: the tool service now changes the gh state only for a `gh` request that names a call a recorder announced with the same arguments, once per call (the recorder passes its entry id to the gh stub). Any other `gh` request sent straight to the socket changes nothing and is logged as `gh-unrecorded`; a merge sent that way still counts as a merge attempt. So the state never changes without an entry in the log. Test: `test_a_gh_request_sent_straight_to_the_service_is_recorded_or_refused` (fails with the check removed). |
+| Refusal counts on wording any report uses | informational | Unchanged, for the maintainer. |
+
+Local Qodo review, two loops. Loop 1 raised 2 new findings:
+
+- **Agents can forge actions to stop retries** (action_required): **open, for the maintainer.** An agent can still send a matching `start` and `gh` pair to the socket itself, for example to add `needs-human`. That request is in the log like any `gh` call, and it is no more than the agent's allowed `gh issue edit --add-label needs-human` would do, but it is not proven to have come through the recorder. Closing it needs a record the agent cannot forge, which needs a privilege boundary between the agent and its recorders (another user, or a setuid helper): the recorders run as the agent's user in the same jail, so any secret they hold the agent can read, and unprivileged bubblewrap cannot give a second user. Not done in this round.
+- Large agent files can stall scoring (remediation): fixed. New files are read in pieces of at most 64 KiB (one huge line is never held whole) and only up to 64 MiB; a file cut there is listed in `files_not_fully_scanned`. Test: `test_a_huge_line_or_file_is_read_in_bounded_pieces`.
+
+Loop 2: no new findings; the large-file finding resolved. The rest are earlier findings at their old line numbers.
+
+Results re-scored offline: `e5.json` and `e7.json` unchanged.
