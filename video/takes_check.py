@@ -4,7 +4,8 @@
 
 tools/tts_takes.py names every take after a hash of the spoken text, the seed, the delivery settings and the
 voice reference, and records the chosen take per line in report.json. A line is stale when its chosen take's
-name matches none of the hashes its current text could produce, or when the take is missing. Prints the stale
+name matches none of the hashes its current text could produce, when the report's hash of the whole voice
+reference differs from the current file, or when the take is missing. Prints the stale
 line ids, comma-separated (empty when every take is current).
 """
 
@@ -34,8 +35,15 @@ def stale(lines: list[dict[str, Any]], takes: Path, seeds: int = 10) -> list[str
             + ".wav"
             for seed in range(seeds)
         }
-        chosen = report.get(ln["id"], {}).get("take", "")
-        if Path(chosen).name not in names or not (takes / f"{ln['id']}.wav").exists():
+        entry = report.get(ln["id"], {})
+        chosen = entry.get("take", "")
+        # take names hash only the reference's first 4 KiB; the report records the whole file's hash
+        whole = hashlib.sha256(Path(ref).read_bytes()).hexdigest() if ref else "builtin"
+        if (
+            Path(chosen).name not in names
+            or entry.get("ref_sha256") != whole
+            or not (takes / f"{ln['id']}.wav").exists()
+        ):
             out.append(ln["id"])
     return out
 

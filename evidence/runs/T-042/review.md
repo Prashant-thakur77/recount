@@ -46,3 +46,14 @@ The eight findings above show as resolved. Two new ones, both fixed:
 | action_required: fresh captures stop the film build (G_pr71, S_queue, S_rel shorter than their scenes) | **Fixed.** Each shot's last hold is lengthened so its explicit holds exceed what its scene needs (duration, trim and transition) by at least 2 s, and `make_film.py` now checks the plans too, so a short plan stops before anything is recorded. Checked by shortening G_pr71 back to 7 s: the build stops with "plans 7.0 s of holds, scene catch needs 9.9 s". |
 
 The two informational findings stay with the maintainer.
+
+## Qodo PR review of 964d915 (PR #75, 4 new findings)
+
+| Finding | Outcome |
+|---|---|
+| remediation: a video scene shows a hand-typed monthly figure (`$1` in the A-001 total line) | **Fixed.** The monthly shortfall is the registry's correct minus issued amount, and `make_film.py` refuses to build unless months × shortfall equals the registered restoration. The rendered line is unchanged (`7 months × $1 = $7.00`; `film.json` is byte-identical). |
+| remediation: missing capture logs silently remove zooms | **Fixed.** `build.sh` records a list again when any shot's clip or its events log is missing. |
+| remediation: rebuilds can highlight the wrong words (cached ASR reused across renders) | **Fixed.** `karaoke_burn.py` stores the sha256 of the film it transcribed with the word list and transcribes again when the film differs. |
+| remediation: changing a voice can leave old takes (reference identified by its first 4 KiB) | **Fixed.** `tts_takes.py` records the whole reference file's sha256 per line and `takes_check.py` treats a take as stale when it differs. Test first (red commit `a14c5f5`): `test_a_replaced_voice_reference_makes_its_takes_stale`. The local report was backfilled with the hashes of the unchanged reference clips; no take is stale. |
+
+Two informational findings stay with the maintainer.

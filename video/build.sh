@@ -15,9 +15,9 @@ STALE=$(python3 takes_check.py narration.json work/voice/takes)
 [ -z "$STALE" ] || $TTS tools/tts_takes.py narration.json --only "$STALE" --seeds 3 --out work/voice/takes | tail -3
 STALE=$(python3 takes_check.py narration.json work/voice/takes)
 [ -z "$STALE" ] || { echo "voice takes still stale: $STALE" >&2; exit 1; }
-# screen captures: record a list again when any of its shots is missing (capture.mjs exits non-zero on a failed shot)
+# screen captures: record a list again when any shot's clip or events log is missing (capture.mjs exits non-zero on a failed shot)
 for list in shots_site.json shots_gh.json; do
-  missing=$(python3 -c "import json,os,sys; c=json.load(open(sys.argv[1])); print(' '.join(s['id'] for s in c['shots'] if not os.path.exists(os.path.join(c.get('out','captures'), s['id'] + '.mp4'))))" "$list")
+  missing=$(python3 -c "import json,os,sys; c=json.load(open(sys.argv[1])); print(' '.join(s['id'] for s in c['shots'] if not all(os.path.exists(os.path.join(c.get('out','captures'), s['id'] + x)) for x in ('.mp4', '.events.json'))))" "$list")
   if [ -n "${RECAPTURE:-}" ] || [ -n "$missing" ]; then node capture.mjs "$list"; fi
 done
 python3 make_film.py --meta

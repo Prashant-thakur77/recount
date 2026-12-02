@@ -24,6 +24,7 @@ Needs: ffmpeg with libass; faster-whisper (the GPU/TTS venv) unless --asr; fontT
 """
 import argparse
 import difflib
+import hashlib
 import json
 import os
 import re
@@ -233,11 +234,14 @@ def main():
     fixes = [tuple(f.split("=>", 1)) for f in a.fix]
     cues = read_srt(a.cues, fixes)
     asr_path = a.asr or os.path.splitext(a.out)[0] + ".asr.json"
-    if os.path.exists(asr_path):
-        asr = json.load(open(asr_path))
+    # the cache names the film it came from: timings from an earlier render must never be reused
+    film_sha = hashlib.sha256(open(a.film, "rb").read()).hexdigest()
+    cached = json.load(open(asr_path)) if os.path.exists(asr_path) else None
+    if isinstance(cached, dict) and cached.get("film_sha256") == film_sha:
+        asr = cached["words"]
     else:
         asr = transcribe(a.film)
-        json.dump(asr, open(asr_path, "w"))
+        json.dump({"film_sha256": film_sha, "words": asr}, open(asr_path, "w"))
     zones = json.load(open(a.zones)) if a.zones else []
     fdir, family = font_dir(a.font_file, a.weight, a.family)
     ass, n_ph, n_ev = build_ass(cues, asr, family or a.family, a.accent, a.size, zones)

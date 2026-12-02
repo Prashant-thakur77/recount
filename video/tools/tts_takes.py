@@ -79,7 +79,9 @@ def main():
             if not best or score > best[0]:
                 best = (score, path, heard)
         os.system(f"ffmpeg -v error -y -i '{best[1]}' -ar {SR_OUT} -ac 1 '{os.path.join(out, ln['id'] + '.wav')}'")
-        report[ln["id"]] = {"score": round(best[0], 3), "heard": best[2], "take": best[1]}
+        # the whole reference file's hash: a replaced voice must never keep its old takes
+        ref_sha = hashlib.sha256(open(lref, "rb").read()).hexdigest() if lref else "builtin"
+        report[ln["id"]] = {"score": round(best[0], 3), "heard": best[2], "take": best[1], "ref_sha256": ref_sha}
         print(f"{ln['id']:8} {best[0]:.3f}  {best[2][:80]}")
         if best[0] < 0.95:
             weak.append(ln["id"])

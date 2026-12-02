@@ -76,6 +76,12 @@ assert (issued, correct) == (appeal["issued_cents"], appeal["correct_cents"]), (
     "figures.json is stale against A-001.md"
 )
 
+# the decision scene's "N months x $M = $T": the monthly shortfall is the appeal's correct minus issued
+monthly = correct - issued
+assert F["a001_appellant_rows"] * monthly == F["a001_appellant_cents"], (
+    "the appellant's restoration is not months x the monthly shortfall: the scene's sum would be wrong"
+)
+
 golden_text = (ROOT / "data" / "golden" / "households.yaml").read_text("utf-8")
 assert hashlib.sha256(golden_text.encode()).hexdigest() == F["golden_sha256"], (
     "figures.json is stale against the golden file"
@@ -173,7 +179,7 @@ scenes: list[dict[str, Any]] = [
         "stampAt": at("n02", "Case closed", 5.0),
         "stamp": "APPEAL WON",
         "total": {
-            "text": f"{F['a001_appellant_rows']} months \u00d7 $1 = {money(F['a001_appellant_cents'])}",
+            "text": f"{F['a001_appellant_rows']} months \u00d7 {money(monthly).replace('.00', '')} = {money(F['a001_appellant_cents'])}",
             "at": at("n02", "pay back", 4.0),
         },
         "label": {"text": "constructed appeal · data/appeals/A-001.md"},
