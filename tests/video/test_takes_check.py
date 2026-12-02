@@ -18,13 +18,16 @@ spec.loader.exec_module(takes_check)
 
 
 def _take(tmp: Path, line: dict[str, str], seed: int) -> None:
-    """Record a chosen take the way tools/tts_takes.py names it."""
+    """Record a chosen take the way tools/tts_takes.py names and reports it."""
     spoken = line.get("spoken", line["caption"])
-    params = [spoken, seed, 0.6, 0.4, 0.7, False, "builtin"]
+    ref = line.get("ref")
+    sig = Path(ref).read_bytes()[:4096].hex() if ref else "builtin"
+    ref_sha = hashlib.sha256(Path(ref).read_bytes()).hexdigest() if ref else "builtin"
+    params = [spoken, seed, 0.6, 0.4, 0.7, False, sig]
     key = hashlib.sha1(json.dumps(params).encode()).hexdigest()[:16]
     report_path = tmp / "report.json"
     report = json.loads(report_path.read_text()) if report_path.exists() else {}
-    report[line["id"]] = {"take": f"cache/{line['id']}_{key}.wav"}
+    report[line["id"]] = {"take": f"cache/{line['id']}_{key}.wav", "ref_sha256": ref_sha}
     report_path.write_text(json.dumps(report))
     (tmp / f"{line['id']}.wav").write_bytes(b"RIFF")
 
@@ -45,3 +48,13 @@ def test_a_changed_figure_makes_its_take_stale(tmp_path: Path) -> None:
 def test_a_missing_take_is_stale(tmp_path: Path) -> None:
     line = {"id": "n02", "caption": "Nobody spoke this yet."}
     assert takes_check.stale([line], tmp_path) == ["n02"]
+
+
+def test_a_replaced_voice_reference_makes_its_takes_stale(tmp_path: Path) -> None:
+    ref = tmp_path / "voice.wav"
+    ref.write_bytes(b"R" * 5000)
+    line = {"id": "n03", "caption": "Same words.", "ref": str(ref)}
+    _take(tmp_path, line, seed=1)
+    assert takes_check.stale([line], tmp_path) == []
+    ref.write_bytes(b"R" * 4096 + b"a different voice after the first 4 KiB")
+    assert takes_check.stale([line], tmp_path) == ["n03"]
