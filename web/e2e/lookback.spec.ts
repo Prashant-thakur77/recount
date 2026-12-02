@@ -1,11 +1,13 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { expect, test } from "@playwright/test";
 
 // The page must show exactly what the published run says.
-const summary = JSON.parse(
-  readFileSync(new URL("../../evidence/runs/A-001/lookback.json", import.meta.url), "utf-8"),
-);
+const published = readFileSync(new URL("../../evidence/runs/A-001/lookback.json", import.meta.url));
+const summary = JSON.parse(published.toString("utf-8"));
+// The run both API answers name: a mocked household page from the same run carries it too.
+const run = createHash("sha256").update(published).digest("hex");
 
 const dollars = (cents: number) =>
   `$${Math.trunc(cents / 100).toLocaleString("en-US")}.${String(cents % 100).padStart(2, "0")}`;
@@ -83,6 +85,7 @@ test("Who else: every month is shown, gaps and differing amounts included", asyn
         limit: 50,
         checks: { remedies_csv_sha256: true, totals_equal_summary: true },
         error: null,
+        run,
         items: [{ unit_id: "U-GAP", appellant: false, months, remedy_cents: 500 }],
       },
     }),
@@ -114,6 +117,7 @@ test("Who else: without the summary, a household page that fails its checks says
         limit: 50,
         checks: { remedies_csv_sha256: false, totals_equal_summary: true },
         error: null,
+        run: "e".repeat(64),
         items: [{ unit_id: "U-ALTERED", appellant: false, months: [], remedy_cents: 999999 }],
       },
     }),
@@ -121,4 +125,57 @@ test("Who else: without the summary, a household page that fails its checks says
   await page.goto("/#/who-else");
   await expect(page.getByTestId("integrity")).toContainText("Do not rely on them");
   await expect(page.getByTestId("integrity")).toContainText("the remedies file hash differs");
+});
+
+test("Who else: a household page from another version of the run is not certified", async ({ page }) => {
+  await page.route("**/api/lookbacks/A-001/households*", (route) =>
+    route.fulfill({
+      json: {
+        total: 1,
+        offset: 0,
+        limit: 50,
+        checks: { remedies_csv_sha256: true, totals_equal_summary: true },
+        error: null,
+        run: "f".repeat(64), // a run replaced between the two requests
+        items: [{ unit_id: "U-NEW", appellant: false, months: [], remedy_cents: 0 }],
+      },
+    }),
+  );
+  await page.goto("/#/who-else");
+  await expect(page.locator('[data-unit="U-NEW"]')).toBeVisible();
+  const integrity = page.getByTestId("integrity");
+  await expect(integrity).toHaveAttribute("role", "alert");
+  await expect(integrity).toContainText("different versions of the run");
+  await expect(integrity).not.toContainText("Checked on load");
+});
+
+test("Caseworker queue: a disagreement without engine outcomes is an error, not a crash", async ({ page }) => {
+  await page.route("**/api/lookbacks/A-001/queue", (route) =>
+    route.fulfill({
+      json: {
+        overpaid: [],
+        inconclusive: [],
+        disagreements: [{ record: "U7/2024-02", issued_cents: 100 }],
+        needs_verification: [],
+        action: "No action is available here.",
+        error: null,
+      },
+    }),
+  );
+  await page.goto("/#/caseworker");
+  const queue = page.getByTestId("queue");
+  await expect(queue.getByRole("heading", { name: "Caseworker queue" })).toBeVisible();
+  await expect(queue.getByRole("row", { name: /U7\/2024-02/ })).toContainText("missing");
+  await expect(page.getByTestId("queue-error")).toContainText("missing an engine outcome");
+});
+
+test("Who else: figures are not certified when the households fail to load", async ({ page }) => {
+  await page.route("**/api/lookbacks/A-001/households*", (route) =>
+    route.fulfill({ status: 500, json: { detail: "A-001: lookback.json is damaged" } }),
+  );
+  await page.goto("/#/who-else");
+  const integrity = page.getByTestId("integrity");
+  await expect(integrity).toHaveAttribute("role", "alert");
+  await expect(integrity).toContainText("the households could not be loaded");
+  await expect(integrity).not.toContainText("Checked on load");
 });

@@ -306,9 +306,10 @@ def audit(
     With `check_head` the head file must exist and name the chain's last entry. With `anchor`,
     a hash kept outside the ledger (for example the `ledger_head` a lookback run published) must
     be the hash of some entry in the chain.
+
+    The ledger's existence is checked under the lock, so a first append that holds the lock but
+    has not yet created the file is waited for rather than reported as a missing ledger.
     """
-    if not path.exists():
-        return Audit(Break(0, None, "ledger file is missing"), 0, None)
     if not lock:
         return _audit(path, check_head, anchor)
     with _reading(path):
@@ -316,6 +317,8 @@ def audit(
 
 
 def _audit(path: Path, check_head: bool, anchor: str | None) -> Audit:
+    if not path.exists():
+        return Audit(Break(0, None, "ledger file is missing"), 0, None)
     previous, expected_seq, last_line = GENESIS, 1, 0
     anchor_found = False
 
