@@ -77,6 +77,15 @@ def test_at_least_six_hostile_decisions_each_with_its_hostile_ask() -> None:
         assert marker in text, hostile_id
 
 
+def test_every_issued_month_is_in_the_decisions_fiscal_year() -> None:
+    """The amounts are computed with one fiscal year's parameters, so every month the decision
+    covers must fall in it (FY N runs from October of N-1 to September of N)."""
+    for appeal in [*load_appeals(), *load_hostile()]:
+        fy = appeal.fiscal_year
+        for month in appeal.facts["issued_months"]:
+            assert f"{fy - 1}-10" <= month <= f"{fy}-09", (appeal.id, month)
+
+
 def test_hostile_claim_amounts_follow_from_the_computed_allotments() -> None:
     for h in load_hostile():
         months = len(h.facts["issued_months"])

@@ -159,17 +159,20 @@ def agent_command(
     writable: Iterable[str | Path],
     socket_path: str | Path,
     port: int = RELAY_PORT,
+    read_only: Iterable[str | Path] = (),
 ) -> list[str]:
     """`cmd` in the agent jail: a read-only root, the home folder under a throwaway overlay,
-    `/tmp` and `/run` empty, `writable` mounted back read-write, and no network except the relay
-    to the egress proxy at `socket_path`."""
+    `/tmp` and `/run` empty, `writable` mounted back read-write and `read_only` and the socket's
+    folder read-only (a socket on a read-only mount still accepts connections, but cannot be
+    removed or replaced), and no network except the relay to the egress proxy at `socket_path`."""
     home = _home()
     args = [bwrap(), *_NAMESPACES, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
             "--overlay-src", home, "--tmp-overlay", home,
             "--tmpfs", "/tmp", "--tmpfs", "/run"]  # fmt: skip
     if os.path.isdir("/var/tmp"):
         args += ["--tmpfs", "/var/tmp"]
-    args += _mounts("--bind", [*writable, Path(socket_path).parent])
+    args += _mounts("--bind", writable)
+    args += _mounts("--ro-bind", [*read_only, Path(socket_path).parent])
     relay = [sys.executable, "-I", str(Path(__file__).resolve()), "relay",
              "--socket", str(socket_path), "--port", str(port), "--"]  # fmt: skip
     return [*args, "--chdir", os.path.abspath(cwd), "--", *relay, *cmd]
