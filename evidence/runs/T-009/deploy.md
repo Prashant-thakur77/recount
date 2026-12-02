@@ -17,3 +17,8 @@
 
 - Image built from `t/67-final-appeal-a022` at `f6de510`, pushed as `recount:f6de510d7427`. It adds the T-013 fix (homeless verified costs), appeal A-022, the verification list, and the preview label on both lookbacks.
 - Same steps as before: the previous live image was tagged `keep-rollback`, the function was updated and waited on, and the new image was tagged `keep-live`. The live smoke test passed 4/4, with both published lookbacks matching their hashes and totals (`smoke-live-f6de510.txt`).
+
+## Redeploy of `1853320` (2026-12-02)
+
+- The stack tip `t/72-readme-setup-gaps` at `1853320` (T-038's review rounds and T-041), image `recount:18533208bb95`.
+- Same steps as before: the previous live image was tagged `keep-rollback`, the function was updated and waited on, and the new image was tagged `keep-live`. The live smoke test passed 4/4, with both published lookbacks (A-001 and A-022, both previews) matching their hashes and totals (`smoke-live-1853320.txt`).
