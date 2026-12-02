@@ -1,0 +1,89 @@
+{
+ "base": "https://github.com",
+ "out": "captures",
+ "viewport": [
+  1920,
+  1080
+ ],
+ "dpr": 1.5,
+ "colorScheme": "light",
+ "shots": [
+  {
+   "id": "G_issue",
+   "steps": [
+    {
+     "goto": "/Prashant-thakur77/recount/issues/23"
+    },
+    {
+     "hold": 1500
+    },
+    {
+     "hover": "h3:has-text('Acceptance criteria'), h2:has-text('Acceptance criteria')",
+     "ms": 900,
+     "label": "ac"
+    },
+    {
+     "hold": 2500
+    },
+    {
+     "scroll": 350
+    },
+    {
+     "hold": 3500
+    }
+   ]
+  },
+  {
+   "id": "G_red",
+   "steps": [
+    {
+     "goto": "/Prashant-thakur77/recount/actions/runs/46743079914/job/142985231710"
+    },
+    {
+     "hold": 4000
+    },
+    {
+     "scroll": 300
+    },
+    {
+     "hold": 6500
+    }
+   ]
+  },
+  {
+   "id": "G_pr24",
+   "steps": [
+    {
+     "goto": "/Prashant-thakur77/recount/pull/24#issuecomment-7325494559"
+    },
+    {
+     "hold": 2500
+    },
+    {
+     "zoom": "#issuecomment-7325494559",
+     "label": "qodo"
+    },
+    {
+     "hold": 2500
+    },
+    {
+     "scroll": 400
+    },
+    {
+     "hold": 4500
+    }
+   ]
+  },
+  {
+   "id": "G_pr71",
+   "steps": [
+    {
+     "goto": "/Prashant-thakur77/recount/pull/71#discussion_r4762527589"
+    },
+    {
+     "hold": 12000
+    }
+   ]
+  }
+ ]
+}

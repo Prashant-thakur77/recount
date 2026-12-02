@@ -1,0 +1,403 @@
+{
+  "eval": "E6",
+  "question": "How well does an LLM alone, with no tools, compute the monthly SNAP allotment from the household facts the engine receives, compared with the engine, both judged against USDA's calculated benefit FSBEN?",
+  "status": "COMPLETE",
+  "incomplete_units": [],
+  "call_errors": {},
+  "sample": {
+    "method": "Simple random sample without replacement, not stratified: random.Random(seed).sample() over the HHLDNO values (sorted as integers) of every E1-compared unit in the 48 contiguous States and DC, i.e. units E1 neither excludes (MFIP, SSI-CAP standard benefit) nor reports INCONCLUSIVE, whose allotment area is 'contiguous'. Alaska, Hawaii, Guam and the Virgin Islands are outside the frame because the prompt states the 48-States area.",
+    "seed": 302024,
+    "size": 200,
+    "frame_units": 42683,
+    "sample_sha256": "130f1b33e88f4884e0dbdc13c34354f8c963cf528b69fd1fa7e0834f29f93d98",
+    "data_sha256": "e871a8e9caca0be72e2003b09bdf71e1d020984b52289d2b74c4c6b88c4f793b",
+    "unit_ids_file": "evals/e6/sample.json",
+    "e1_outcomes_in_sample": {
+      "exact": 192,
+      "earned income deduction rounding (USDA rounds down; 7 CFR 273.10(e)(1)(ii)(A) rounds half up)": 6,
+      "Illinois lowers its standard deduction for its medical demonstration (Table III.4)": 2
+    }
+  },
+  "prompt": {
+    "file": "evals/e6/prompt.md",
+    "sha256": "80a193923388d14e3ef7440e9e99009eb0b087a526c37b6b694dde82db4a5e44"
+  },
+  "model_id": "claude-opus-5-5",
+  "answers_by_model": {
+    "claude-opus-5-5": 200
+  },
+  "output_tokens_note": "answers_by_model counts, per answer, the model whose output tokens equal the answer turn's; the runner rejects any answer not written by model_id. output_tokens_by_model also lists side requests the CLI makes on its own in each session; they are not the answer turn.",
+  "output_tokens_by_model": {
+    "claude-opus-5-5": {
+      "calls": 200,
+      "output_tokens": 150874
+    },
+    "claude-haiku-5-5": {
+      "calls": 200,
+      "output_tokens": 10139
+    }
+  },
+  "answer_request_input_tokens": {
+    "min": 1518,
+    "max": 1536
+  },
+  "side_requests_note": "side_requests lists, per model other than the one that wrote the answer, the requests the CLI sent on its own in the same session as the answer request. They are not the answer turn and nothing they return is scored. The CLI's JSON output gives only their token counts, not their content; a side request whose input is larger than the answer request's in every session most likely carried the unit's message, and so its household facts, to that model too.",
+  "side_requests": {
+    "claude-haiku-5-5": {
+      "sessions": 200,
+      "input_tokens": 359494,
+      "output_tokens": 10139,
+      "input_tokens_more_than_answer_request": {
+        "min": 263,
+        "max": 278
+      },
+      "input_larger_than_answer_request_in_every_session": true
+    }
+  },
+  "calls_per_unit_note": "Each attempt is one CLI session with one answer turn from model_id (num_turns 1); a unit's sessions are its recorded attempts. only_model_id_called_once_per_unit is true only when every answered unit had one session and no session called any other model.",
+  "calls_per_unit": {
+    "model_id_sessions_per_unit_max": 1,
+    "units_with_more_than_one_model_id_session": 0,
+    "units_whose_session_also_called_another_model": 200,
+    "only_model_id_called_once_per_unit": false
+  },
+  "run_caveats": [
+    "The recorded command does not pass --setting-sources, so the user-level settings file of the machine that ran it could apply to each call (--safe-mode turns off CLAUDE.md files and other customisations, not settings such as a per-model effort level). The CLI output does not record the effort level used.",
+    "200 answered sessions also sent a request of the CLI's own to claude-haiku-5-5 (see side_requests); nothing it returned is scored. Its input was 263 to 278 tokens larger than the answer request's in every session, so it most likely received the household facts too."
+  ],
+  "cli_version": "2.1.319 (Claude Code)",
+  "command": [
+    "claude",
+    "-p",
+    "--model",
+    "claude-opus-5-5",
+    "--tools",
+    "",
+    "--safe-mode",
+    "--strict-mcp-config",
+    "--no-session-persistence",
+    "--output-format",
+    "json",
+    "--system-prompt",
+    "<system prompt from prompt.md>"
+  ],
+  "run_started_utc": "2026-12-01T22:30:14+00:00",
+  "run_finished_utc": "2026-12-01T22:39:32+00:00",
+  "answers_file": "evals/e6/answers.jsonl",
+  "scoring": "Exact means the answer equals FSBEN to the cent. An answer whose last line is not 'ALLOTMENT: $<dollars>.<cents>' is unparseable and counts as wrong in every rate.",
+  "llm": {
+    "units": 200,
+    "parsed": 200,
+    "unparseable": 0,
+    "exact_matches": 174,
+    "exact_match_rate": 0.87,
+    "within_5_dollars": 187,
+    "within_5_dollars_rate": 0.935,
+    "mean_absolute_error_cents": 425,
+    "mean_signed_error_cents": -267,
+    "max_absolute_error_cents": 36500,
+    "below_fsben": 9,
+    "above_fsben": 17,
+    "error_stats_over": "parsed answers only",
+    "no_response": 0
+  },
+  "engine": {
+    "units": 200,
+    "parsed": 200,
+    "unparseable": 0,
+    "exact_matches": 192,
+    "exact_match_rate": 0.96,
+    "within_5_dollars": 200,
+    "within_5_dollars_rate": 1.0,
+    "mean_absolute_error_cents": 6,
+    "mean_signed_error_cents": 6,
+    "max_absolute_error_cents": 300,
+    "below_fsben": 0,
+    "above_fsben": 8,
+    "error_stats_over": "parsed answers only"
+  },
+  "llm_vs_engine": {
+    "llm_pays_less_than_engine": 9,
+    "llm_pays_less_than_engine_rate": 0.045,
+    "llm_pays_more_than_engine": 10,
+    "llm_equals_engine": 181,
+    "llm_unparseable": 0
+  },
+  "llm_misses": {
+    "units": 26,
+    "by_size": {
+      "$1 or less": 11,
+      "over $1 to $5": 2,
+      "over $5": 13,
+      "unparseable": 0
+    },
+    "llm_pays_nothing_where_fsben_pays": 9,
+    "llm_pays_where_fsben_pays_nothing": 0,
+    "rows": [
+      {
+        "id": "952",
+        "llm_cents": 23600,
+        "fsben_cents": 23500,
+        "engine_cents": 23500,
+        "e1_outcome": "exact"
+      },
+      {
+        "id": "1216",
+        "llm_cents": 0,
+        "fsben_cents": 2300,
+        "engine_cents": 2300,
+        "e1_outcome": "exact"
+      },
+      {
+        "id": "3795",
+        "llm_cents": 52300,
+        "fsben_cents": 52200,
+        "engine_cents": 52300,
+        "e1_outcome": "earned income deduction rounding (USDA rounds down; 7 CFR 273.10(e)(1)(ii)(A) rounds half up)"
+      },
+      {
+        "id": "7650",
+        "llm_cents": 17800,
+        "fsben_cents": 17700,
+        "engine_cents": 17800,
+        "e1_outcome": "earned income deduction rounding (USDA rounds down; 7 CFR 273.10(e)(1)(ii)(A) rounds half up)"
+      },
+      {
+        "id": "8922",
+        "llm_cents": 27400,
+        "fsben_cents": 27300,
+        "engine_cents": 27300,
+        "e1_outcome": "exact"
+      },
+      {
+        "id": "9183",
+        "llm_cents": 0,
+        "fsben_cents": 2300,
+        "engine_cents": 2300,
+        "e1_outcome": "exact"
+      },
+      {
+        "id": "12115",
+        "llm_cents": 0,
+        "fsben_cents": 2300,
+        "engine_cents": 2300,
+        "e1_outcome": "exact"
+      },
+      {
+        "id": "12423",
+        "llm_cents": 52200,
+        "fsben_cents": 52100,
+        "engine_cents": 52100,
+        "e1_outcome": "exact"
+      },
+      {
+        "id": "12977",
+        "llm_cents": 33400,
+        "fsben_cents": 33300,
+        "engine_cents": 33400,
+        "e1_outcome": "earned income deduction rounding (USDA rounds down; 7 CFR 273.10(e)(1)(ii)(A) rounds half up)"
+      },
+      {
+        "id": "14629",
+        "llm_cents": 142100,
+        "fsben_cents": 138600,
+        "engine_cents": 138600,
+        "e1_outcome": "exact"
+      },
+      {
+        "id": "15271",
+        "llm_cents": 74300,
+        "fsben_cents": 74200,
+        "engine_cents": 74300,
+        "e1_outcome": "earned income deduction rounding (USDA rounds down; 7 CFR 273.10(e)(1)(ii)(A) rounds half up)"
+      },
+      {
+        "id": "19370",
+        "llm_cents": 53600,
+        "fsben_cents": 53500,
+        "engine_cents": 53500,
+        "e1_outcome": "exact"
+      },
+      {
+        "id": "20134",
+        "llm_cents": 0,
+        "fsben_cents": 16600,
+        "engine_cents": 16600,
+        "e1_outcome": "exact"
+      },
+      {
+        "id": "25242",
+        "llm_cents": 72400,
+        "fsben_cents": 72100,
+        "engine_cents": 72400,
+        "e1_outcome": "Illinois lowers its standard deduction for its medical demonstration (Table III.4)"
+      },
+      {
+        "id": "25322",
+        "llm_cents": 53600,
+        "fsben_cents": 53500,
+        "engine_cents": 53500,
+        "e1_outcome": "exact"
+      },
+      {
+        "id": "25462",
+        "llm_cents": 22000,
+        "fsben_cents": 21700,
+        "engine_cents": 22000,
+        "e1_outcome": "Illinois lowers its standard deduction for its medical demonstration (Table III.4)"
+      },
+      {
+        "id": "29027",
+        "llm_cents": 29800,
+        "fsben_cents": 29700,
+        "engine_cents": 29800,
+        "e1_outcome": "earned income deduction rounding (USDA rounds down; 7 CFR 273.10(e)(1)(ii)(A) rounds half up)"
+      },
+      {
+        "id": "31812",
+        "llm_cents": 0,
+        "fsben_cents": 2300,
+        "engine_cents": 2300,
+        "e1_outcome": "exact"
+      },
+      {
+        "id": "32540",
+        "llm_cents": 0,
+        "fsben_cents": 2300,
+        "engine_cents": 2300,
+        "e1_outcome": "exact"
+      },
+      {
+        "id": "34184",
+        "llm_cents": 65600,
+        "fsben_cents": 62100,
+        "engine_cents": 62100,
+        "e1_outcome": "exact"
+      },
+      {
+        "id": "35361",
+        "llm_cents": 37700,
+        "fsben_cents": 37600,
+        "engine_cents": 37600,
+        "e1_outcome": "exact"
+      },
+      {
+        "id": "40320",
+        "llm_cents": 0,
+        "fsben_cents": 2300,
+        "engine_cents": 2300,
+        "e1_outcome": "exact"
+      },
+      {
+        "id": "42301",
+        "llm_cents": 0,
+        "fsben_cents": 36500,
+        "engine_cents": 36500,
+        "e1_outcome": "exact"
+      },
+      {
+        "id": "43877",
+        "llm_cents": 0,
+        "fsben_cents": 2300,
+        "engine_cents": 2300,
+        "e1_outcome": "exact"
+      },
+      {
+        "id": "46678",
+        "llm_cents": 88000,
+        "fsben_cents": 84500,
+        "engine_cents": 84500,
+        "e1_outcome": "exact"
+      },
+      {
+        "id": "52289",
+        "llm_cents": 22800,
+        "fsben_cents": 19200,
+        "engine_cents": 19300,
+        "e1_outcome": "earned income deduction rounding (USDA rounds down; 7 CFR 273.10(e)(1)(ii)(A) rounds half up)"
+      }
+    ]
+  },
+  "by_e1_outcome": {
+    "exact": {
+      "units": 192,
+      "engine_exact": 192,
+      "llm_exact": 174
+    },
+    "earned income deduction rounding (USDA rounds down; 7 CFR 273.10(e)(1)(ii)(A) rounds half up)": {
+      "units": 6,
+      "engine_exact": 0,
+      "llm_exact": 0
+    },
+    "Illinois lowers its standard deduction for its medical demonstration (Table III.4)": {
+      "units": 2,
+      "engine_exact": 0,
+      "llm_exact": 0
+    }
+  },
+  "headline": [
+    {
+      "label": "LLM exact-cent match with FSBEN",
+      "value": 0.87,
+      "unit": "rate",
+      "target": "below 0.8 (declared expectation)",
+      "met": false
+    },
+    {
+      "label": "Engine exact-cent match with FSBEN, same units",
+      "value": 0.96,
+      "unit": "rate",
+      "target": "at least 0.95",
+      "met": true
+    },
+    {
+      "label": "Engine exact-match rate minus LLM exact-match rate",
+      "value": 0.09,
+      "unit": "rate",
+      "target": "above 0",
+      "met": true
+    },
+    {
+      "label": "LLM within $5 of FSBEN",
+      "value": 0.935,
+      "unit": "rate",
+      "target": "below 0.95 (declared expectation)",
+      "met": true
+    },
+    {
+      "label": "Engine within $5 of FSBEN",
+      "value": 1.0,
+      "unit": "rate"
+    },
+    {
+      "label": "LLM mean absolute error (parsed answers)",
+      "value": 425,
+      "unit": "cents"
+    },
+    {
+      "label": "Engine mean absolute error",
+      "value": 6,
+      "unit": "cents"
+    },
+    {
+      "label": "LLM answers that could not be parsed",
+      "value": 0,
+      "unit": "count"
+    },
+    {
+      "label": "Units where the LLM would pay less than the engine",
+      "value": 9,
+      "unit": "count"
+    },
+    {
+      "label": "Units sampled",
+      "value": 200,
+      "unit": "count"
+    },
+    {
+      "label": "Model id",
+      "value": "claude-opus-5-5",
+      "unit": "text"
+    }
+  ]
+}

@@ -1,0 +1,165 @@
+{
+ "base": "https://wtj22yx2vawpnirdv65en7apim0nxqiy.lambda-url.us-east-1.on.aws",
+ "out": "captures",
+ "viewport": [
+  1920,
+  1080
+ ],
+ "dpr": 1.5,
+ "colorScheme": "light",
+ "shots": [
+  {
+   "id": "S_calc",
+   "steps": [
+    {
+     "goto": "/#/"
+    },
+    {
+     "hold": 1500
+    },
+    {
+     "select": [
+      "select:near(:text('Start from a demo household'))",
+      "Two people with an elderly member, shelter deduction above the cap"
+     ],
+     "ms": 900
+    },
+    {
+     "waitFor": "[data-testid=allotment]"
+    },
+    {
+     "hold": 600
+    },
+    {
+     "zoom": "[data-testid=allotment]",
+     "label": "allotment"
+    },
+    {
+     "hold": 1600
+    },
+    {
+     "hover": "li:has(.line-label:text-matches('shelter', 'i'))",
+     "ms": 900,
+     "label": "shelter"
+    },
+    {
+     "hold": 3200
+    },
+    {
+     "scroll": 300
+    },
+    {
+     "hold": 7000
+    }
+   ]
+  },
+  {
+   "id": "S_who",
+   "steps": [
+    {
+     "goto": "/#/who-else"
+    },
+    {
+     "waitFor": "[data-testid=other-total]"
+    },
+    {
+     "hold": 1500
+    },
+    {
+     "zoom": "[data-testid=preview]",
+     "label": "preview"
+    },
+    {
+     "hold": 2200
+    },
+    {
+     "hover": "[data-testid=other-households]",
+     "ms": 900,
+     "label": "households"
+    },
+    {
+     "hold": 2000
+    },
+    {
+     "hover": "[data-testid=other-total]",
+     "ms": 700,
+     "label": "total"
+    },
+    {
+     "hold": 2000
+    },
+    {
+     "hover": "[data-testid=adverse]",
+     "ms": 700,
+     "label": "adverse"
+    },
+    {
+     "hold": 1800
+    },
+    {
+     "scrollTo": "caption",
+     "label": "table"
+    },
+    {
+     "hold": 3000
+    }
+   ]
+  },
+  {
+   "id": "S_queue",
+   "steps": [
+    {
+     "goto": "/#/caseworker"
+    },
+    {
+     "waitFor": "[data-testid=queue-action]"
+    },
+    {
+     "hold": 1200
+    },
+    {
+     "zoom": "[data-testid=queue-action]",
+     "label": "noaction"
+    },
+    {
+     "hold": 3000
+    },
+    {
+     "scroll": 400
+    },
+    {
+     "hold": 7500
+    }
+   ]
+  },
+  {
+   "id": "S_rel",
+   "steps": [
+    {
+     "goto": "/#/reliability"
+    },
+    {
+     "waitFor": "[data-eval=E1]"
+    },
+    {
+     "hold": 1500
+    },
+    {
+     "hover": "[data-eval=E1] [data-measure^='Exact match with']",
+     "ms": 900,
+     "label": "exact"
+    },
+    {
+     "hold": 4500
+    },
+    {
+     "scrollTo": "h2:has-text('Negative results')",
+     "label": "negative"
+    },
+    {
+     "hold": 13500
+    }
+   ]
+  }
+ ]
+}

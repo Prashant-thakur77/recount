@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "SNAP allotment engine in integer cents with a cited, line-by-line explanation."
 requires-python = ">=3.12"
 dependencies = [
-    "pydantic>=2.8",
+    "pydantic>=2.12",
     "pyyaml>=6.0.2",
 ]
 
