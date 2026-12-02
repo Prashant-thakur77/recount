@@ -14,6 +14,8 @@ export interface Household {
   medical_expenses_cents: number;
   shelter_costs_cents: number;
   homeless_shelter_deduction: boolean;
+  /** 7 CFR 273.9(d)(6)(i): a homeless household may claim higher actual costs once verified. */
+  shelter_costs_verified?: boolean | null;
   assets_cents: number | null;
   categorically_eligible: boolean | null;
   program: "regular" | "mfip" | "ssi_cap";
@@ -49,6 +51,8 @@ export interface Result {
   lines: Line[];
   inconclusive_reasons: string[];
   ineligible_reasons: string[];
+  /** The higher allotment a homeless household would get if its shelter costs were verified. */
+  if_costs_verified_allotment_cents: number | null;
 }
 
 export interface Fixture {
@@ -100,9 +104,12 @@ export interface LookbackSummary {
   appellant: LookbackTotals;
   other_households: LookbackTotals;
   caseworker_queue_rows: number;
+  verification_queue_rows?: number;
   adverse_actions: number;
   envelope_refusals: number;
   ledger_head: { seq: number; hash: string };
+  stage?: "preview" | "proposed";
+  appeal_state_at_run?: string | null;
 }
 
 export interface Checks {
@@ -149,6 +156,7 @@ export interface Queue {
   overpaid: QueueCase[];
   inconclusive: QueueCase[];
   disagreements: Disagreement[];
+  needs_verification: Verification[];
   action: string;
   error: string | null;
 }
@@ -156,6 +164,13 @@ export interface Queue {
 export interface Outcome {
   status: string | null;
   allotment_cents: number | null;
+}
+
+export interface Verification {
+  record: string;
+  issued_cents: number;
+  if_costs_verified_cents: number;
+  rule: string;
 }
 
 export interface Disagreement {

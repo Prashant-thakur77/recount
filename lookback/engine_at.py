@@ -2,7 +2,8 @@
 
     python -m lookback.engine_at engine-v0.1.0 < households.jsonl > results.jsonl
 
-Input lines: {"id", "household", "options"}. Output lines: {"id", "status", "allotment_cents"}.
+Input lines: {"id", "household", "options"}. Output lines: {"id", "status", "allotment_cents"},
+plus "ignored_fields" when the release predates a household fact it was given.
 The release's engine package, parameters and registry are extracted with `git archive` into a
 cache directory named by the commit, and imported from there in a child process, so two engine
 versions never share a Python process.
@@ -24,20 +25,35 @@ ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / "data" / "lookback" / "engines"
 EXTRACT = ("engine/recount_engine", "engine/params", "regs/registry.yaml")
 
+# Household facts added after the first tagged release. A release that predates one cannot be
+# told it (its Household forbids unknown fields), so it is left out for that release only, which
+# is what the release would have issued at the time, and reported as `ignored_fields`.
+# shelter_costs_verified: T-013, 7 CFR 273.9(d)(6)(i).
+NEWER_FIELDS = ("shelter_costs_verified",)
+
 _RUNNER = """
 import json, sys
 sys.path.insert(0, sys.argv[1])  # the extracted release comes before anything installed
 import recount_engine
 assert recount_engine.__file__.startswith(sys.argv[1]), recount_engine.__file__
 from recount_engine import Household, Options, calculate
+newer = set(json.loads(sys.argv[2]))
 for line in sys.stdin:
     if not line.strip():
         continue
     record = json.loads(line)
-    result = calculate(Household(**record["household"]), Options(**record.get("options", {})))
-    sys.stdout.write(json.dumps({"id": record["id"], "status": str(result.status.value),
-                                 "allotment_cents": result.allotment_cents,
-                                 "reasons": list(result.inconclusive_reasons)}) + "\\n")
+    household = record["household"]
+    ignored = sorted(k for k in household if k in newer and k not in Household.model_fields)
+    household = {k: v for k, v in household.items() if k not in ignored}
+    result = calculate(Household(**household), Options(**record.get("options", {})))
+    out = {"id": record["id"], "status": str(result.status.value),
+           "allotment_cents": result.allotment_cents,
+           "reasons": list(result.inconclusive_reasons),
+           "if_costs_verified_allotment_cents": getattr(
+               result, "if_costs_verified_allotment_cents", None)}
+    if ignored:
+        out["ignored_fields"] = ignored
+    sys.stdout.write(json.dumps(out) + "\\n")
 """
 
 
@@ -81,7 +97,7 @@ def run(ref: str, records: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     root = extract(ref)
     payload = "".join(json.dumps(r) + "\n" for r in records)
     completed = subprocess.run(
-        [sys.executable, "-I", "-c", _RUNNER, str(root / "engine")],
+        [sys.executable, "-I", "-c", _RUNNER, str(root / "engine"), json.dumps(NEWER_FIELDS)],
         input=payload,
         capture_output=True,
         text=True,

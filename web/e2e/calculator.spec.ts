@@ -163,3 +163,33 @@ test("a failed demo load stays on screen after an edit and can be retried", asyn
   await page.getByLabel("Start from a demo household").selectOption("cbpp-3person-fy2027");
   await expect(page.getByTestId("allotment")).toHaveText("$673.00 / month");
 });
+
+test("a homeless household claims its shelter costs only once they are verified", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("People in the household").fill("1");
+  await page.getByLabel("Earned income", { exact: true }).fill("800");
+  await page.getByLabel("Shelter costs", { exact: true }).fill("600");
+  await page.getByLabel("Countable assets").fill("0");
+  await expect(page.getByLabel("Shelter costs are verified")).toHaveCount(0);
+  await page.getByLabel("Homeless household taking the homeless shelter deduction").check();
+
+  // Not verified: the homeless shelter deduction stays ($240), and the higher amount is a note.
+  await page.getByRole("button", { name: "Calculate" }).click();
+  await expect(page.getByTestId("allotment")).toHaveText("$240.00 / month");
+  await expect(page.getByTestId("if-verified")).toContainText("$295.00 / month");
+  const option = page.locator('[data-line="SNAP.HOMELESS_ACTUAL_COSTS_OPTION"]');
+  await expect(option).toContainText("shelter costs not verified");
+  await option.getByText("7 CFR 273.9(d)(6)(i)").click();
+  await expect(option.locator("blockquote")).toContainText("if actual costs are higher and verified");
+
+  // Verified: actual costs give $295 ($389 excess shelter deduction, net income $34).
+  await page.getByLabel("Shelter costs are verified").check();
+  await page.getByRole("button", { name: "Calculate" }).click();
+  await expect(page.getByTestId("allotment")).toHaveText("$295.00 / month");
+  await expect(page.getByTestId("if-verified")).toHaveCount(0);
+  await expect(option).toContainText("actual costs used");
+  await expect(page.locator('[data-line="SNAP.SHELTER_DED"]')).toContainText("−$389.00");
+
+  await page.getByLabel("Homeless household taking the homeless shelter deduction").uncheck();
+  await expect(page.getByLabel("Shelter costs are verified")).toHaveCount(0);
+});

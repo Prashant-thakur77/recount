@@ -3,7 +3,8 @@
     python -m tools.compare_engines --seed 20270 --count 10000 [--out report.json]
 
 Exits 1 on any disagreement in status, allotment, or net income (for ELIGIBLE results), and
-prints the first disagreements. Golden households are always included.
+prints the first disagreements. Golden households are always included, and so is a copy of each
+homeless corpus household with shelter costs, with its costs verified.
 """
 
 from __future__ import annotations
@@ -31,6 +32,23 @@ def golden_records() -> list[dict[str, Any]]:
     return [
         {"id": case["id"], "household": case["household"], "options": case.get("options", {})}
         for case in cases
+    ]
+
+
+def verified_variants(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each homeless household with shelter costs again, with its costs verified, so both
+    engines are compared on the choice 7 CFR 273.9(d)(6)(i) allows between actual costs and the
+    homeless shelter deduction. The seeded corpus itself (and its SHA-256) is unchanged."""
+    return [
+        {
+            **record,
+            "id": f"{record['id']}-verified",
+            "household": {**record["household"], "shelter_costs_verified": True},
+        }
+        for record in records
+        if record["household"].get("homeless_shelter_deduction")
+        and record["household"].get("shelter_costs_cents", 0) > 0
+        and "shelter_costs_verified" not in record["household"]
     ]
 
 
@@ -82,7 +100,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     generated = corpus(args.seed, args.count)
-    records = golden_records() + generated
+    verified = verified_variants(generated)
+    records = golden_records() + generated + verified
     agree, disagreements = compare(records)
     statuses: dict[str, int] = {}
     for record in generated:
@@ -93,7 +112,8 @@ def main(argv: list[str] | None = None) -> int:
         "corpus_count": args.count,
         "boundary_count": len(generated) - args.count,
         "corpus_sha256": hashlib.sha256(render(generated)).hexdigest(),
-        "golden_count": len(records) - len(generated),
+        "golden_count": len(records) - len(generated) - len(verified),
+        "verified_variant_count": len(verified),
         "compared": len(records),
         "agree": agree,
         "disagree": len(disagreements),

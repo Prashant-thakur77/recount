@@ -175,3 +175,33 @@ def test_no_route_changes_data() -> None:
         if method not in {"GET", "HEAD", "OPTIONS"}
     }
     assert writes == {("/api/calc", "POST"), ("/api/ask", "POST")}
+
+
+def test_calc_takes_verified_shelter_costs_and_returns_the_unverified_note() -> None:
+    """T-013, 7 CFR 273.9(d)(6)(i): golden G19 and G20 through the API."""
+    household = {
+        "fiscal_year": 2027,
+        "unit_size": 1,
+        "earned_income_cents": 80000,
+        "shelter_costs_cents": 60000,
+        "homeless_shelter_deduction": True,
+        "assets_cents": 0,
+    }
+    unverified = client.post("/api/calc", json={"household": household}).json()
+    assert unverified["allotment_cents"] == 24000
+    assert unverified["if_costs_verified_allotment_cents"] == 29500
+    option = next(x for x in unverified["lines"] if x["id"] == "SNAP.HOMELESS_ACTUAL_COSTS_OPTION")
+    assert option["excerpt_id"] == "REG-273.9-d-6-i"
+    verified = client.post(
+        "/api/calc", json={"household": {**household, "shelter_costs_verified": True}}
+    ).json()
+    assert verified["allotment_cents"] == 29500
+    assert verified["if_costs_verified_allotment_cents"] is None
+    bad = {**household, "shelter_costs_verified": "yes"}
+    assert client.post("/api/calc", json={"household": bad}).status_code == 422
+
+
+def test_fixtures_carry_shelter_cost_verification_only_when_stated() -> None:
+    fixtures = {f["id"]: f for f in client.get("/api/demo/fixtures").json()}
+    assert fixtures["G19-homeless-higher-verified-costs"]["household"]["shelter_costs_verified"]
+    assert "shelter_costs_verified" not in fixtures["G06-homeless-deduction"]["household"]
