@@ -20,3 +20,15 @@ Not exercised by either run, because the machine already had them: uv downloadin
 | 2 (after the run-2 fixes) | remediation: the committed transcript predates the final serve and README code | Valid: run 2 covers `38f9d42`. A third clean-checkout run on the final commit is `clean-checkout-3.md`. |
 | 2 | informational: the example test accepts any non-empty rule citation | Left for the maintainer (informational). |
 | 2 | the four loop-1 findings carried over | Answered in loop 1 above. |
+
+The commit `1853320` (README wording and the third transcript) had no separate local review; the PR review below covered it.
+
+## Qodo PR review of `1853320`
+
+| Finding | Outcome |
+|---|---|
+| The example request misses custom ports | **Fixed.** The curl uses `"http://127.0.0.1:${PORT:-8000}/api/calc"`, the same port `make serve` uses; a test checks it. |
+| Invalid ports can still trigger a UI build | **Fixed.** Under `make -j` the port check and the UI build ran in parallel. `serve` now depends only on `port-check` and runs `$(MAKE) web` from its recipe, so nothing is built until the port passes. Test: `make -j4 serve PORT=abc` fails with the port message and no build (red on the old Makefile). |
+| informational: the npx location test can be fooled | Left for the maintainer (informational). |
+
+Local review of that round: the second terminal has no `PORT`, so the README now says to `export PORT=<that port>` there first when the server was started with one.

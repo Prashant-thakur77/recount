@@ -83,6 +83,12 @@ def test_make_serve_takes_a_checked_port() -> None:
         ["make", "-n", "serve"], cwd=ROOT, capture_output=True, text=True, check=True
     ).stdout
     assert order.index('case "$PORT"') < order.index("npm run build")
+    # even in parallel, an invalid port stops make before anything is built
+    bad = subprocess.run(
+        ["make", "-j4", "serve", "PORT=abc"], cwd=ROOT, capture_output=True, text=True
+    )
+    assert bad.returncode != 0 and "PORT must be a number" in bad.stderr
+    assert "npm run build" not in bad.stdout + bad.stderr
 
 
 def test_the_example_request_is_the_committed_demo_household_and_works() -> None:
@@ -102,6 +108,7 @@ def test_the_example_request_is_the_committed_demo_household_and_works() -> None
     assert "`lines`" in run_it and "`rule`" in run_it
     run_it = _section("Run it")
     assert "-d @docs/examples/calc-request.json" in run_it
+    assert "${PORT:-8000}/api/calc" in run_it  # the same port make serve uses
     assert "/api/calc" in run_it
 
 

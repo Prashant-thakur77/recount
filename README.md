@@ -40,10 +40,10 @@ make serve     # http://127.0.0.1:8000; another port: make serve PORT=8001
 - `make setup` may print npm audit advisories for `reference/`: they are in its test-only dependencies (vitest and its helpers), not in anything the app ships; upgrading them is a separate change to `reference/`.
 - The tests that read the USDA QC FY2024 file (4 today) are skipped until it is present; `make qc-download` fetches it and checks its checksum. Tests that replay old releases also skip in a clone without the release tags (`git fetch --tags`).
 
-Ask for one household's allotment while `make serve` runs, from the repository root in a second terminal (the example is a demo household from `data/golden/households.yaml`):
+Ask for one household's allotment while `make serve` runs, from the repository root in a second terminal (the example is a demo household from `data/golden/households.yaml`; if you started the server with `PORT`, first run `export PORT=<that port>` in this terminal):
 
 ```bash
-curl -s -X POST http://127.0.0.1:8000/api/calc -H 'Content-Type: application/json' \
+curl -s -X POST "http://127.0.0.1:${PORT:-8000}/api/calc" -H 'Content-Type: application/json' \
   -d @docs/examples/calc-request.json
 ```
 

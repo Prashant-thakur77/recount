@@ -66,7 +66,9 @@ export PORT
 port-check:
 	@case "$$PORT" in ''|*[!0-9]*) echo "PORT must be a number, got '$$PORT'" >&2; exit 2;; esac
 
-serve: port-check web ## Build the UI, then run the API on http://127.0.0.1:8000 (PORT=...) with --reload
+# The port is checked before the build starts, even under make -j: the build is run from the recipe.
+serve: port-check ## Build the UI, then run the API on http://127.0.0.1:8000 (PORT=...) with --reload
+	$(MAKE) web
 	$(PY) uvicorn api.main:app --reload --port "$$PORT"
 
 LEDGER ?= data/lookback/ledger.jsonl
