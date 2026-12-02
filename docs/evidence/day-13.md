@@ -1,6 +1,6 @@
 # Day 13: New skill
 
-Status: **READY** (invoke the skill in a fresh session on a real engine change). The skill and one real run of it exist. Post the text between the two horizontal rules after filling the bracketed paragraph.
+Status: **READY**. The skill, its own run and a fresh session's run all exist. Post the text between the two horizontal rules.
 
 ---
 
