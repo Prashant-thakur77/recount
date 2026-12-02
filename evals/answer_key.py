@@ -5,10 +5,13 @@
 For every mutant in evals/mutants, the mutant engine (a sandbox copy of the base release with
 the bug applied) issues the seeded 12-month QC FY2024 history. Each row is then compared with the
 truth: the TypeScript reference engine's amount, accepted only when the Python engine at the
-working tree agrees with it in status and amount. A row is under-paid when the truth is more than
-what the mutant issued, over-paid when it is less. Rows the mutant cannot settle are counted as
-not scored; rows where the truth is INCONCLUSIVE or the two correct engines disagree are listed
-as contested, so a remedy proposed for one of them is reported, never silently dropped.
+base release (`engine-v0.2.0`, extracted from git, never the working tree's `engine/`) agrees
+with it in status and amount. Pinning the Python engine to the release the lookback replays with
+means a later edit to `engine/` cannot move the truth or split the key from the lookback. A row
+is under-paid when the truth is more than what the mutant issued, over-paid when it is less.
+Rows the mutant cannot settle are counted as not scored; rows where the truth is INCONCLUSIVE or
+the two correct engines disagree are listed as contested, so a remedy proposed for one of them
+is reported, never silently dropped.
 
 This module shares no code with the lookback: it imports only the history generator (the shared
 input data, whose hash goes into every key so the run can check it replayed the same history)
@@ -28,9 +31,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from recount_engine import Household, Options, calculate
-
-from evals.mutants import BASE_RELEASE, MUTANTS, MutantBlocked, base_commit, sandbox
+from evals.mutants import BASE_RELEASE, MUTANTS, MutantBlocked, base_commit, release, sandbox
 from lookback.history import Determination, generate, history_hash
 from tools.compare_engines import reference_outcomes
 
@@ -75,11 +76,9 @@ def issue(engine_root: Path, rows: list[dict[str, Any]]) -> dict[str, tuple[str,
 
 
 def python_truth(rows: list[dict[str, Any]]) -> dict[str, tuple[str, int | None]]:
-    out: dict[str, tuple[str, int | None]] = {}
-    for r in rows:
-        result = calculate(Household(**r["household"]), Options(**r["options"]))
-        out[r["id"]] = (result.status.value, result.allotment_cents)
-    return out
+    """(status, allotment) per record from the Python engine at BASE_RELEASE, not `engine/`."""
+    with release(BASE_RELEASE) as root:
+        return issue(root, rows)
 
 
 def reference_truth(rows: list[dict[str, Any]]) -> dict[str, tuple[str, int | None]]:

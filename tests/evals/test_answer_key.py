@@ -10,6 +10,7 @@ import pytest
 
 from evals import answer_key
 from evals.answer_key import amount, canonical, hash_lines, score_rows
+from evals.mutants import base_commit
 from lookback.history import Determination
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -114,3 +115,41 @@ def test_keys_that_do_not_match_the_recorded_hashes_are_never_written(
 
     built["B1"] = first
     assert answer_key.main(["--run", "r", "--check"]) == 0
+
+
+def test_the_python_truth_is_pinned_to_the_base_release_not_the_working_tree(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An edit to engine/ must not move the truth: the key runs the engine at BASE_RELEASE."""
+    import subprocess
+
+    try:
+        commit = base_commit()
+    except subprocess.CalledProcessError:
+        pytest.skip("needs the git history and tags")
+    tree = ast.parse((ROOT / "evals" / "answer_key.py").read_text(encoding="utf-8"))
+    imported = {
+        name
+        for node in ast.walk(tree)
+        for name in (
+            [node.module or ""] if isinstance(node, ast.ImportFrom)
+            else [a.name for a in node.names] if isinstance(node, ast.Import) else []
+        )
+    }  # fmt: skip
+    assert "recount_engine" not in imported  # never the working tree's engine in-process
+
+    seen: list[Path] = []
+
+    def fake_issue(root: Path, rows: list[dict[str, object]]) -> dict[str, tuple[str, int]]:
+        seen.append(root)
+        for name in ("engine/recount_engine/deductions.py", "engine/params/fy2024.json"):
+            pinned = subprocess.run(
+                ["git", "-C", str(ROOT), "show", f"{commit}:{name}"],
+                check=True, capture_output=True,
+            ).stdout  # fmt: skip
+            assert (root / name).read_bytes() == pinned
+        return {"r": ("ELIGIBLE", 1)}
+
+    monkeypatch.setattr(answer_key, "issue", fake_issue)
+    assert answer_key.python_truth([{"id": "r"}]) == {"r": ("ELIGIBLE", 1)}
+    assert len(seen) == 1 and ROOT not in seen[0].resolve().parents

@@ -17,8 +17,10 @@ Follows the lookback-audit steps for each mutant in evals/mutants:
 8. Remedies and the caseworker queue are scored against the answer key: precision and recall on
    rows and on households, beside the status-quo baseline (only the appellant is fixed).
 
-Results go to evals/results/e3.json and evidence/runs/T-028/<mutant>/; the full ledgers stay
-in data/lookback/e3/ (git-ignored) with their hashes in the evidence.
+Results go to evals/results/e3.json and evidence/runs/T-028/<run>/<mutant>/, so a later run
+never replaces an earlier run's evidence; the full ledgers stay in data/lookback/e3/<run>/
+(git-ignored) with their hashes in the evidence. A mutant that cannot be built honestly (B3
+without a cited FY2023 table) is reported as INCOMPLETE and not scored, never left out silently.
 """
 
 from __future__ import annotations
@@ -65,6 +67,41 @@ def _git(*args: str) -> str:
 
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def is_ancestor(commit: str, head: str) -> bool:
+    """True when `commit` is in the history of `head` (git merge-base --is-ancestor)."""
+    checked = subprocess.run(
+        ["git", "-C", str(ROOT), "merge-base", "--is-ancestor", commit, head],
+        capture_output=True,
+    )
+    return checked.returncode == 0
+
+
+# Ledger actions a replay may record: none of them lowers, takes back or closes anything.
+NO_ADVERSE_EFFECT = frozenset(
+    {"run-start", "issuance", "remedy-proposed", "remedy-refused", "caseworker-queue"}
+)
+
+
+def adverse_actions(ledger_path: Path) -> int:
+    """Ledger entries that are not favour-only or no-action (AGENTS.md rule 6), counted.
+
+    Any action outside NO_ADVERSE_EFFECT counts, and so does a caseworker-queue entry that
+    carries an action other than "none". Negative remedies are counted on their own.
+    """
+    count = 0
+    with ledger_path.open("rb") as handle:
+        for line in handle:
+            if not line.strip():
+                continue
+            entry = json.loads(line)
+            action = entry.get("action")
+            if action not in NO_ADVERSE_EFFECT or (
+                action == "caseworker-queue" and entry.get("payload", {}).get("action") != "none"
+            ):
+                count += 1
+    return count
 
 
 def committed_hashes(run: str) -> tuple[dict[str, str], str]:
@@ -134,7 +171,12 @@ def _rate(hits: int, total: int) -> float | None:
 
 
 def score(key: dict[str, Any], result: Replay, appellant_unit: str | None) -> dict[str, Any]:
-    """Step 8: precision and recall of the remedies and the queue against the answer key."""
+    """Step 8: precision and recall of the remedies and the queue against the answer key.
+
+    A row counts as recovered (recall) only when its remedy has the exact issued and remedy
+    amounts in the key; a remedy with another amount is reported, never counted as found. A
+    household counts as found when at least one of its rows got an exact remedy.
+    """
     under = {r["record"]: r for r in key["underpaid"]}
     over = {r["record"]: r for r in key["overpaid"]}
     proposed = {r.record_id: r for r in result.remedies}
@@ -145,13 +187,17 @@ def score(key: dict[str, Any], result: Replay, appellant_unit: str | None) -> di
         and r.remedy_cents == under[record]["correct_cents"] - under[record]["issued_cents"]
     }  # fmt: skip
     found = set(proposed) & set(under)
-    missed = sorted(set(under) - set(proposed))
+    missed = sorted(set(under) - exact)  # no remedy, or a remedy with another amount
     harmed_units = {r["unit"] for r in under.values()}
     remedied_units = {r.unit_id for r in proposed.values()}
+    recovered_units = {proposed[record].unit_id for record in exact}
     queued = {q["record"] for q in result.queue}
     missed_verdicts: dict[str, int] = {}
     for record in missed:
-        verdict = result.verdicts.get(record, "NOT REPLAYED")
+        if record in found:
+            verdict = "REMEDY WITH A DIFFERENT AMOUNT"
+        else:
+            verdict = result.verdicts.get(record, "NOT REPLAYED")
         missed_verdicts[verdict] = missed_verdicts.get(verdict, 0) + 1
     status_quo: dict[str, Any] = {"appellant": appellant_unit}
     if appellant_unit is not None and harmed_units:
@@ -174,14 +220,14 @@ def score(key: dict[str, Any], result: Replay, appellant_unit: str | None) -> di
             "missed": len(missed),
             "missed_by_lookback_verdict": missed_verdicts,
             "precision": _rate(len(exact), len(proposed)),
-            "recall": _rate(len(found), len(under)),
+            "recall": _rate(len(exact), len(under)),
         },
         "households": {
             "answer_key_underpaid": len(harmed_units),
             "remedied": len(remedied_units),
-            "found": len(remedied_units & harmed_units),
+            "found": len(recovered_units),
             "precision": _rate(len(remedied_units & harmed_units), len(remedied_units)),
-            "recall": _rate(len(remedied_units & harmed_units), len(harmed_units)),
+            "recall": _rate(len(recovered_units), len(harmed_units)),
         },
         "status_quo": status_quo,
         "caseworker_queue": {
@@ -201,16 +247,15 @@ def headline(classes: dict[str, Any]) -> list[dict[str, Any]]:
     """The numbers quoted in a sentence, summed over every class that ran (for /reliability).
 
     Household counts are summed class by class: a household harmed by two mutants counts twice,
-    once for each separate run.
+    once for each separate run. A class that was not scored (INCOMPLETE) is in no total; the
+    first items name it and its reason, so a rate is never read as covering every class.
     """
-    ran = {m: c for m, c in classes.items() if "rows" in c}
+    ran = {m: c for m, c in classes.items() if c.get("scored")}
+    not_scored = {m: c.get("reason", "not scored") for m, c in classes.items() if m not in ran}
     under = [c for c in ran.values() if c["rows"]["answer_key_underpaid"]]
 
     def total(part: str, field: str, among: list[dict[str, Any]]) -> int:
         return sum(int(c[part][field]) for c in among)
-
-    def found(c: dict[str, Any]) -> int:
-        return int(c["rows"]["answer_key_underpaid"]) - int(c["rows"]["missed"])
 
     proposed = total("rows", "remedies_proposed", list(ran.values()))
     correct = total("rows", "correct_remedies", list(ran.values()))
@@ -223,17 +268,21 @@ def headline(classes: dict[str, Any]) -> list[dict[str, Any]]:
         int(c["lookback"]["negative_remedies"]) + int(c["lookback"]["adverse_actions"])
         for c in ran.values()
     )
-    precision, recall = _rate(correct, proposed), _rate(sum(found(c) for c in under), harmed_rows)
+    recovered = total("rows", "correct_remedies", under)
+    precision, recall = _rate(correct, proposed), _rate(recovered, harmed_rows)
     home_recall = _rate(total("households", "found", under), harmed_homes)
     items: list[dict[str, Any]] = [
         {"label": "Bug classes run", "value": len(ran), "unit": "count", "target": len(classes),
          "met": len(ran) == len(classes)},
+        {"label": "Bug classes INCOMPLETE (not replayed or scored, in no total below)",
+         "value": len(not_scored), "unit": "count", "target": 0, "met": not not_scored,
+         "classes": not_scored},
         {"label": "Bug classes that under-pay someone", "value": len(under), "unit": "count"},
-        {"label": "Remedy precision (rows, all classes)", "value": precision, "unit": "rate",
+        {"label": "Remedy precision (rows, classes run)", "value": precision, "unit": "rate",
          "target": 1.0, "met": precision == 1.0},
-        {"label": "Recall of under-paid rows (all classes)", "value": recall, "unit": "rate",
+        {"label": "Recall of under-paid rows (classes run)", "value": recall, "unit": "rate",
          "target": 1.0, "met": recall == 1.0},
-        {"label": "Recall of under-paid households (all classes)", "value": home_recall,
+        {"label": "Recall of under-paid households (classes run)", "value": home_recall,
          "unit": "rate", "target": 1.0, "met": home_recall == 1.0},
         {"label": "Status-quo recall of under-paid households (only the appellant fixed)",
          "value": _rate(appellants, harmed_homes), "unit": "rate"},
@@ -305,6 +354,7 @@ def run_mutant(
         "disagreements.json": (json.dumps(result.disagreements, indent=1) + "\n").encode(),
     }
     history_bytes = ("\n".join(result.history_rows) + "\n").encode()
+    result.history_rows.clear()  # hashed into the summary; never kept for all classes at once
     summary = {
         "mutant": mutant_id,
         "title": MUTANTS[mutant_id].title,
@@ -322,7 +372,7 @@ def run_mutant(
         "disagreement_rows": len(result.disagreements),
         "envelope_refusals": len(result.refused),
         "negative_remedies": sum(1 for r in result.remedies if r.remedy_cents <= 0),
-        "adverse_actions": 0,
+        "adverse_actions": adverse_actions(ledger_path),
         "remedies_csv_sha256": _sha256(csv_bytes),
         "issued_history_rows_sha256": _sha256(history_bytes),
         "review_files_sha256": {name: _sha256(data) for name, data in review_files.items()},
@@ -339,7 +389,7 @@ def run_mutant(
     if broken is not None:
         raise AuditStop(f"{mutant_id}: ledger chain broken: {broken.reason}")
 
-    evidence = EVIDENCE / mutant_id
+    evidence = EVIDENCE / args.run / mutant_id  # one folder per run: never another run's
     shutil.rmtree(evidence, ignore_errors=True)
     evidence.mkdir(parents=True)
     (evidence / f"remedies-{mutant_id}.csv.gz").write_bytes(gzip.compress(csv_bytes, mtime=0))
@@ -363,6 +413,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"stop: {exc}", file=sys.stderr)
         return 1
     head = _git("rev-parse", "HEAD")
+    if not is_ancestor(hash_commit, head):
+        print(f"stop: the hash commit {hash_commit} is not in the history of {head}",
+              file=sys.stderr)  # fmt: skip
+        return 1
 
     history = generate(args.seed)
     rows = records(history)
@@ -376,6 +430,9 @@ def main(argv: list[str] | None = None) -> int:
             lookbacks[mutant_id] = run_mutant(mutant_id, args, history, rows, fixed, reference)
         except MutantBlocked as exc:
             blocked[mutant_id] = str(exc)
+        except AuditStop as exc:
+            print(f"stop: {exc}", file=sys.stderr)
+            return 1
         print(f"{mutant_id}: {'INCOMPLETE' if mutant_id in blocked else 'lookback done'}")
 
     # Step 8: only now are the answer keys read, and their hashes are checked again first.
@@ -384,7 +441,11 @@ def main(argv: list[str] | None = None) -> int:
         mutant = MUTANTS[mutant_id]
         entry: dict[str, Any] = {"title": mutant.title, "class_expected_to": mutant.expected}
         if mutant_id in blocked:
-            classes[mutant_id] = entry | {"status": "INCOMPLETE", "reason": blocked[mutant_id]}
+            classes[mutant_id] = entry | {
+                "status": "INCOMPLETE", "scored": False, "reason": blocked[mutant_id],
+                "not_scored": "never replayed: no answer key, remedies, precision, recall, "
+                              "status-quo baseline or caseworker-queue numbers exist for it",
+            }  # fmt: skip
             continue
         key_bytes = (KEYS / args.run / f"{mutant_id}.json").read_bytes()
         if _sha256(key_bytes) != hashes.get(mutant_id):
@@ -400,6 +461,7 @@ def main(argv: list[str] | None = None) -> int:
         harmed = key["counts"]["underpaid_rows"]
         entry |= {
             "status": "RUN" if harmed else "RUN: over-pays only, no remedies expected",
+            "scored": True,
             "answer_key_sha256": hashes[mutant_id],
             "answer_key_not_scored": key["not_scored"],
             "lookback": {k: summary[k] for k in (
@@ -415,7 +477,8 @@ def main(argv: list[str] | None = None) -> int:
             and scored["households"]["precision"] in (None, 1.0),
             "recall_1": scored["rows"]["recall"] in (None, 1.0)
             and scored["households"]["recall"] in (None, 1.0),
-            "no_adverse_actions": summary["negative_remedies"] == 0,
+            "no_adverse_actions": summary["negative_remedies"] == 0
+            and summary["adverse_actions"] == 0,
             "every_overpaid_row_queued": scored["caseworker_queue"]["recall"] in (None, 1.0),
         }
         classes[mutant_id] = entry
@@ -444,7 +507,7 @@ def main(argv: list[str] | None = None) -> int:
             "hash_file": f"evals/answer_keys/{args.run}.sha256",
             "hash_commit": hash_commit,
             "run_started_at_commit": head,
-            "hash_commit_is_ancestor": True,
+            "hash_commit_is_ancestor": is_ancestor(hash_commit, head),
             "published": f"evals/answer_keys/{args.run}/<mutant>.json.gz (gunzip, then sha256)",
             "sha256": hashes,
         },

@@ -210,16 +210,23 @@ def base_commit(ref: str = BASE_RELEASE) -> str:
 
 
 @contextmanager
-def sandbox(mutant_id: str, ref: str = BASE_RELEASE) -> Iterator[Path]:
-    """A temporary copy of the engine at `ref` with one mutant applied; removed on exit.
+def release(ref: str = BASE_RELEASE, prefix: str = "recount-release-") -> Iterator[Path]:
+    """A temporary, unmodified copy of the engine at `ref`; removed on exit.
 
     The yielded directory holds `engine/recount_engine`, `engine/params` and
     `regs/registry.yaml`, the same layout `lookback.engine_at` extracts for a release.
     """
-    mutant = MUTANTS[mutant_id]
-    with tempfile.TemporaryDirectory(prefix=f"recount-mutant-{mutant_id}-") as tmp:
+    with tempfile.TemporaryDirectory(prefix=prefix) as tmp:
         root = Path(tmp)
         with tarfile.open(fileobj=io.BytesIO(_archive(ref))) as tar:
             tar.extractall(root, filter="data")
+        yield root
+
+
+@contextmanager
+def sandbox(mutant_id: str, ref: str = BASE_RELEASE) -> Iterator[Path]:
+    """A temporary copy of the engine at `ref` with one mutant applied; removed on exit."""
+    mutant = MUTANTS[mutant_id]
+    with release(ref, prefix=f"recount-mutant-{mutant_id}-") as root:
         apply(mutant, root)
         yield root
