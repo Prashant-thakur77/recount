@@ -29,7 +29,7 @@ Recount is not an eligibility determination system and not legal advice. All hou
 make setup     # Python (uv) and Node dependencies
 make test      # Python and TypeScript tests
 make verify    # repository invariants
-make compare   # engine vs reference on golden + 10,000 seeded households
+make compare   # engine vs reference: golden, boundary and verified-cost households + 10,000 seeded
 make browsers  # once: the Chromium build the e2e tests use (cd web && npx playwright install chromium)
 make e2e       # browser tests against the real API
 make serve     # http://127.0.0.1:8000; another port: make serve PORT=8001
@@ -37,9 +37,10 @@ make serve     # http://127.0.0.1:8000; another port: make serve PORT=8001
 
 - `make browsers` installs the Playwright version `web/` locks; run any `npx playwright` command from `web/`, not the repository root. On a fresh Linux machine Chromium may also need system libraries: `cd web && npx playwright install --with-deps chromium`.
 - `make serve` checks `PORT`, rebuilds the UI first and runs the API with `--reload`, so it is for development; the deployed container serves the same app without reloading. It stays in the foreground: use a second terminal for the request below, and stop it with Ctrl+C.
+- `make setup` may print npm audit advisories for `reference/`: they are in its test-only dependencies (vitest and its helpers), not in anything the app ships; upgrading them is a separate change to `reference/`.
 - The tests that read the USDA QC FY2024 file (4 today) are skipped until it is present; `make qc-download` fetches it and checks its checksum. Tests that replay old releases also skip in a clone without the release tags (`git fetch --tags`).
 
-Ask for one household's allotment while `make serve` runs (the example is a demo household from `data/golden/households.yaml`):
+Ask for one household's allotment while `make serve` runs, from the repository root in a second terminal (the example is a demo household from `data/golden/households.yaml`):
 
 ```bash
 curl -s -X POST http://127.0.0.1:8000/api/calc -H 'Content-Type: application/json' \

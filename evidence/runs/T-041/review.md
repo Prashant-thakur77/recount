@@ -7,6 +7,8 @@
 
 Not exercised by either run, because the machine already had them: uv downloading Python itself, a cold Chromium download (`--with-deps`), and `make qc-download`.
 
+3. `clean-checkout-3.md`: a third fresh session on the final change at `17e1f37`. Every step passed; the curl answer matched the README field by field (ELIGIBLE, 67300, 13 `lines`, each with its `rule`), and `make serve PORT=abc` was refused in 0.008 s before any build. Its three small items are fixed in the next commit: the curl example now says to run it from the repository root, `make compare` is described by what it compares (golden, boundary and verified-cost households plus 10,000 seeded) rather than a count, and the README says the npm advisories for `reference/` are in test-only dependencies.
+
 ## Local Qodo review
 
 | Loop | Findings | Outcome |
