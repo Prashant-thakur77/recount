@@ -94,3 +94,31 @@ test("Who else: every month is shown, gaps and differing amounts included", asyn
   await expect(row).toContainText("Jun 2024: $3.00");
   await expect(row).toContainText("Oct 2023: $1.00");
 });
+
+test("Who else: households stay visible with a neutral label when the summary fails", async ({ page }) => {
+  await page.route(/\/api\/lookbacks\/A-001$/, (route) => route.fulfill({ status: 500, body: "boom" }));
+  await page.goto("/#/who-else");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByTestId("remedy-column")).toHaveText("Remedy (stage not known)");
+  await expect(page.getByTestId("integrity")).toContainText("Checked on load"); // the page's own checks
+  await expect(page.locator("caption")).toContainText("Showing 1 to");
+});
+
+test("Who else: without the summary, a household page that fails its checks says so", async ({ page }) => {
+  await page.route(/\/api\/lookbacks\/A-001$/, (route) => route.fulfill({ status: 500, body: "boom" }));
+  await page.route("**/api/lookbacks/A-001/households*", (route) =>
+    route.fulfill({
+      json: {
+        total: 1,
+        offset: 0,
+        limit: 50,
+        checks: { remedies_csv_sha256: false, totals_equal_summary: true },
+        error: null,
+        items: [{ unit_id: "U-ALTERED", appellant: false, months: [], remedy_cents: 999999 }],
+      },
+    }),
+  );
+  await page.goto("/#/who-else");
+  await expect(page.getByTestId("integrity")).toContainText("Do not rely on them");
+  await expect(page.getByTestId("integrity")).toContainText("the remedies file hash differs");
+});

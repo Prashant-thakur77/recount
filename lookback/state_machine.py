@@ -96,12 +96,19 @@ def github_approval(url: str) -> Approval | None:
         data = _gh_json(f"repos/{REPO}/pulls/{match['number']}/reviews/{match['review']}")
         on, state = int(match["number"]), data.get("state")
     login = (data.get("user") or {}).get("login")
-    return {"login": login, "body": str(data.get("body") or ""), "on": on, "state": state}
+    body = str(data.get("body") or "")
+    return {"login": login, "body": body, "on": on, "state": state}
 
 
-def approval_line(remedies_sha256: str) -> re.Pattern[str]:
-    """The line a person writes to approve exactly the proposed remedies file."""
-    return re.compile(rf"(?im)^\s*approve remedies {re.escape(remedies_sha256)}\s*$")
+def approval_line(remedies_sha256: str, proposal_hash: str) -> re.Pattern[str]:
+    """The line a person writes to approve exactly one proposal: the remedies file's sha256 and
+    the hash of the `remedy-proposed` ledger entry. That entry hash does not exist until the
+    proposal is recorded, so no earlier comment (for example on a preview that published the
+    same file) can contain it; it orders the approval after the proposal without any clock."""
+    return re.compile(
+        rf"(?im)^\s*approve remedies {re.escape(remedies_sha256)} "
+        rf"proposal {re.escape(proposal_hash)}\s*$"
+    )
 
 
 def is_agent_name(actor: str) -> bool:
@@ -267,17 +274,18 @@ class Appeal:
         """Why the link is not this person's approval of exactly the proposed remedies, or None.
 
         It must be a comment or an approving review by the actor, on the appeal's issue or one of
-        its fix pull requests, with the line `approve remedies <sha256>` naming the remedies file
-        the `remedy-proposed` move recorded. Any other comment by the same person is not enough.
+        its fix pull requests, with the line `approve remedies <sha256> proposal <entry hash>`
+        naming the remedies file the latest `remedy-proposed` move recorded and that move's own
+        ledger hash. Any other comment by the same person is not enough.
         """
         proposals = [e for e in self._transitions() if e["payload"]["to"] == "remedy-proposed"]
-        digest = (
-            (proposals[-1]["payload"].get("evidence") or {}).get("remedies_csv_sha256")
-            if proposals
-            else None
-        )
+        if not proposals:
+            return "there is no remedy-proposed move to approve"
+        proposal = proposals[-1]
+        digest = (proposal["payload"].get("evidence") or {}).get("remedies_csv_sha256")
         if not isinstance(digest, str) or not digest:
             return "the remedy-proposed move records no remedies file hash to approve"
+        line = f"approve remedies {digest} proposal {proposal['hash']}"
         try:
             found = self._approval(url)
         except (LookupError, OSError, ValueError, subprocess.SubprocessError) as exc:
@@ -293,8 +301,8 @@ class Appeal:
             return (
                 f"the approval is on #{found.get('on')}, not on the appeal's issue or fix {where}"
             )
-        if not approval_line(digest).search(str(found.get("body", ""))):
-            return f"the approval does not contain the line 'approve remedies {digest}'"
+        if not approval_line(digest, proposal["hash"]).search(str(found.get("body", ""))):
+            return f"the approval does not contain the line '{line}'"
         return None
 
     def _refuse(self, actor: str, to: str, why: str) -> None:

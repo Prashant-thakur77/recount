@@ -68,4 +68,43 @@ Local Qodo review of these fixes, loop 1 (2 new findings, both fixed): a later `
 | Preview households still appear proposed | **Fixed.** In a preview the household table's amount column reads "Would be proposed (preview)"; the e2e test checks the column against the run's stage. |
 | A-022 stops at guard, so no remedy is proposed yet | Unchanged, by design: only a person can merge #60 and #63 (see above for the two commands that follow). |
 
-To close the appeal after the remedies are proposed, a person comments on issue #67 (or approves #60 or #63) with the line `approve remedies <remedies_csv_sha256 from the remedy-proposed move>`, then records `Appeal.move("<login>", "closed", evidence={"approved_by": "<login>", "approval_url": "<link to that comment or review>"})`.
+To close the appeal after the remedies are proposed, a person comments on issue #67 (or approves #60 or #63) with the line `approve remedies <remedies_csv_sha256> proposal <hash of the remedy-proposed ledger entry>` (the form changed in the next round, below), then records `Appeal.move("<login>", "closed", evidence={"approved_by": "<login>", "approval_url": "<link to that comment or review>"})`.
+
+## Qodo PR review of `b1b18f6` (3 new)
+
+| Finding | Outcome |
+|---|---|
+| action_required: preview approval can close a later appeal | **Fixed.** A preview can publish the same remedies file before the real proposal, so the approval must also be written after the `remedy-proposed` move (an edited comment counts from its last edit). An approval from before, from the same second (both clocks count whole seconds, so the order cannot be told; found by the local review of this fix), or with no time, is refused. Tests: two more cases in `test_a_remedy_approval_must_name_the_proposed_remedies`, and `test_an_approval_in_the_same_second_as_the_proposal_is_refused`. |
+| Maintainers cannot record the merge as shown | **Fixed.** The instructions now construct the appeal with the person's login in `people` (below); without it the state machine refuses every human move, by design. |
+| Preview amounts briefly appear proposed | **Fixed.** The household table is shown only once the run's summary has loaded, so its amount column is never labelled before the run's stage is known. |
+
+How a person records the two human moves (from a checkout, with `gh` signed in as that person):
+
+```python
+from pathlib import Path
+from lookback.ledger import Ledger
+from lookback.state_machine import Appeal
+
+appeal = Appeal(
+    "A-022",
+    Ledger(Path("evidence/appeals/A-022/appeal-ledger.jsonl")),
+    people=frozenset({"<your login>"}),
+)
+appeal.move("<your login>", "merged", evidence={"prs": [60, 63], "merged_by": "<your login>"})
+# then: make lookback-proposed APPEAL=A-022 RELEASES="engine-v0.2.0 engine-v0.3.0" FIXED=engine-v0.3.0
+# then, after commenting on issue #67 the line
+#   approve remedies <remedies_csv_sha256> proposal <hash of the remedy-proposed ledger entry>
+# (both values are in the last entry of evidence/appeals/A-022/appeal-ledger.jsonl):
+appeal.move(
+    "<your login>",
+    "closed",
+    evidence={"approved_by": "<your login>", "approval_url": "<link to that comment>"},
+)
+```
+
+## Qodo PR review of `2761545` (2 new)
+
+| Finding | Outcome |
+|---|---|
+| Earlier approvals can close an appeal | **Fixed by removing the clock.** Comparing GitHub's time with the local ledger's time breaks when the two clocks differ. The approval line is now `approve remedies <remedies_csv_sha256> proposal <hash of the remedy-proposed ledger entry>`. That entry hash does not exist until the proposal is recorded, so no earlier comment (for example on a preview that published the same file) can contain it, and a later proposal needs a new approval. Tests: the approval cases in `test_a_remedy_approval_must_name_the_proposed_remedies` (an earlier approval of the same file, the file alone) and `test_a_new_proposal_needs_a_new_approval`. |
+| Summary errors hide household results | **Fixed.** The household table is shown whenever its own request succeeds; until the summary says the run is not a preview, or if the summary cannot be loaded, the amount column reads "Remedy (stage not known)", never "Proposed". e2e test `Who else: households stay visible with a neutral label when the summary fails`. The local review of that change pointed out that the integrity note lived only with the summary, so without it an altered amount could show unchecked; the household page's own checks are now shown above the table whenever the summary is missing (e2e test `Who else: without the summary, a household page that fails its checks says so`; 22/22 pass). |
