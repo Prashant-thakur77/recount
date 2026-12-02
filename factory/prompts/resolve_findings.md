@@ -20,7 +20,7 @@ Use the `qodo-review-resolver` skill, or the `qodo pr-review-session` tools dire
    - **Low or informational:** leave the code unchanged and list the finding for the maintainer.
    - Never dismiss a valid finding to improve a metric (AGENTS.md process rule 5). Batch the ids of one pull request into one call.
 
-3. **Before pushing any fix,** run `make lint`, `make test`, `make verify` (and the `golden-household-check` skill for `engine/`, `reference/` or `engine/params/` changes) and the local Qodo review from `implement.md` section 5. Commit each fix with a one-line message and no attribution, then push the branch. Never push to `main`.
+3. **Before pushing any fix,** run `make lint`, `make test`, `make verify` (and the `golden-household-check` skill for `engine/`, `reference/` or `engine/params/` changes, and the `qc-fidelity` skill for `engine/` or `engine/params/` changes, where a drop from `evals/baseline.json` is a stop) and the local Qodo review from `implement.md` section 5. Commit each fix with a one-line message and no attribution, then push the branch. Never push to `main`.
 
 4. **Repeat** until the latest completed review covers the head commit and no valid High or Medium finding is open.
 
