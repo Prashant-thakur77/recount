@@ -474,10 +474,27 @@ class Runner:
         return [json.loads(line) for line in out.splitlines() if line.strip()]
 
     def branch_prs(self, branch: str) -> list[int]:
-        """Every pull request from the branch, open or closed, across all pages."""
-        owner = self.repo.split("/")[0]
-        pulls = self._paged(f"repos/{self.repo}/pulls?state=all&head={owner}:{branch}")
-        return [int(item["number"]) for item in pulls]
+        """Every pull request from the branch, open or closed, filtered by GitHub.
+
+        `gh pr list` (not `gh api`): a branch named after a ticket can contain "merge", and the
+        no-merge guard rightly refuses any `gh api` call that does. A list that reaches the
+        limit is refused rather than read as complete.
+        """
+        data = self._read_json(
+            [
+                "gh", "pr", "list", "--repo", self.repo, "--state", "all",
+                "--head", branch, "--limit", str(LIST_LIMIT),
+                "--json", "number,headRepositoryOwner",
+            ]
+        )  # fmt: skip
+        owner = self.repo.split("/")[0].lower()  # GitHub logins are case-insensitive
+        items = self._complete(data, "pull requests from the branch")
+        # Only this repository's branch: a fork's pull request can carry the same branch name.
+        return [
+            int(item["number"])
+            for item in items
+            if str((item.get("headRepositoryOwner") or {}).get("login", "")).lower() == owner
+        ]
 
     def agent_login(self) -> str:
         """The GitHub account the agent's gh calls act as: the runner's own credentials."""

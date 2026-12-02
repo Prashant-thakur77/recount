@@ -128,12 +128,16 @@ def _approving_shell(
     events: list[dict[str, object]],
     replaced: bool = False,
     agent: list[Any] | None = None,
+    title: str = "T-007 thing",
 ) -> object:
     import datetime as dt
     import json
     import subprocess as sp
 
+    from factory.runner import Issue, branch_for, refuse_merge
     from tests.factory.test_runner import FakeShell, gh_issue
+
+    branch = branch_for(Issue.from_gh(gh_issue(7, title)))
 
     def stamped(items: list[dict[str, object]]) -> str:
         now = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -147,6 +151,7 @@ def _approving_shell(
             self.envs.append(kwargs.get("env"))  # type: ignore[arg-type]
 
         def run(self, cmd, **kwargs):  # type: ignore[no-untyped-def]
+            refuse_merge(cmd)  # the guard the real Shell applies, before any canned answer
             words = list(cmd)
             line = " ".join(words)
             if words[:2] == ["gh", "api"] and "/reviews" in line:
@@ -155,13 +160,19 @@ def _approving_shell(
             if words[:2] == ["gh", "api"] and "/events" in line:
                 self.record(words, kwargs)
                 return sp.CompletedProcess(words, 0, stamped(events), "")
-            if words[:2] == ["gh", "api"] and "/pulls?" in line:
+            if line.startswith("gh pr list") and "all" in words:
                 self.record(words, kwargs)
-                prs = [{"number": 8}] + ([{"number": 9}] if replaced else [])
-                return sp.CompletedProcess(words, 0, "\n".join(map(json.dumps, prs)), "")
+                assert words[words.index("--head") + 1] == branch  # GitHub filters by branch
+                mine, fork = {"login": "owner"}, {"login": "someone"}
+                prs = [
+                    {"number": 8, "headRepositoryOwner": mine},
+                    {"number": 5, "headRepositoryOwner": fork},
+                ]  # a fork, same branch name
+                prs += [{"number": 9, "headRepositoryOwner": mine}] if replaced else []
+                return sp.CompletedProcess(words, 0, json.dumps(prs), "")
             return super().run(cmd, **kwargs)
 
-    return Forge([gh_issue(7, "T-007 thing")], pr_after_run=8, agent=agent)
+    return Forge([gh_issue(7, title)], pr_after_run=8, agent=agent)
 
 
 def _approved(when: str, login: str = AGENT) -> dict[str, object]:
@@ -224,11 +235,45 @@ def test_every_page_and_every_pull_request_from_the_branch_is_checked(tmp_path: 
     shell = _approving_shell([], [], replaced=True)
     run, _ = make_runner(shell, tmp_path)  # type: ignore[arg-type]
     run.poll()
-    api = [c for c in shell.calls if c[:2] == ["gh", "api"] and c[2] == "--paginate"]  # type: ignore[attr-defined]
-    listing = [c for c in api if "/pulls?" in c[3]]
-    assert listing and "state=all" in listing[0][3] and "per_page=100" in listing[0][3]
-    per_pr = [c for c in api if c not in listing]
-    assert {c[3].split("/")[4] for c in per_pr} == {"8", "9"}  # closed and open pull requests
+    calls = shell.calls  # type: ignore[attr-defined]
+    listing = [c for c in calls if c[:3] == ["gh", "pr", "list"] and "all" in c]
+    assert listing and listing[0][listing[0].index("--limit") + 1] == "1000"
+    api = [c for c in calls if c[:2] == ["gh", "api"] and ("/reviews" in c[3] or "/events" in c[3])]
+    assert api and all("--paginate" in c for c in api)
+    # the closed and the open pull request from this repository's branch, never the fork's #5
+    assert {c[3].split("/")[4] for c in api} == {"8", "9"}
+
+
+def test_the_repository_owner_matches_whatever_its_capitalisation(tmp_path: Path) -> None:
+    from tests.factory.test_runner import make_runner
+
+    run, _ = make_runner(_approving_shell([], []), tmp_path)  # type: ignore[arg-type]
+    run.repo = "OWNER/recount"  # as typed on the command line; GitHub answers "owner"
+    run._read_json = lambda cmd: [  # type: ignore[method-assign]
+        {"number": 8, "headRepositoryOwner": {"login": "owner"}},
+        {"number": 5, "headRepositoryOwner": {"login": "someone"}},
+    ]
+    assert run.branch_prs("t/7-thing") == [8]
+
+
+def test_a_branch_list_at_the_limit_is_not_read_as_complete(tmp_path: Path) -> None:
+    from tests.factory.test_runner import make_runner
+
+    shell = _approving_shell([], [])
+    run, _ = make_runner(shell, tmp_path)  # type: ignore[arg-type]
+    run._read_json = lambda cmd: [{"number": n} for n in range(1000)]  # type: ignore[method-assign]
+    with pytest.raises(RuntimeError, match="list limit"):
+        run.branch_prs("t/7-thing")
+
+
+def test_a_ticket_whose_branch_says_merge_is_audited_not_escalated(tmp_path: Path) -> None:
+    from tests.factory.test_runner import make_runner
+
+    shell = _approving_shell([], [], title="T-050 Merge rounding rule")
+    run, _ = make_runner(shell, tmp_path)  # type: ignore[arg-type]
+    run.poll()
+    assert not [c for c in shell.calls if "needs-human" in c]  # type: ignore[attr-defined]
+    assert [c for c in shell.calls if c[:2] == ["gh", "api"] and "/reviews" in c[3]]  # type: ignore[attr-defined]
 
 
 def test_a_pull_request_that_is_gone_after_the_run_is_escalated(tmp_path: Path) -> None:
