@@ -163,3 +163,22 @@ test("a failed demo load stays on screen after an edit and can be retried", asyn
   await page.getByLabel("Start from a demo household").selectOption("cbpp-3person-fy2027");
   await expect(page.getByTestId("allotment")).toHaveText("$673.00 / month");
 });
+
+test("retrying the demo load from the keyboard keeps focus on the page", async ({ page }) => {
+  let fail = true;
+  await page.route("**/api/demo/fixtures", async (route) => {
+    if (fail) await route.fulfill({ status: 503, body: "unavailable" });
+    else await route.continue();
+  });
+  await page.goto("/");
+  const retry = page.getByRole("button", { name: "Load demo households again" });
+  await retry.focus();
+  await page.keyboard.press("Enter"); // fails again: focus stays on the retry button
+  await expect(page.getByText(/Could not load demo households/)).toBeVisible();
+  await expect(retry).toBeFocused();
+
+  fail = false;
+  await page.keyboard.press("Enter"); // succeeds: focus moves to the households it loaded
+  await expect(page.getByText(/Could not load demo households/)).toHaveCount(0);
+  await expect(page.getByLabel("Start from a demo household")).toBeFocused();
+});
