@@ -652,18 +652,15 @@ class Runner:
             if reason is not None:
                 self.log(f"  #{d.issue.number} {d.issue.title}: skip ({reason})")
                 continue
-            self.work(d.issue)
+            if not self.claim(d.issue):
+                continue  # a failed claim must not starve the issues after it
+            self.work(d.issue, claimed=True)
             return d.issue.number
         self.log(f"{prefix}nothing to do")
         return 0
 
-    def work(self, issue: Issue) -> bool:
-        """Claim the issue and run the agent. Never raises once the issue is claimed."""
-        branch = branch_for(issue)
-        path = self.worktrees / f"{self.root.name}-{issue.number}-{slug(issue.title)}"
-        prompt = prompt_file(issue)
-        prefix = "DRY RUN: would work" if self.dry_run else "working"
-        self.log(f"{prefix} #{issue.number} on {branch} with {prompt.relative_to(ROOT)}")
+    def claim(self, issue: Issue) -> bool:
+        """Add `agent-working`. False, never an exception, when GitHub refuses the edit."""
         claim = ["gh", "issue", "edit", str(issue.number), "--repo", self.repo,
                  "--add-label", WORKING]  # fmt: skip
         try:
@@ -673,6 +670,18 @@ class Runner:
             # take it off again so the issue is not left claimed with nothing running.
             self.log(f"  #{issue.number}: could not claim it ({exc}); skipping it this poll")
             self._attempt(issue, [*claim[:-2], "--remove-label", WORKING])
+            return False
+        return True
+
+    def work(self, issue: Issue, claimed: bool = False) -> bool:
+        """Claim the issue (unless already claimed) and run the agent. Never raises once the
+        issue is claimed."""
+        branch = branch_for(issue)
+        path = self.worktrees / f"{self.root.name}-{issue.number}-{slug(issue.title)}"
+        prompt = prompt_file(issue)
+        prefix = "DRY RUN: would work" if self.dry_run else "working"
+        self.log(f"{prefix} #{issue.number} on {branch} with {prompt.relative_to(ROOT)}")
+        if not claimed and not self.claim(issue):
             return False
         try:
             self.prepare_worktree(branch, path)
