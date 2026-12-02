@@ -792,3 +792,29 @@ def test_a_review_fix_runs_the_fidelity_check_for_engine_changes() -> None:
     resolve = (runner.PROMPTS / "resolve_findings.md").read_text(encoding="utf-8")
     step = resolve.split("3. **Before pushing any fix,**")[1].split("4. **Repeat**")[0]
     assert "`qc-fidelity`" in step and "`engine/params/`" in step
+
+
+def test_a_claim_left_on_an_issue_with_an_open_pull_request_is_released_by_the_next_poll(
+    tmp_path: Path,
+) -> None:
+    """A release that failed (GitHub down) is not final: the next poll sees `agent-working` next
+    to an open pull request from the ticket's branch, which only a finished run leaves, and
+    removes the claim, so closing the pull request later does not strand the issue."""
+    shell = FakeShell(
+        [gh_issue(7, "T-007 API", WORKING)],
+        prs=[{"number": 40, "headRefName": "t/7-api", "body": ""}],
+    )
+    run, lines = make_runner(shell, tmp_path)
+    assert run.poll() == 0
+    (release,) = shell.commands("gh issue edit 7")
+    assert release[-2:] == ["--remove-label", WORKING]
+    assert any("#7: pull request #40 is open; releasing" in line for line in lines)
+    shell.prs = []  # the pull request is closed later
+    assert run.poll() == 7
+
+
+def test_a_claim_without_an_open_pull_request_is_left_alone(tmp_path: Path) -> None:
+    shell = FakeShell([gh_issue(7, "T-007 API", WORKING), gh_issue(8, "T-008 B", NEEDS_HUMAN)])
+    run, _ = make_runner(shell, tmp_path)
+    assert run.poll() == 0
+    assert not shell.commands("gh issue edit")
