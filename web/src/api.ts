@@ -191,14 +191,20 @@ export interface Headline {
 
 export interface EvalFile {
   file: string;
-  sha256: string;
+  /** null when the entry was not read (a symbolic link, or an unreadable file). */
+  sha256: string | null;
   result: unknown;
   error: string | null;
+  /** The raw file's URL, or null with the reason in download_refused. */
+  download: string | null;
+  download_refused: string | null;
 }
 
 export interface EvalsBody {
   results: EvalFile[];
   baseline: Record<string, unknown> | null;
+  /** Why the regression floors cannot be shown (missing or damaged baseline.json). */
+  baseline_error: string | null;
 }
 
 export const fetchEvals = (): Promise<EvalsBody> => fetch("/api/evals").then((r) => json<EvalsBody>(r));
