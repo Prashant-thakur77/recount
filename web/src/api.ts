@@ -104,9 +104,12 @@ export interface LookbackSummary {
   appellant: LookbackTotals;
   other_households: LookbackTotals;
   caseworker_queue_rows: number;
+  verification_queue_rows?: number;
   adverse_actions: number;
   envelope_refusals: number;
   ledger_head: { seq: number; hash: string };
+  stage?: "preview" | "proposed";
+  appeal_state_at_run?: string | null;
 }
 
 export interface Checks {
@@ -153,6 +156,7 @@ export interface Queue {
   overpaid: QueueCase[];
   inconclusive: QueueCase[];
   disagreements: Disagreement[];
+  needs_verification: Verification[];
   action: string;
   error: string | null;
 }
@@ -160,6 +164,13 @@ export interface Queue {
 export interface Outcome {
   status: string | null;
   allotment_cents: number | null;
+}
+
+export interface Verification {
+  record: string;
+  issued_cents: number;
+  if_costs_verified_cents: number;
+  rule: string;
 }
 
 export interface Disagreement {

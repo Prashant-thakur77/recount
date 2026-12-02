@@ -12,3 +12,8 @@
 - `infra/aws-setup.sh` rerun first, so the ECR lifecycle rule that never expires `keep-` images and the rewritten public-URL permissions are live.
 - Same steps as the deploy job: the previous live image was tagged `keep-rollback`, the function was updated and waited on, the live URL was smoke-tested (`smoke-live-4ec46a9.txt`: 4/4 passed, including the published lookback's hash and totals checks), and the new image was tagged `keep-live`.
 - This was a manual deploy from a branch, because nothing has been merged to `main` yet; once the stack is merged, the deploy job takes over.
+
+## Redeploy of the final stack tip, 2026-12-02
+
+- Image built from `t/67-final-appeal-a022` at `f6de510`, pushed as `recount:f6de510d7427`. It adds the T-013 fix (homeless verified costs), appeal A-022, the verification list, and the preview label on both lookbacks.
+- Same steps as before: the previous live image was tagged `keep-rollback`, the function was updated and waited on, and the new image was tagged `keep-live`. The live smoke test passed 4/4, with both published lookbacks matching their hashes and totals (`smoke-live-f6de510.txt`).
