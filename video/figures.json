@@ -1,0 +1,242 @@
+{
+ "a001_adverse": {
+  "at": "a3a370fba16d",
+  "source": "evidence/runs/A-001/lookback.json",
+  "value": 0,
+  "where": "adverse_actions"
+ },
+ "a001_appellant_cents": {
+  "at": "a3a370fba16d",
+  "source": "evidence/runs/A-001/lookback.json",
+  "value": 700,
+  "where": "appellant"
+ },
+ "a001_appellant_rows": {
+  "at": "a3a370fba16d",
+  "source": "evidence/runs/A-001/lookback.json",
+  "value": 7,
+  "where": "appellant"
+ },
+ "a001_correct_cents": {
+  "at": "b084e22669d6",
+  "source": "data/appeals/A-001.md",
+  "value": 21700,
+  "where": "correct_cents"
+ },
+ "a001_determinations": {
+  "at": "a3a370fba16d",
+  "source": "evidence/runs/A-001/lookback.json",
+  "value": 531379,
+  "where": "determinations"
+ },
+ "a001_inconclusive": {
+  "at": "a3a370fba16d",
+  "source": "evidence/runs/A-001/lookback.json",
+  "value": 72,
+  "where": "classes.INCONCLUSIVE"
+ },
+ "a001_issued_cents": {
+  "at": "b084e22669d6",
+  "source": "data/appeals/A-001.md",
+  "value": 21600,
+  "where": "issued_cents"
+ },
+ "a001_ledger_entries": {
+  "at": "a3a370fba16d",
+  "source": "evidence/runs/A-001/lookback.json",
+  "value": 61140,
+  "where": "ledger_head.seq"
+ },
+ "a001_other_cents": {
+  "at": "a3a370fba16d",
+  "source": "evidence/runs/A-001/lookback.json",
+  "value": 3052600,
+  "where": "other_households"
+ },
+ "a001_other_households": {
+  "at": "a3a370fba16d",
+  "source": "evidence/runs/A-001/lookback.json",
+  "value": 4203,
+  "where": "other_households"
+ },
+ "a001_other_rows": {
+  "at": "a3a370fba16d",
+  "source": "evidence/runs/A-001/lookback.json",
+  "value": 30526,
+  "where": "other_households"
+ },
+ "a001_queue_rows": {
+  "at": "a3a370fba16d",
+  "source": "evidence/runs/A-001/lookback.json",
+  "value": 0,
+  "where": "caseworker_queue_rows"
+ },
+ "a001_stage": {
+  "at": "a3a370fba16d",
+  "source": "evidence/runs/A-001/lookback.json",
+  "value": "preview",
+  "where": "stage"
+ },
+ "a001_units": {
+  "at": "a3a370fba16d",
+  "source": "evidence/runs/A-001/lookback.json",
+  "value": 44282,
+  "where": "units"
+ },
+ "a022_appellant_cents": {
+  "at": "a3a370fba16d",
+  "source": "evidence/runs/A-022/lookback.json",
+  "value": 48000,
+  "where": "appellant"
+ },
+ "a022_other_households": {
+  "at": "a3a370fba16d",
+  "source": "evidence/runs/A-022/lookback.json",
+  "value": 0,
+  "where": "other_households"
+ },
+ "a022_stage": {
+  "at": "a3a370fba16d",
+  "source": "evidence/runs/A-022/lookback.json",
+  "value": "preview",
+  "where": "stage"
+ },
+ "e1_compared": {
+  "at": "b93bae9a2575",
+  "source": "evals/results/e1.json",
+  "value": 44275,
+  "where": "compared"
+ },
+ "e1_exact_rate": {
+  "at": "b93bae9a2575",
+  "source": "evals/results/e1.json",
+  "value": 0.963704,
+  "where": "unweighted.exact_match_rate"
+ },
+ "e1_first_run_pct": {
+  "at": "b93bae9a2575",
+  "source": "evals/NEGATIVE_RESULTS.md",
+  "value": "91.7199",
+  "where": "E1, first run"
+ },
+ "e1_shelter_bug_units": {
+  "at": "b93bae9a2575",
+  "source": "evals/NEGATIVE_RESULTS.md",
+  "value": 2288,
+  "where": "shelter row"
+ },
+ "e1_target": {
+  "at": "b93bae9a2575",
+  "source": "evals/results/e1.json",
+  "value": 0.95,
+  "where": "targets.exact_match_rate"
+ },
+ "e3_adverse": {
+  "at": "fd4bd1f3cf0d",
+  "source": "evals/results/e3.json",
+  "value": 0,
+  "where": "headline"
+ },
+ "e3_appellants": {
+  "at": "fd4bd1f3cf0d",
+  "source": "evals/results/e3.json",
+  "value": 3,
+  "where": "classes.*.status_quo.appellant"
+ },
+ "e3_classes_total": {
+  "at": "fd4bd1f3cf0d",
+  "source": "evals/results/e3.json",
+  "value": 8,
+  "where": "headline target"
+ },
+ "e3_household_recall": {
+  "at": "fd4bd1f3cf0d",
+  "source": "evals/results/e3.json",
+  "value": 1.0,
+  "where": "headline"
+ },
+ "e3_incomplete": {
+  "at": "fd4bd1f3cf0d",
+  "source": "evals/results/e3.json",
+  "value": 1,
+  "where": "headline"
+ },
+ "e3_status_quo_recall": {
+  "at": "fd4bd1f3cf0d",
+  "source": "evals/results/e3.json",
+  "value": 0.000225,
+  "where": "headline"
+ },
+ "e3_underpaid_households": {
+  "at": "fd4bd1f3cf0d",
+  "source": "evals/results/e3.json",
+  "value": 13358,
+  "where": "headline"
+ },
+ "e6_engine_exact_rate": {
+  "at": "c8f93468c2f2",
+  "source": "evals/results/e6.json",
+  "value": 0.96,
+  "where": "engine.exact_match_rate"
+ },
+ "e6_engine_max_error_cents": {
+  "at": "c8f93468c2f2",
+  "source": "evals/results/e6.json",
+  "value": 300,
+  "where": "engine.max_absolute_error_cents"
+ },
+ "e6_llm_exact_rate": {
+  "at": "c8f93468c2f2",
+  "source": "evals/results/e6.json",
+  "value": 0.87,
+  "where": "llm.exact_match_rate"
+ },
+ "e6_llm_max_error_cents": {
+  "at": "c8f93468c2f2",
+  "source": "evals/results/e6.json",
+  "value": 36500,
+  "where": "llm.max_absolute_error_cents"
+ },
+ "e6_units": {
+  "at": "c8f93468c2f2",
+  "source": "evals/results/e6.json",
+  "value": 200,
+  "where": "llm.units"
+ },
+ "golden_sha256": {
+  "at": "81eb97e1cd56",
+  "source": "data/golden/households.yaml",
+  "value": "bf8b711547257c29b11190e3b7a939a703a27006b30b2c5c83c6acdcfc2afa99",
+  "where": "file sha256 (rows shown in the engines scene)"
+ },
+ "restore_months": {
+  "at": "402f93decbb2",
+  "source": "lookback/restoration.json",
+  "value": 12,
+  "where": "months.value"
+ },
+ "restore_quote": {
+  "at": "402f93decbb2",
+  "source": "lookback/restoration.json",
+  "value": "benefits shall not be restored if the benefits were lost more than 12 months prior to the month the loss was discovered by the State agency",
+  "where": "months.quote"
+ },
+ "restore_rule": {
+  "at": "402f93decbb2",
+  "source": "lookback/restoration.json",
+  "value": "REG-273.17-b",
+  "where": "months.excerpt_id"
+ },
+ "two_engines_compared": {
+  "at": "bb813f1f0fc4",
+  "source": "evals/results/e2.json",
+  "value": 10138,
+  "where": "golden+corpus"
+ },
+ "two_engines_disagree": {
+  "at": "bb813f1f0fc4",
+  "source": "evals/results/e2.json",
+  "value": 0,
+  "where": "golden+corpus"
+ }
+}

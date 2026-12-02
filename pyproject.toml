@@ -37,9 +37,15 @@ recount-engine = { workspace = true }
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# The film's copied media tools and its Remotion project are build tooling, not product code.
+extend-exclude = ["video/tools", "video/film"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# The film scripts hold narration lines and scene data as single literals; wrapping them hurts reading them.
+"video/*.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.12"
