@@ -75,3 +75,40 @@ test("Reliability: negative results and the raw JSON are on the page", async ({ 
   const response = await page.request.get("/api/evals/files/e1.json");
   expect(Buffer.from(await response.body()).equals(raw)).toBe(true);
 });
+
+test("Reliability: a baseline fault and a refused name are shown, and the other results still are", async ({ page }) => {
+  await page.route("**/api/evals", (route) =>
+    route.fulfill({
+      json: {
+        results: [
+          {
+            file: "evals/results/e 1.json",
+            sha256: "a".repeat(64),
+            result: { eval: "E9", headline: [{ label: "Rows", value: 3, unit: "count" }] },
+            error: null,
+            download: "/api/evals/files/e%201.json",
+            download_refused: null,
+          },
+          {
+            file: "evals/results/e\\n2.json",
+            sha256: "b".repeat(64),
+            result: { eval: "E8" },
+            error: null,
+            download: null,
+            download_refused: "the file name has a control character, so no link is offered",
+          },
+        ],
+        baseline: null,
+        baseline_error: "evals/baseline.json: not valid JSON: Expecting value",
+      },
+    }),
+  );
+  await page.goto("/#/reliability");
+  await expect(page.getByTestId("baseline-error")).toContainText("evals/baseline.json: not valid JSON");
+  const first = page.locator('[data-eval="E9"]');
+  await expect(first.locator('[data-measure="Rows"] td').first()).toHaveText("3");
+  await expect(first.getByTestId("raw-link")).toHaveAttribute("href", "/api/evals/files/e%201.json");
+  const refused = page.locator('[data-eval="E8"]');
+  await expect(refused.getByTestId("raw-link")).toHaveCount(0);
+  await expect(refused.getByTestId("download-refused")).toContainText("control character");
+});
