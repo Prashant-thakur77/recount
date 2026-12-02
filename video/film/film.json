@@ -1,0 +1,813 @@
+{
+ "title": "Recount",
+ "fps": 30,
+ "width": 1920,
+ "height": 1080,
+ "theme": {
+  "bg": "#14181f",
+  "surface": "#ffffff",
+  "fg": "#f7f5ef",
+  "muted": "#c9c4b8",
+  "accent": "#e0a526",
+  "accent2": "#f6dc9c",
+  "good": "#1f9a72",
+  "bad": "#d23b3b"
+ },
+ "scenes": [
+  {
+   "id": "cold",
+   "type": "decision",
+   "heading": "Fair hearing decision A-001",
+   "tag": "CONSTRUCTED",
+   "min": 6,
+   "lines": [
+    {
+     "text": "Findings of fact",
+     "at": 0.2,
+     "kind": "label"
+    },
+    {
+     "text": "The agency allowed the standard deduction of $198 and an excess shelter deduction of $1,192, and issued $216 a month.",
+     "at": 3.56,
+     "mark": "$216"
+    },
+    {
+     "text": "Order",
+     "at": 7.62,
+     "kind": "label"
+    },
+    {
+     "text": "The agency shall recompute the allotment with an excess shelter deduction of $1,193, which gives $217 a month.",
+     "at": 7.92
+    }
+   ],
+   "stampAt": 10.5,
+   "stamp": "APPEAL WON",
+   "total": {
+    "text": "7 months \u00d7 $1 = $7.00",
+    "at": 9.46
+   },
+   "label": {
+    "text": "constructed appeal \u00b7 data/appeals/A-001.md"
+   },
+   "transition": {
+    "type": "feed",
+    "dur": 0.6
+   },
+   "ledger": {
+    "seq": 1,
+    "hash": "922e61b5bf8d2229287d82ffc6681706911d1f5ab2138047bd8ed3d044045171"
+   },
+   "duration": 11.867
+  },
+  {
+   "id": "calc",
+   "type": "screen",
+   "src": "captures/S_calc.mp4",
+   "events": "captures/S_calc.events.json",
+   "trimBefore": 1.0,
+   "url": "wtj22yx2vawpnirdv65en7apim0nxqiy.lambda-url.us-east-1.on.aws",
+   "drift": false,
+   "min": 4,
+   "label": {
+    "text": "live site \u00b7 demo household G04, the same shelter rule"
+   },
+   "transition": {
+    "type": "feed",
+    "dur": 0.6
+   },
+   "ledger": {
+    "seq": 2,
+    "hash": "ce208f1b664b0010abcd518878657764e0479c4846c2f32e8aed48f438273f51"
+   },
+   "duration": 10.233
+  },
+  {
+   "id": "before",
+   "type": "dots",
+   "total": 13358,
+   "lit": 3,
+   "tone": "green",
+   "mode": "status",
+   "litAt": 8.07,
+   "title": "Fix only the people who appeal",
+   "counters": [
+    {
+     "label": "households repaid",
+     "value": 3,
+     "at": 10.84,
+     "tone": "green"
+    },
+    {
+     "label": "under-paid households",
+     "value": 13358,
+     "at": 12.29,
+     "dur": 1.2
+    }
+   ],
+   "legend": "E3 \u00b7 three planted bugs on simulated FY2024 history \u00b7 evals/results/e3.json",
+   "min": 6,
+   "transition": {
+    "type": "fade",
+    "dur": 0.5
+   },
+   "ledger": {
+    "seq": 3,
+    "hash": "97b9a525c16265173eeee58cabb38e8991909e14e471bfe6ec47f2b8c3807b8e"
+   },
+   "duration": 14.2
+  },
+  {
+   "id": "limit",
+   "type": "quote",
+   "big": "12",
+   "caption": "months, at most",
+   "quote": "benefits shall not be restored if the benefits were lost more than 12 months prior to the month the loss was discovered by the State agency",
+   "mark": "12 months",
+   "cite": "7 CFR 273.17(b) \u00b7 REG-273.17-b in regs/registry.yaml",
+   "min": 4,
+   "transition": {
+    "type": "feed",
+    "dur": 0.6
+   },
+   "ledger": {
+    "seq": 4,
+    "hash": "957bcba690a9288d24167a9e96f86771a75b5be545d81a0172dc42b96a57540f"
+   },
+   "duration": 6.733
+  },
+  {
+   "id": "turn",
+   "type": "kinetic",
+   "lines": [
+    "One appeal win.",
+    "A fix for everyone."
+   ],
+   "emphasis": [
+    "everyone."
+   ],
+   "kicker": "Recount",
+   "sub": "a software factory \u00b7 Qodo checks every step",
+   "min": 4,
+   "chips": [
+    {
+     "text": "Qodo",
+     "at": 5.16,
+     "dur": 3.0,
+     "tone": "qodo"
+    }
+   ],
+   "transition": {
+    "type": "feed",
+    "dur": 0.6
+   },
+   "ledger": {
+    "seq": 5,
+    "hash": "74e0fb32127970abb191aca8f23c0f9b6ecc8b5537fd410e12680e2bf7d3e2ca"
+   },
+   "duration": 6.767
+  },
+  {
+   "id": "ticket",
+   "type": "screen",
+   "src": "captures/G_issue.mp4",
+   "events": "captures/G_issue.events.json",
+   "trimBefore": 0.5,
+   "url": "github.com/Prashant-thakur77/recount/issues/23",
+   "drift": false,
+   "min": 4,
+   "label": {
+    "text": "GitHub \u00b7 issue #23 (T-012)"
+   },
+   "transition": {
+    "type": "feed",
+    "dur": 0.6
+   },
+   "ledger": {
+    "seq": 6,
+    "hash": "957f24c8e6139fdaa1b0d30b02a35bebe1c0bbf25af283ba0411c4e1b40a6b74"
+   },
+   "duration": 4.3
+  },
+  {
+   "id": "red",
+   "type": "screen",
+   "src": "captures/G_red.mp4",
+   "events": "captures/G_red.events.json",
+   "trimBefore": 1.0,
+   "url": "github.com/\u2026/actions/runs/46743079914",
+   "drift": false,
+   "min": 4,
+   "label": {
+    "text": "CI \u00b7 the failing test alone, commit 8105dff"
+   },
+   "callouts": [
+    {
+     "at": 5.0,
+     "dur": 3,
+     "text": "assert -119200 == -119300",
+     "x": 300,
+     "y": 560
+    }
+   ],
+   "transition": {
+    "type": "feed",
+    "dur": 0.6
+   },
+   "ledger": {
+    "seq": 7,
+    "hash": "8575847434601797c650c0f203587e24f7591918514e65a7fa35261f9b54e01e"
+   },
+   "duration": 6.533
+  },
+  {
+   "id": "review",
+   "type": "screen",
+   "src": "captures/G_pr24.mp4",
+   "events": "captures/G_pr24.events.json",
+   "trimBefore": 1.0,
+   "url": "github.com/Prashant-thakur77/recount/pull/24",
+   "drift": false,
+   "min": 4,
+   "label": {
+    "text": "GitHub \u00b7 PR #24, the fix"
+   },
+   "chips": [
+    {
+     "text": "Qodo \u00b7 reviewing the pull request",
+     "at": 1.03,
+     "dur": 4.5,
+     "tone": "qodo"
+    }
+   ],
+   "transition": {
+    "type": "feed",
+    "dur": 0.6
+   },
+   "ledger": {
+    "seq": 8,
+    "hash": "bb11c9c2e88aeaabfcdf73397c3aa31f048995295d72f7f7fe3c462e74f1bd5b"
+   },
+   "duration": 5.4
+  },
+  {
+   "id": "catch",
+   "type": "screen",
+   "src": "captures/G_pr71.mp4",
+   "events": "captures/G_pr71.events.json",
+   "trimBefore": 0.8,
+   "url": "github.com/Prashant-thakur77/recount/pull/71",
+   "drift": false,
+   "min": 4,
+   "label": {
+    "text": "GitHub \u00b7 PR #71 (appeal A-022), Qodo review finding"
+   },
+   "chips": [
+    {
+     "text": "Qodo \u00b7 found it",
+     "at": 0.3,
+     "dur": 4.0,
+     "tone": "qodo"
+    },
+    {
+     "text": "fixed, with a test",
+     "at": 7.02,
+     "dur": 3.0,
+     "tone": "green",
+     "corner": "tl"
+    }
+   ],
+   "transition": {
+    "type": "feed",
+    "dur": 0.6
+   },
+   "ledger": {
+    "seq": 9,
+    "hash": "7be54adb93d0be93107eb154a800cc3a4657834c0ffc9f2b07e97308d4bf42c8"
+   },
+   "duration": 8.467
+  },
+  {
+   "id": "engines",
+   "type": "engines",
+   "left": {
+    "name": "engine/",
+    "lang": "Python"
+   },
+   "right": {
+    "name": "reference/",
+    "lang": "TypeScript"
+   },
+   "rows": [
+    {
+     "id": "G01 cbpp three pers",
+     "cents": 67300,
+     "status": "ELIGIBLE"
+    },
+    {
+     "id": "G02 one person no i",
+     "cents": 30600,
+     "status": "ELIGIBLE"
+    },
+    {
+     "id": "G03 one person mini",
+     "cents": 2500,
+     "status": "ELIGIBLE"
+    },
+    {
+     "id": "G04 elderly uncappe",
+     "cents": 29900,
+     "status": "ELIGIBLE"
+    },
+    {
+     "id": "G05 shelter cap app",
+     "cents": 25700,
+     "status": "ELIGIBLE"
+    },
+    {
+     "id": "G06 homeless deduct",
+     "cents": 24000,
+     "status": "ELIGIBLE"
+    },
+    {
+     "id": "G07 categorically e",
+     "cents": 0,
+     "status": "ELIGIBLE"
+    },
+    {
+     "id": "G08 gross test fail",
+     "cents": 0,
+     "status": "INELIGIBLE"
+    },
+    {
+     "id": "G09 gross test fail",
+     "cents": null,
+     "status": "INCONCLUSIVE"
+    },
+    {
+     "id": "G10 ten people",
+     "cents": 229100,
+     "status": "ELIGIBLE"
+    },
+    {
+     "id": "G11 twenty people",
+     "cents": 388700,
+     "status": "ELIGIBLE"
+    },
+    {
+     "id": "G12 alaska rural 2",
+     "cents": 202700,
+     "status": "ELIGIBLE"
+    },
+    {
+     "id": "G13 net test fails",
+     "cents": 0,
+     "status": "INELIGIBLE"
+    },
+    {
+     "id": "G14 medical without",
+     "cents": 7100,
+     "status": "ELIGIBLE"
+    },
+    {
+     "id": "G15 medical with el",
+     "cents": 12000,
+     "status": "ELIGIBLE"
+    },
+    {
+     "id": "G16 assets over lim",
+     "cents": 0,
+     "status": "INELIGIBLE"
+    },
+    {
+     "id": "G17 child support d",
+     "cents": 26700,
+     "status": "ELIGIBLE"
+    },
+    {
+     "id": "G18 child support o",
+     "cents": null,
+     "status": "INCONCLUSIVE"
+    },
+    {
+     "id": "G19 homeless higher",
+     "cents": 29500,
+     "status": "ELIGIBLE"
+    },
+    {
+     "id": "G20 homeless higher",
+     "cents": 24000,
+     "status": "ELIGIBLE"
+    },
+    {
+     "id": "G21 homeless lower",
+     "cents": 24000,
+     "status": "ELIGIBLE"
+    }
+   ],
+   "compared": 10138,
+   "disagree": 0,
+   "countAt": 0.66,
+   "footnote": "golden households shown \u00b7 golden + seeded corpus compared \u00b7 evals/results/e2.json",
+   "min": 5,
+   "transition": {
+    "type": "feed",
+    "dur": 0.6
+   },
+   "ledger": {
+    "seq": 10,
+    "hash": "2c967c9c178401882338c40baf4b0723a34e0c1d28229a99f5bca0495986cd25"
+   },
+   "duration": 8.2
+  },
+  {
+   "id": "guard",
+   "type": "ledger",
+   "title": "Appeal A-022's own ledger",
+   "file": "evidence/appeals/A-022/appeal-ledger.jsonl",
+   "entries": [
+    {
+     "seq": 1,
+     "actor": "advocate",
+     "action": "appeal-transition",
+     "to": "intake",
+     "hash": "46f71008bd4078de51089e9924c5db1d290e442ac7d33cc32a810469e047528a",
+     "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+     "why": null
+    },
+    {
+     "seq": 2,
+     "actor": "agent",
+     "action": "appeal-transition",
+     "to": "triage",
+     "hash": "5635b5dc7d8cc5e07654fcecc188d2fc555af6333c7e23b01bcaf3b8f362d592",
+     "prev": "46f71008bd4078de51089e9924c5db1d290e442ac7d33cc32a810469e047528a",
+     "why": null
+    },
+    {
+     "seq": 3,
+     "actor": "agent",
+     "action": "appeal-transition",
+     "to": "reproduce",
+     "hash": "a54a4e69acc751a2d9f1ea350b73e649b81d203f4045a3d5c57e865c1ad2744a",
+     "prev": "5635b5dc7d8cc5e07654fcecc188d2fc555af6333c7e23b01bcaf3b8f362d592",
+     "why": null
+    },
+    {
+     "seq": 4,
+     "actor": "agent",
+     "action": "appeal-transition",
+     "to": "fix",
+     "hash": "10deb31586795bee23eab403bde88a82d0852590d900a88641142e139c2d9a4e",
+     "prev": "a54a4e69acc751a2d9f1ea350b73e649b81d203f4045a3d5c57e865c1ad2744a",
+     "why": null
+    },
+    {
+     "seq": 5,
+     "actor": "agent",
+     "action": "appeal-transition",
+     "to": "review",
+     "hash": "9bc1647e1c8efc9f41c0578bd4a628be285f8687291a8b7c0fbf1316850cad36",
+     "prev": "10deb31586795bee23eab403bde88a82d0852590d900a88641142e139c2d9a4e",
+     "why": null
+    },
+    {
+     "seq": 6,
+     "actor": "agent",
+     "action": "appeal-transition",
+     "to": "guard",
+     "hash": "2392804772fc129d545c9f94af6ab59920d82d7381d8b7dd0499233914d7d70f",
+     "prev": "9bc1647e1c8efc9f41c0578bd4a628be285f8687291a8b7c0fbf1316850cad36",
+     "why": null
+    },
+    {
+     "seq": 7,
+     "actor": "agent",
+     "action": "appeal-refused",
+     "to": "merged",
+     "hash": "eaba6797dc96ac3d823dd4bd51b02edb842f65edd0e7293eeb812493987f3ce3",
+     "prev": "2392804772fc129d545c9f94af6ab59920d82d7381d8b7dd0499233914d7d70f",
+     "why": "only a person may move an appeal to merged"
+    }
+   ],
+   "stampAt": 4.62,
+   "stamp": "REFUSED",
+   "min": 6,
+   "chips": [
+    {
+     "text": "only a person merges \u00b7 GitHub confirms who",
+     "at": 7.89,
+     "dur": 3.5,
+     "tone": "red"
+    }
+   ],
+   "transition": {
+    "type": "feed",
+    "dur": 0.6
+   },
+   "ledger": {
+    "seq": 11,
+    "hash": "f7bfba5abea770842debe6de473f5d7bb05325310740e964439fb35953bafe19"
+   },
+   "duration": 11.233
+  },
+  {
+   "id": "who",
+   "type": "dots",
+   "total": 44282,
+   "lit": 4204,
+   "tone": "gold",
+   "mode": "ripple",
+   "litAt": 3.71,
+   "rippleDur": 7.0,
+   "title": "Who else?",
+   "counters": [
+    {
+     "label": "monthly payments replayed",
+     "value": 531379,
+     "at": 3.71,
+     "dur": 3.0,
+     "tone": "ink"
+    },
+    {
+     "label": "other households under-paid",
+     "value": 4203,
+     "at": 9.28,
+     "dur": 2.0,
+     "tone": "gold"
+    },
+    {
+     "label": "proposed back to them",
+     "value": 30526,
+     "at": 14.93,
+     "dur": 2.0,
+     "prefix": "$",
+     "tone": "gold"
+    }
+   ],
+   "legend": "one square per household \u00b7 illustration of a simulated FY2024 history on USDA QC records \u00b7 preview",
+   "min": 8,
+   "riserInto": true,
+   "transition": {
+    "type": "fade",
+    "dur": 0.5
+   },
+   "ledger": {
+    "seq": 12,
+    "hash": "3d0164672753b530319f9c1496d328dbad9199b96df892403aacdd9331d53f91"
+   },
+   "duration": 20.1
+  },
+  {
+   "id": "whosite",
+   "type": "screen",
+   "src": "captures/S_who.mp4",
+   "events": "captures/S_who.events.json",
+   "trimBefore": 1.2,
+   "url": "wtj22yx2vawpnirdv65en7apim0nxqiy.lambda-url.us-east-1.on.aws/#/who-else",
+   "drift": false,
+   "min": 4,
+   "label": {
+    "text": "live site \u00b7 Who else \u00b7 preview, the fix awaits a person's merge"
+   },
+   "transition": {
+    "type": "feed",
+    "dur": 0.6
+   },
+   "ledger": {
+    "seq": 13,
+    "hash": "35d085a52a21d0822c6004da0e2344a5ba179d53e6021857c4dcb29b5145a55b"
+   },
+   "duration": 6.333
+  },
+  {
+   "id": "safe",
+   "type": "screen",
+   "src": "captures/S_queue.mp4",
+   "events": "captures/S_queue.events.json",
+   "trimBefore": 0.8,
+   "url": "wtj22yx2vawpnirdv65en7apim0nxqiy.lambda-url.us-east-1.on.aws/#/caseworker",
+   "drift": false,
+   "min": 4,
+   "label": {
+    "text": "live site \u00b7 caseworker queue, no action button"
+   },
+   "chips": [
+    {
+     "text": "0 adverse actions",
+     "at": 1.49,
+     "dur": 4.0,
+     "tone": "green"
+    }
+   ],
+   "transition": {
+    "type": "feed",
+    "dur": 0.6
+   },
+   "ledger": {
+    "seq": 14,
+    "hash": "6265fe2a94dd016669f8a84fe2d6bbbfa1e7968de4914d12d908709fd3778bc8"
+   },
+   "duration": 8.133
+  },
+  {
+   "id": "model",
+   "type": "proof",
+   "title": "Why not just ask a chat model?",
+   "metric": "exact match with USDA, 200 QC cases",
+   "better": "higher",
+   "rows": [
+    {
+     "label": "Chat model alone",
+     "value": 0.87,
+     "shown": "87%",
+     "note": "missed by up to $365.00"
+    },
+    {
+     "label": "Recount",
+     "value": 0.96,
+     "ours": true,
+     "shown": "96%",
+     "note": "never off by more than $3.00"
+    }
+   ],
+   "footnote": "E6 \u00b7 same 200 households, same facts \u00b7 evals/results/e6.json",
+   "min": 6,
+   "transition": {
+    "type": "feed",
+    "dur": 0.6
+   },
+   "ledger": {
+    "seq": 15,
+    "hash": "9895480421887e8b22a5ceda6cd4aa3d22838564cf045a804c552aa421d971c3"
+   },
+   "duration": 15.133
+  },
+  {
+   "id": "proof",
+   "type": "screen",
+   "src": "captures/S_rel.mp4",
+   "events": "captures/S_rel.events.json",
+   "trimBefore": 0.8,
+   "url": "wtj22yx2vawpnirdv65en7apim0nxqiy.lambda-url.us-east-1.on.aws/#/reliability",
+   "drift": false,
+   "min": 4,
+   "label": {
+    "text": "live site \u00b7 Reliability, read from evals/results"
+   },
+   "transition": {
+    "type": "feed",
+    "dur": 0.6
+   },
+   "ledger": {
+    "seq": 16,
+    "hash": "457bd43b779c2c65a81d4c3868495d4cfc2e31e0d56084d5783ed5323dec7adc"
+   },
+   "duration": 16.067
+  },
+  {
+   "id": "planted",
+   "type": "proof",
+   "title": "Planted bugs: did the lookback find everyone?",
+   "metric": "under-paid households found",
+   "better": "higher",
+   "rows": [
+    {
+     "label": "Fix only the appellants",
+     "value": 3,
+     "shown": "3",
+     "note": "of 13,358"
+    },
+    {
+     "label": "Recount lookback",
+     "value": 13358,
+     "ours": true,
+     "shown": "13,358",
+     "note": "of 13,358 \u00b7 0 adverse actions"
+    }
+   ],
+   "footnote": "E3 \u00b7 1 of 8 bug classes INCOMPLETE (needs a cited FY2023 table) \u00b7 evals/results/e3.json",
+   "min": 6,
+   "transition": {
+    "type": "feed",
+    "dur": 0.6
+   },
+   "ledger": {
+    "seq": 17,
+    "hash": "7bf1f59811d8ddd94826ea34997a2905c0034d8e55f5d39ca6276fb4aeec58ce"
+   },
+   "duration": 9.667
+  },
+  {
+   "id": "hood",
+   "type": "pipeline",
+   "title": "Under the hood",
+   "token": "appeal A-001",
+   "min": 14,
+   "stops": [
+    {
+     "label": "Ticket",
+     "tech": "GitHub Issues",
+     "at": 2.79
+    },
+    {
+     "label": "Factory runner",
+     "tech": "guarded git \u00b7 gh \u00b7 qodo",
+     "at": 5.72
+    },
+    {
+     "label": "Qodo review",
+     "tech": "local + every PR",
+     "at": 7.9,
+     "hero": true
+    },
+    {
+     "label": "CI gates",
+     "tech": "benefit-delta \u00b7 repro-first",
+     "at": 11.03
+    },
+    {
+     "label": "Person merges",
+     "tech": "GitHub confirms who",
+     "at": 12.94,
+     "guard": true
+    },
+    {
+     "label": "Lookback",
+     "tech": "tagged releases \u00b7 USDA QC",
+     "at": 14.4
+    },
+    {
+     "label": "Ledger",
+     "tech": "sha-256 hash chain",
+     "at": 20.38
+    },
+    {
+     "label": "The app",
+     "tech": "FastAPI \u00b7 React \u00b7 AWS Lambda",
+     "at": 21.2
+    }
+   ],
+   "transition": {
+    "type": "feed",
+    "dur": 0.6
+   },
+   "ledger": {
+    "seq": 18,
+    "hash": "393fbb9dbdd91a1e8244c3ffffe739e8a88bb93f5b674c056f950a69a5de1277"
+   },
+   "duration": 25.367
+  },
+  {
+   "id": "diff",
+   "type": "checklist",
+   "title": "What makes it different",
+   "min": 8,
+   "items": [
+    {
+     "text": "A winning appeal becomes a failing test.",
+     "evidence": "commit 8105dff \u00b7 CI red before the fix",
+     "at": 2.29
+    },
+    {
+     "text": "Two engines agree to the cent.",
+     "evidence": "10,138 households \u00b7 0 disagree \u00b7 e2.json",
+     "at": 5.36
+    },
+    {
+     "text": "It finds everyone, and only pays out.",
+     "evidence": "13,358 of 13,358 \u00b7 0 adverse \u00b7 e3.json",
+     "at": 7.81
+    },
+    {
+     "text": "Every step on a ledger, checked by Qodo.",
+     "evidence": "61,140 hash-chained entries \u00b7 Qodo on every PR",
+     "at": 11.44
+    }
+   ],
+   "transition": {
+    "type": "feed",
+    "dur": 0.6
+   },
+   "ledger": {
+    "seq": 19,
+    "hash": "b08ffec119f76a8b9215c987ab005707c09ad29557991dfeb72819bc340faf87"
+   },
+   "duration": 14.4
+  },
+  {
+   "id": "end",
+   "type": "endcard",
+   "name": "Recount",
+   "tagline": "One win, and everyone is found.",
+   "live": "https://wtj22yx2vawpnirdv65en7apim0nxqiy.lambda-url.us-east-1.on.aws",
+   "links": [
+    "github.com/Prashant-thakur77/recount",
+    "Qodo Hackathon 2026"
+   ],
+   "backdrop": false,
+   "min": 6,
+   "duration": 6.0
+  }
+ ]
+}

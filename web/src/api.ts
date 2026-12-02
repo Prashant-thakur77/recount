@@ -14,6 +14,8 @@ export interface Household {
   medical_expenses_cents: number;
   shelter_costs_cents: number;
   homeless_shelter_deduction: boolean;
+  /** 7 CFR 273.9(d)(6)(i): a homeless household may claim higher actual costs once verified. */
+  shelter_costs_verified?: boolean | null;
   assets_cents: number | null;
   categorically_eligible: boolean | null;
   program: "regular" | "mfip" | "ssi_cap";
@@ -49,6 +51,8 @@ export interface Result {
   lines: Line[];
   inconclusive_reasons: string[];
   ineligible_reasons: string[];
+  /** The higher allotment a homeless household would get if its shelter costs were verified. */
+  if_costs_verified_allotment_cents: number | null;
 }
 
 export interface Fixture {
@@ -100,9 +104,12 @@ export interface LookbackSummary {
   appellant: LookbackTotals;
   other_households: LookbackTotals;
   caseworker_queue_rows: number;
+  verification_queue_rows?: number;
   adverse_actions: number;
   envelope_refusals: number;
   ledger_head: { seq: number; hash: string };
+  stage?: "preview" | "proposed";
+  appeal_state_at_run?: string | null;
 }
 
 export interface Checks {
@@ -149,6 +156,7 @@ export interface Queue {
   overpaid: QueueCase[];
   inconclusive: QueueCase[];
   disagreements: Disagreement[];
+  needs_verification: Verification[];
   action: string;
   error: string | null;
 }
@@ -156,6 +164,13 @@ export interface Queue {
 export interface Outcome {
   status: string | null;
   allotment_cents: number | null;
+}
+
+export interface Verification {
+  record: string;
+  issued_cents: number;
+  if_costs_verified_cents: number;
+  rule: string;
 }
 
 export interface Disagreement {
@@ -218,3 +233,42 @@ export const fetchEvals = (): Promise<EvalsBody> => fetch("/api/evals").then((r)
 
 export const fetchNegativeResults = (): Promise<{ file: string; markdown: string }> =>
   fetch("/api/evals/negative-results").then((r) => json<{ file: string; markdown: string }>(r));
+
+// Ask Recount: an LLM explains the calculator's cited lines; the server checks the answer.
+
+export interface Citation {
+  line_id: string;
+  excerpt_id: string;
+  label: string;
+  amount_cents: number;
+  rule: string;
+  excerpt: string;
+}
+
+export interface AskAnswer {
+  status: "answered" | "declined";
+  answer: string;
+  reason: string | null;
+  citations: Citation[];
+  tool_calls: number;
+  notice: string;
+}
+
+export type AskOutcome =
+  | { kind: "answer"; body: AskAnswer }
+  | { kind: "not_configured"; message: string }
+  | { kind: "error"; message: string };
+
+export async function askRecount(question: string, household: Household, options: Options): Promise<AskOutcome> {
+  const response = await fetch("/api/ask", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question, household, options }),
+  });
+  if (response.status === 503 || response.status === 429) {
+    const body = (await response.json().catch(() => ({}))) as { status?: string; message?: string };
+    const message = body.message ?? `${response.status}: Ask Recount is not available.`;
+    return body.status === "not_configured" ? { kind: "not_configured", message } : { kind: "error", message };
+  }
+  return { kind: "answer", body: await json<AskAnswer>(response) };
+}

@@ -162,7 +162,21 @@ export function WhoElse() {
       {summary && combined ? (
         <Overview summary={summary} checks={combined} households={householdProblem} />
       ) : null}
-      {page ? <HouseholdTable page={page} onPage={setOffset} /> : null}
+      {/* An amount is labelled proposed only once the run's summary says it is not a preview; until
+          then, or if the summary cannot be loaded, the households are still shown with a neutral label. */}
+      {page && !summary ? (
+        // Without the summary the household page's own integrity checks are shown, so an amount
+        // is never on screen without the result of checking it.
+        <IntegrityNote
+          checks={{
+            remedies_csv_sha256: page.checks.remedies_csv_sha256,
+            totals_equal_summary: page.checks.totals_equal_summary && !page.error,
+          }}
+        />
+      ) : null}
+      {page ? (
+        <HouseholdTable page={page} onPage={setOffset} preview={summary ? summary.stage === "preview" : null} />
+      ) : null}
     </section>
   );
 }
@@ -173,6 +187,8 @@ function Overview({ summary, checks, households }: { summary: LookbackSummary; c
   const lastMonth = window[window.length - 1] ?? "";
   const others = summary.other_households;
   const inconclusive = summary.classes.INCONCLUSIVE ?? 0;
+  const toVerify = summary.verification_queue_rows ?? 0;
+  const preview = summary.stage === "preview";
   return (
     <>
       <p className="lede">
@@ -186,6 +202,13 @@ function Overview({ summary, checks, households }: { summary: LookbackSummary; c
         This run's timeline is {summary.timeline}. The households come from USDA's public QC FY2024 sample; the appeal
         is constructed. Remedies are proposals for a person to approve.
       </p>
+      {summary.stage === "preview" ? (
+        <p className="notice preview" role="note" data-testid="preview">
+          <strong>Preview.</strong> The fix behind this run has not been merged yet
+          {summary.appeal_state_at_run ? ` (the appeal is at "${summary.appeal_state_at_run}")` : ""}, so nothing here is
+          proposed. Remedies are proposed only after a person merges the fix and the appeal's own record says so.
+        </p>
+      ) : null}
       <IntegrityNote checks={checks} households={households} />
       <dl className="tiles">
         <div className="tile tile-accent">
@@ -193,7 +216,7 @@ function Overview({ summary, checks, households }: { summary: LookbackSummary; c
           <dd data-testid="other-households">{count(others.households_underpaid ?? 0)}</dd>
         </div>
         <div className="tile tile-accent">
-          <dt>Proposed for them</dt>
+          <dt>{preview ? "Would be proposed for them (preview)" : "Proposed for them"}</dt>
           <dd data-testid="other-total">{formatCents(others.remedy_total_cents)}</dd>
           <p className="tile-note">{count(others.remedy_rows)} household-months</p>
         </div>
@@ -213,9 +236,10 @@ function Overview({ summary, checks, households }: { summary: LookbackSummary; c
         </div>
         <div className="tile">
           <dt>Sent to a person</dt>
-          <dd data-testid="queued">{count(summary.caseworker_queue_rows + inconclusive)}</dd>
+          <dd data-testid="queued">{count(summary.caseworker_queue_rows + inconclusive + toVerify)}</dd>
           <p className="tile-note">
-            {count(summary.caseworker_queue_rows)} over-paid, {count(inconclusive)} inconclusive.{" "}
+            {count(summary.caseworker_queue_rows)} over-paid, {count(inconclusive)} inconclusive, {count(toVerify)} to
+            verify.{" "}
             <a href="#/caseworker">Caseworker queue</a>
           </p>
         </div>
@@ -272,7 +296,15 @@ function PerMonth({ h }: { h: UnderpaidHousehold }) {
   );
 }
 
-function HouseholdTable({ page, onPage }: { page: HouseholdPage; onPage: (offset: number) => void }) {
+function HouseholdTable({
+  page,
+  onPage,
+  preview,
+}: {
+  page: HouseholdPage;
+  onPage: (offset: number) => void;
+  preview: boolean | null;
+}) {
   const caption = useId();
   const from = page.total === 0 ? 0 : page.offset + 1;
   const to = Math.min(page.offset + page.limit, page.total);
@@ -289,8 +321,8 @@ function HouseholdTable({ page, onPage }: { page: HouseholdPage; onPage: (offset
             <th scope="col" className="num">
               Per month
             </th>
-            <th scope="col" className="num">
-              Proposed
+            <th scope="col" className="num" data-testid="remedy-column">
+              {preview === null ? "Remedy (stage not known)" : preview ? "Would be proposed (preview)" : "Proposed"}
             </th>
           </tr>
         </thead>
