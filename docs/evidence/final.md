@@ -1,6 +1,6 @@
 # Final: Finalise
 
-Status: **INCOMPLETE**. Missing: the fresh appeal ticket (T-038) run end to end, a clean-checkout run of the README by a fresh agent session or another person (transcript saved), the demo video, and at least the core stack merged to `main` by you. No issue exists for T-038 yet, and nothing has been merged to `main`. The parts that already exist are filled in below; brackets mark the rest.
+Status: **INCOMPLETE**. Done: the fresh appeal (T-038, constructed appeal A-022) has run from intake to a lookback preview ([issue #67](https://github.com/Prashant-thakur77/recount/issues/67), [PR #71](https://github.com/Prashant-thakur77/recount/pull/71)). It stops at `guard` by design until you merge its two fix PRs. Missing: your merges to `main`, the non-preview A-022 lookback after them, a clean-checkout run of the README by a fresh agent session or another person (transcript saved), and the demo video. Brackets mark those parts.
 
 ---
 
@@ -19,10 +19,10 @@ How it works, in five lines:
 
 The numbers (each from a committed file):
 - Engine vs USDA's own calculated benefits, 44,275 FY2024 QC cases: exact match 91.72% before the shelter fix, 96.37% after; within $5, 99.99% ([`evals/results/e1.json`](https://github.com/Prashant-thakur77/recount/blob/60f65bb9ff10290cd7c5ff57bf3d712d8950f6fb/evals/results/e1.json), [`evals/NEGATIVE_RESULTS.md`](https://github.com/Prashant-thakur77/recount/blob/60f65bb9ff10290cd7c5ff57bf3d712d8950f6fb/evals/NEGATIVE_RESULTS.md)).
-- Lookback for the constructed appeal A-001, on a simulated FY2024 issuance history: 531,379 determinations replayed, 4,203 other households under-paid, $30,526 to restore, 72 inconclusive, 0 adverse actions ([`evidence/runs/A-001/lookback.json`](https://github.com/Prashant-thakur77/recount/blob/60f65bb9ff10290cd7c5ff57bf3d712d8950f6fb/evidence/runs/A-001/lookback.json)).
-- The fresh appeal T-038: [numbers from its own run].
+- Lookback for the constructed appeal A-001, on a simulated FY2024 issuance history: 531,379 determinations replayed, 4,203 other households under-paid, $30,526 that would be restored to them, 72 inconclusive, 0 adverse actions ([`evidence/runs/A-001/lookback.json`](https://github.com/Prashant-thakur77/recount/blob/a3a370fba16dd0cc2bcdcb51182d1de5fe2bec1e/evidence/runs/A-001/lookback.json)). This is also a preview until its fix (PR #24, PR #26) is merged.
+- The fresh appeal A-022 (T-038): a homeless household whose verified shelter costs the engine ignored, issued $212 a month instead of $272. The bisect names `engine-v0.2.0` as the release that issues $212, and `engine-v0.3.0` gives $272. The lookback replayed 531,380 determinations for 44,282 households: the appellant is owed 8 months × $60 = $480, and **no other household** in the FY2024 history was under-paid by this error, which is reported as found. 0 adverse actions. It is a labelled preview, because the fix isn't merged yet ([`evidence/runs/A-022/lookback.json`](https://github.com/Prashant-thakur77/recount/blob/a3a370fba16dd0cc2bcdcb51182d1de5fe2bec1e/evidence/runs/A-022/lookback.json), [`evidence/runs/T-038/end-to-end.md`](https://github.com/Prashant-thakur77/recount/blob/a3a370fba16dd0cc2bcdcb51182d1de5fe2bec1e/evidence/runs/T-038/end-to-end.md)). [After your merge: the non-preview run's numbers and the appeal's `remedy-proposed` entry.]
 
-The reviewed PR: [PR #24](https://github.com/Prashant-thakur77/recount/pull/24), the shelter fix: red test first, Qodo review, the engine-vs-reference gate red until the separate reference fix in [PR #26](https://github.com/Prashant-thakur77/recount/pull/26). [Or the T-038 PR once it exists.]
+The reviewed PRs: [PR #60](https://github.com/Prashant-thakur77/recount/pull/60) and [PR #63](https://github.com/Prashant-thakur77/recount/pull/63), the A-022 fix: red test first, Qodo review, the engine-vs-reference gate red on #60 until the separate reference fix in #63. The appeal itself is [PR #71](https://github.com/Prashant-thakur77/recount/pull/71): its state machine records `merged` only when GitHub confirms that a person merged every fix PR, and the lookback checks that again before proposing anything.
 
 Setup guide: the README's "Run it" section (`make setup`, `make test`, `make verify`, `make compare`, `make serve`). Clean-checkout run: [transcript link].
 
@@ -34,9 +34,9 @@ What it doesn't do: it isn't an eligibility determination system or legal advice
 
 ## Before posting, you need to:
 
-1. Create the T-038 issue: a new constructed appeal (labelled `CONSTRUCTED` on line 1), with numbered acceptance criteria, and label it `ready-for-agent`. Let the factory run it from intake to proposed remedies, and keep its evidence folder.
-2. Have a fresh agent session, or another person, follow the README from a clean checkout. Save the transcript and link it.
-3. Merge the stacks to `main` in order, after resolving or listing the open Qodo findings (#24 has 1, #35 has 2, #38 has 1, #42 has 1, #44 has 4, #47 has 5, #51 has 2, at the time of writing), and after adding `benefit-delta` and `repro-first` as required checks on `main`.
+1. Merge the stacks to `main` in order (PR #3 first, as a merge commit), after resolving or listing each PR's open Qodo findings, and add `benefit-delta` and `repro-first` as required checks on `main`.
+2. After #60 and #63 are merged: record the merge on the A-022 appeal (`Appeal.move("<your login>", "merged", evidence={"prs": [60, 63], "merged_by": "<your login>"})`), then run `make lookback-proposed APPEAL=A-022 RELEASES="engine-v0.2.0 engine-v0.3.0" FIXED=engine-v0.3.0`, and fill the bracket in the A-022 line.
+3. Have a fresh agent session, or another person, follow the README from a clean checkout. Save the transcript and link it.
 4. Record the demo video and add its link. The README, this post, the Day 15 post and the video must state the same numbers.
-5. Change the `t/55-evidence-posts` links to `main` once this docs PR is merged.
-6. Post the final submission before midnight Pacific at the end of 2 Dec 2026, and keep the repository public and reachable afterwards.
+5. Change the `t/55-evidence-posts` links to `main` once this docs PR is merged, and the commit links to `main` where the files have landed.
+6. Post the final submission before midnight Pacific at the end of 2 Dec 2026 (13:30 IST on 3 Dec), and keep the repository public and reachable afterwards.

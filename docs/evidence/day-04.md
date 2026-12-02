@@ -1,6 +1,6 @@
 # Day 4: Automatic first job
 
-Status: **INCOMPLETE**. The runner and a real dry run exist. Missing: a real (not dry) run of the runner on one small ticket, and the note of where you stepped in. The bracketed paragraph below is a placeholder for that.
+Status: **READY TO POST** once you have decided the one open question on PR #62 (see the last paragraph of the post). Post the text between the two horizontal rules.
 
 ---
 
@@ -10,7 +10,7 @@ Status: **INCOMPLETE**. The runner and a real dry run exist. Missing: a real (no
 
 The dry run against the live repository listed 21 ready issues, skipped 17 with open PRs and found 4 eligible ([`dry-run.txt`](https://github.com/Prashant-thakur77/recount/blob/85d6cdbcea915d7bc95fee4d78c1b3fc7d9b0749/evidence/runs/T-035/dry-run.txt)). 60 tests in `tests/factory/test_runner.py` drive it through a fake shell that applies the same guard.
 
-[After the real run: which ticket it picked, how many agent runs it took, the PR it opened (link), whether it hit `needs-human`, and where you stepped in.]
+The first real run ([`run-1.md`](https://github.com/Prashant-thakur77/recount/blob/7552d9e/evidence/runs/T-035/run-1.md), full output in [`run-1.txt`](https://github.com/Prashant-thakur77/recount/blob/7552d9e/evidence/runs/T-035/run-1.txt)) picked [issue #61](https://github.com/Prashant-thakur77/recount/issues/61), a small ticket for `make runner` targets and a README section. Another agent was already working on #45 without a pull request yet, so #45 was labelled `agent-working` first and the runner skipped it. The runner claimed #61, made its worktree, ran the agent once and finished with [PR #62](https://github.com/Prashant-thakur77/recount/pull/62) open, CI green on both commits. The agent then stopped itself at the quality gate: Qodo's review of its last, evidence-only commit came back skipped, so no complete review covered the head. It added `needs-human` and wrote the question on the issue instead of claiming the gate was met. That is where I step in: deciding whether a skipped review of an evidence-only commit counts, and merging. Nothing was merged by the runner or the agent.
 
 Lesson: the local review showed that a tool deny list isn't enough on its own. The agent could still run a merge inside a chained shell command that the deny list didn't match. The fix puts wrapper scripts for `git` and `gh` first on the agent's PATH, so `git merge` exits 97 before the real tool runs. The same review pointed out that issue text goes into the prompt and the appeal form adds `ready-for-agent` for anyone, so only issues opened by trusted authors are worked ([`evidence/runs/T-035/review.md`](https://github.com/Prashant-thakur77/recount/blob/85d6cdbcea915d7bc95fee4d78c1b3fc7d9b0749/evidence/runs/T-035/review.md)).
 
@@ -18,13 +18,12 @@ Evidence:
 - PR: https://github.com/Prashant-thakur77/recount/pull/41
 - Dry run: https://github.com/Prashant-thakur77/recount/blob/85d6cdbcea915d7bc95fee4d78c1b3fc7d9b0749/evidence/runs/T-035/dry-run.txt
 - Gate record: https://github.com/Prashant-thakur77/recount/blob/85d6cdbcea915d7bc95fee4d78c1b3fc7d9b0749/evidence/runs/T-035/review.md
-- [real run output: evidence/runs/T-035/run-1.txt once committed]
+- Real run: https://github.com/Prashant-thakur77/recount/blob/7552d9e/evidence/runs/T-035/run-1.md and https://github.com/Prashant-thakur77/recount/blob/7552d9e/evidence/runs/T-035/run-1.txt
+- The PR it opened: https://github.com/Prashant-thakur77/recount/pull/62
 
 ---
 
 ## Before posting, you need to:
 
-1. Open one small ticket yourself (the runner only works issues from trusted authors) and label it `ready-for-agent`. A small UI copy or docs change keeps the first run short. The open ready issues without a PR are large.
-2. Run `python -m factory.runner --once` (no `--dry-run`) on a machine with the agent CLI and `qodo` signed in. Save the output to `evidence/runs/T-035/run-1.txt` and commit it on the runner's branch.
-3. Write down where you stepped in, if anywhere, and replace the bracketed paragraph.
-4. Comment `/review` on PR #41: Qodo's latest review is of `2ffb997`, and the head is now `85d6cdb`.
+1. On PR #62, decide whether Qodo's skipped review of the evidence-only commit counts as coverage, and say what you decided in one sentence in the post (it currently says that is where you step in).
+2. Check that PR #62's latest Qodo review covers its head (a `/review` was requested after the last push).
