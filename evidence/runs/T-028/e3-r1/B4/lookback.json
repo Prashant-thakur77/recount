@@ -1,0 +1,51 @@
+{
+  "mutant": "B4",
+  "title": "Earned income deduction rounded down instead of to the nearest dollar",
+  "buggy_release": "mutant B4 on engine-v0.2.0",
+  "fixed_release": "engine-v0.2.0",
+  "appeal": {
+    "unit": "QC24-5803-4903",
+    "record": "QC24-5803-4903/2024-02",
+    "issued_cents": 15800,
+    "ordered_cents": 15900,
+    "bisect": [
+      "engine-v0.2.0",
+      "mutant B4 on engine-v0.2.0"
+    ],
+    "first_release_with_the_wrong_amount": "mutant B4 on engine-v0.2.0"
+  },
+  "determinations": 531372,
+  "window": {
+    "anchor_date": "2024-10-15",
+    "rule": "REG-273.17-b",
+    "months": 12
+  },
+  "outside_window": 0,
+  "classes": {
+    "UNCHANGED": 516609,
+    "UNDERPAID": 14691,
+    "INCONCLUSIVE": 72
+  },
+  "remedy_rows": 14691,
+  "households_with_remedies": 4796,
+  "remedy_total_cents": 1469100,
+  "caseworker_queue_rows": 0,
+  "disagreement_rows": 0,
+  "envelope_refusals": 0,
+  "negative_remedies": 0,
+  "adverse_actions": 0,
+  "remedies_csv_sha256": "3eb584b5c289278aa5261918704b84490d944e21a1e786e960146dcd200dd69e",
+  "issued_history_rows_sha256": "e6882c692aeb3e304d21d2d79c11af6397bc25f19d36fe9ed30f8df9dd4b1e8d",
+  "review_files_sha256": {
+    "caseworker-queue.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "inconclusive.json": "e76ce8302c4183ac8e9864296b4ecbc75a16d7146c98923cc69b5f33461144e1",
+    "disagreements.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+  },
+  "ledger": {
+    "entries": 29456,
+    "head_hash": "53e7eff3a425295ee8471b04d074299ceb22576b18c0dc0915ab42e284e065e3",
+    "sha256": "4859d21dd8bf51597f9a4798437ff8faf995ba5de7aee26efc7659ccf075856f",
+    "verified": true,
+    "kept_at": "data/lookback/e3/e3-r1/B4/ledger.jsonl"
+  }
+}

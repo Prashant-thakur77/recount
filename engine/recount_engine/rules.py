@@ -95,6 +95,13 @@ _RULES = (
         "REG-273.9-d-6-i",
     ),
     Rule(
+        "SNAP.HOMELESS_ACTUAL_COSTS_OPTION",
+        "Homeless household: actual shelter costs or the homeless shelter deduction",
+        "test",
+        "7 CFR 273.9(d)(6)(i)",
+        "REG-273.9-d-6-i",
+    ),
+    Rule(
         "SNAP.ADJUSTED_INCOME",
         "Income after deductions, before shelter",
         "subtotal",
