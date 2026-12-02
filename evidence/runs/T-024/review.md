@@ -40,3 +40,23 @@ Local: API and smoke tests pass, 11 Playwright tests pass, ruff, mypy and verify
 The caseworker queue also lists the new `disagreements.json` cases (fixed engine and reference differ), with no action.
 
 Local: all pytest tests pass (including the Docker context test), 16 Playwright tests pass, ruff, mypy and verify clean.
+
+## Qodo PR review of de9f1e2
+
+Red commits: `9ff7de6` (tests for the four PR findings), `4c4353b` (tests for the two local-review findings). Fixes: `1b44862`, `8a7a96f`.
+
+| Finding | Outcome | Tests |
+|---|---|---|
+| A damaged summary crashes Who else | Fixed: a `lookback.json` missing anything the pages read (the `window` months; `classes`, `appellant`, `other_households` and `ledger_head` objects; integer counts and cents; the ledger anchor hash) is a clear 500 "lookback.json is damaged: <why>" for that run only; `/api/lookbacks` lists it with an `error` and the other runs still load | `test_a_summary_the_pages_cannot_show_is_a_clear_error` (9 cases), `test_one_damaged_summary_does_not_hide_the_other_runs` (now always a 500) |
+| A damaged review path hides all runs | Fixed: any read failure of a review file (a directory, no permission) is a queue `error` for that run ("cannot be read"); an unreadable `lookback.json` is a 500 for that run and an unreadable remedies file a failed check | `test_an_unreadable_review_file_is_an_error_and_hides_no_run` |
+| The page can certify mismatched run data | Fixed: the summary and household answers both carry `run`, the sha256 of `lookback.json`; the page certifies the figures only when both name the same run, otherwise the integrity line is an alert asking for a reload | `test_both_answers_name_the_run_they_come_from`; e2e "Who else: a household page from another version of the run is not certified" |
+| A malformed case crashes the queue page | Fixed: the API reports a disagreement without both `fixed` and `reference` outcome objects as a queue error; the page shows such a case as "missing" under an alert instead of crashing. The test fixture's disagreement now has the outcomes a real run writes | `test_a_disagreement_without_both_outcomes_is_an_error` (3 cases), `test_the_queue_lists_disagreements`; e2e "Caseworker queue: a disagreement without engine outcomes is an error, not a crash" |
+
+Local Qodo review (base `origin/t/40-who-else`):
+
+| Loop | Result |
+|---|---|
+| 1 | 2 new: "Missing household data appears verified" (a failed household request left the green note) and "Damaged ledger anchors pass validation" (`ledger_head.hash` unchecked). Both valid and fixed; tests: e2e "Who else: figures are not certified when the households fail to load", `test_a_summary_the_pages_cannot_show_is_a_clear_error[ledger_head1]` |
+| 2 | 0 new, 0 open, 2 resolved: clean |
+
+Local: `make lint` clean, all pytest tests pass, `tsc --noEmit` clean, 20 Playwright tests pass, `make verify` 4/4.

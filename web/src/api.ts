@@ -131,6 +131,8 @@ export interface HouseholdPage {
   items: UnderpaidHousehold[];
   checks: Checks;
   error: string | null;
+  /** sha256 of the run's lookback.json: answers with different runs must not be shown as one. */
+  run: string;
 }
 
 export interface QueueCase {
@@ -159,17 +161,22 @@ export interface Outcome {
 export interface Disagreement {
   record: string;
   issued_cents: number;
-  fixed: Outcome;
-  reference: Outcome;
+  // Read from a published file: either may be missing or malformed, and the page must say so.
+  fixed?: Outcome | null;
+  reference?: Outcome | null;
 }
 
 export const fetchLookbacks = (): Promise<LookbackSummary[]> =>
   fetch("/api/lookbacks").then((r) => json<LookbackSummary[]>(r));
 
-export const fetchLookback = (appeal: string): Promise<{ summary: LookbackSummary; checks: Checks }> =>
-  fetch(`/api/lookbacks/${encodeURIComponent(appeal)}`).then((r) =>
-    json<{ summary: LookbackSummary; checks: Checks }>(r),
-  );
+export interface LookbackAnswer {
+  summary: LookbackSummary;
+  checks: Checks;
+  run: string;
+}
+
+export const fetchLookback = (appeal: string): Promise<LookbackAnswer> =>
+  fetch(`/api/lookbacks/${encodeURIComponent(appeal)}`).then((r) => json<LookbackAnswer>(r));
 
 export const fetchHouseholds = (appeal: string, offset: number, limit: number): Promise<HouseholdPage> =>
   fetch(`/api/lookbacks/${encodeURIComponent(appeal)}/households?offset=${offset}&limit=${limit}`).then((r) =>
@@ -191,14 +198,20 @@ export interface Headline {
 
 export interface EvalFile {
   file: string;
-  sha256: string;
+  /** null when the entry was not read (a symbolic link, or an unreadable file). */
+  sha256: string | null;
   result: unknown;
   error: string | null;
+  /** The raw file's URL, or null with the reason in download_refused. */
+  download: string | null;
+  download_refused: string | null;
 }
 
 export interface EvalsBody {
   results: EvalFile[];
   baseline: Record<string, unknown> | null;
+  /** Why the regression floors cannot be shown (missing or damaged baseline.json). */
+  baseline_error: string | null;
 }
 
 export const fetchEvals = (): Promise<EvalsBody> => fetch("/api/evals").then((r) => json<EvalsBody>(r));

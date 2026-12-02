@@ -8,6 +8,10 @@ so an attempt to skip a step (for example from intake straight to merged) leaves
 
 from __future__ import annotations
 
+import json
+import re
+import subprocess
+from collections.abc import Callable
 from typing import Any
 
 from lookback.ledger import Ledger
@@ -43,7 +47,45 @@ TRANSITIONS: dict[str, frozenset[str]] = {
 # Moves only a person may make: the merge and the remedy approval never come from an agent.
 HUMAN_ONLY = frozenset({"merged", "closed"})
 # What a person's move must point to: the merged pull request, and who merged it.
-HUMAN_EVIDENCE = {"merged": ("pr", "merged_by"), "closed": ("approved_by",)}
+HUMAN_EVIDENCE = {"merged": ("pr", "merged_by"), "closed": ("approved_by", "approval_url")}
+REPO = "Prashant-thakur77/recount"
+APPROVAL_URL = re.compile(
+    r"^https://github\.com/(?P<repo>[\w.-]+/[\w.-]+)/(?:pull|issues)/\d+#"
+    r"(?:issuecomment-(?P<comment>\d+)|pullrequestreview-(?P<review>\d+))$"
+)
+
+# A check against GitHub, the source of truth: who merged the PR, who wrote the approval.
+Verifier = Callable[[str], str | None]
+
+
+def _gh_json(path: str) -> Any:
+    out = subprocess.run(["gh", "api", path], capture_output=True, text=True, timeout=60)
+    if out.returncode != 0:
+        raise LookupError(out.stderr.strip()[:200] or "gh api failed")
+    return json.loads(out.stdout)
+
+
+def github_merged_by(pr: str) -> str | None:
+    """The login GitHub records as having merged the pull request, or None if not merged."""
+    data = _gh_json(f"repos/{REPO}/pulls/{int(pr)}")
+    if not data.get("merged"):
+        return None
+    login: str | None = (data.get("merged_by") or {}).get("login")
+    return login
+
+
+def github_approval_author(url: str) -> str | None:
+    """The author of the comment or review the approval URL points to, in this repository."""
+    match = APPROVAL_URL.match(url)
+    if not match or match["repo"] != REPO:
+        return None
+    if match["comment"]:
+        data = _gh_json(f"repos/{REPO}/issues/comments/{match['comment']}")
+    else:
+        number = url.split("/pull/")[1].split("#")[0]
+        data = _gh_json(f"repos/{REPO}/pulls/{number}/reviews/{match['review']}")
+    login: str | None = (data.get("user") or {}).get("login")
+    return login
 
 
 def is_agent_name(actor: str) -> bool:
@@ -60,19 +102,27 @@ class Appeal:
     """One appeal's state, rebuilt from the ledger, which is the only source of truth.
 
     `people` are the accounts allowed to make the human-only moves (the repository's owners).
-    Authority comes from who the actor is, never from a flag the caller sets; the move must also
-    name the pull request and the person who merged it, and that person must be the actor.
-    The merge itself is enforced by branch protection on GitHub; this records and refuses.
+    A caller's word is never enough: the move must point to evidence on GitHub, and GitHub's own
+    record (who merged the pull request; who wrote the approval comment or review) must name
+    the actor. If that cannot be checked, the move is refused. The merge itself is enforced by
+    branch protection on GitHub; this records only what GitHub confirms.
     """
 
     def __init__(
-        self, appeal_id: str, ledger: Ledger, people: frozenset[str] = frozenset()
+        self,
+        appeal_id: str,
+        ledger: Ledger,
+        people: frozenset[str] = frozenset(),
+        merged_by: Verifier = github_merged_by,
+        approval_author: Verifier = github_approval_author,
     ) -> None:
         agents = sorted(p for p in people if is_agent_name(p))
         if agents:
             raise ValueError(f"agent accounts cannot be people: {agents}")
         self.appeal_id = appeal_id
         self.ledger = ledger
+        self._merged_by = merged_by
+        self._approval_author = approval_author
         self.people = people
 
     @property
@@ -114,6 +164,15 @@ class Appeal:
             signer = evidence.get("merged_by") or evidence.get("approved_by")
             if signer != actor:
                 self._refuse(actor, to, f"{signer!r} made that decision, not {actor!r}")
+            try:
+                if to == "merged":
+                    confirmed = self._merged_by(str(evidence["pr"]))
+                else:
+                    confirmed = self._approval_author(str(evidence["approval_url"]))
+            except (LookupError, OSError, ValueError, subprocess.SubprocessError) as exc:
+                self._refuse(actor, to, f"GitHub could not confirm it: {exc}")
+            if confirmed != actor:
+                self._refuse(actor, to, f"GitHub records {confirmed!r}, not {actor!r}")
         self.ledger.append(actor, "appeal-transition", {
             "appeal": self.appeal_id, "from": current, "to": to, "evidence": evidence,
         })  # fmt: skip
