@@ -169,15 +169,21 @@ export function Calculator() {
   const [fixturesError, setFixturesError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const latest = useRef(0);
+  const fixtureSelect = useRef<HTMLSelectElement>(null);
 
-  function loadFixtures() {
-    setFixturesError(null);
+  // The error and its retry button stay until the request settles: clearing them first would
+  // unmount the button the user just pressed and drop keyboard focus to the top of the page.
+  function loadFixtures(retry: boolean) {
     fetchFixtures()
-      .then(setFixtures)
+      .then((loaded) => {
+        setFixtures(loaded);
+        setFixturesError(null);
+        if (retry) fixtureSelect.current?.focus(); // the retry button is about to go away
+      })
       .catch((e: Error) => setFixturesError(`Could not load demo households: ${e.message}`));
   }
 
-  useEffect(loadFixtures, []);
+  useEffect(() => loadFixtures(false), []);
 
   async function run(next: Form) {
     // Each run gets a number; only the newest one may show its outcome, so a slow earlier
@@ -242,6 +248,7 @@ export function Calculator() {
         <Field id={id("fixture")} label="Start from a demo household" hint="Constructed examples with worked answers.">
           <select
             id={id("fixture")}
+            ref={fixtureSelect}
             value={fixtureId}
             onChange={(e) => loadFixture(e.target.value)}
             aria-describedby={`${id("fixture")}-hint`}
@@ -257,7 +264,7 @@ export function Calculator() {
         {fixturesError ? (
           <div className="error" role="alert">
             <p>{fixturesError}</p>
-            <button type="button" onClick={loadFixtures}>
+            <button type="button" onClick={() => loadFixtures(true)}>
               Load demo households again
             </button>
           </div>

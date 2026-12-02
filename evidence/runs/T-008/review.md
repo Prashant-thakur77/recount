@@ -35,3 +35,9 @@ Failing tests were committed first, then the fix. `make e2e`: 11 passed. `make l
 | Finding | Outcome |
 |---|---|
 | Demo load failures vanish after an edit (`web/src/Calculator.tsx`) | Fixed. A failure to load the demo households now has its own state, shown under the picker with a "Load demo households again" button; edits clear only the calculation's message. Failing browser test first: `a failed demo load stays on screen after an edit and can be retried` (the fixtures request fails, an edit leaves the message, the retry loads the households and the CBPP household calculates). `make e2e`: 12 passed. |
+
+## Qodo PR review of 621ff53 (1 finding)
+
+| Finding | Level | Outcome |
+|---|---|---|
+| Retry button drops keyboard focus: `loadFixtures` cleared the error before the request, unmounting the "Load demo households again" button the user had just pressed | remediation recommended | Fixed. The error and its button stay until the request settles; on success focus moves to the demo-household list, on failure it stays on the button. Test first (red commit `163c382`): e2e "retrying the demo load from the keyboard keeps focus on the page", which presses Enter on the button rather than clicking. All 13 e2e tests, `make lint`, `pytest` (340) and the reference tests (29) pass; local Qodo gate: no findings. |
