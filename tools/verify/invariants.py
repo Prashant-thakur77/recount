@@ -85,14 +85,44 @@ def _cents_name(name: str) -> bool:
 
 _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef)
 _ASSIGNS = (ast.Assign, ast.AnnAssign, ast.AugAssign, ast.NamedExpr)
+WHOLE = -1  # a function's whole return value holds cents, not one tuple element of it
+# Calls whose result holds cents when an argument does: arithmetic, and the builtins that pass
+# a collection's elements through (`for i, amount in enumerate(amounts_cents)`).
+CARRY_CALLS = frozenset(
+    {"int", "sum", "abs", "min", "max", "divmod", "pow"}
+    | {"enumerate", "zip", "sorted", "reversed", "list", "tuple", "set", "frozenset", "iter"}
+    | {"next", "filter", "map", "dict"}
+)
+# Methods whose result holds cents when the object they are called on does.
+CARRY_METHODS = frozenset({"values", "items", "get", "pop", "copy", "setdefault"})
+
+
+def _called(call: ast.Call) -> str:
+    func = call.func
+    return func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
+
+
+def _unstarred(node: ast.AST | None) -> list[ast.expr] | None:
+    """The elements of a tuple or list display with no `*`, else None."""
+    if isinstance(node, ast.Tuple | ast.List) and not any(
+        isinstance(e, ast.Starred) for e in node.elts
+    ):
+        return node.elts
+    return None
 
 
 @dataclasses.dataclass
 class _Money:
-    """What one scope holds money in: names assigned money, and functions that return it."""
+    """What one scope holds money in.
+
+    `names` are the scope's names given cents, `attributes` the attribute names given cents
+    anywhere in the module (`self.balance = amount_cents`), and `functions` maps each function
+    that returns cents to the tuple positions that hold them (WHOLE for the whole value).
+    """
 
     names: set[str]
-    functions: set[str]
+    attributes: set[str]
+    functions: dict[str, set[int]]
 
     def __call__(self, node: ast.AST, numbers: bool = True) -> bool:
         """A number (when `numbers`), or any expression built from a value that holds cents."""
@@ -106,11 +136,13 @@ class _Money:
         if isinstance(node, ast.Name):
             return _cents_name(node.id) or node.id in self.names
         if isinstance(node, ast.Attribute):
-            return _cents_name(node.attr)
+            return _cents_name(node.attr) or node.attr in self.attributes
         if isinstance(node, ast.Subscript):
             key = node.slice
             if isinstance(key, ast.Constant) and isinstance(key.value, str):
                 return _cents_name(key.value)
+            if isinstance(key, ast.Constant) and type(key.value) is int:
+                return self.part(node.value, key.value, numbers)
             return money(node.value)
         if isinstance(node, ast.UnaryOp):
             return money(node.operand)
@@ -122,21 +154,71 @@ class _Money:
             return any(money(e) for e in node.elts)
         if isinstance(node, ast.GeneratorExp | ast.ListComp | ast.SetComp):
             return money(node.elt)
-        if isinstance(node, ast.NamedExpr):
+        if isinstance(node, ast.Dict):
+            return any(money(v) for v in node.values)
+        if isinstance(node, ast.DictComp):
+            return money(node.value)
+        if isinstance(node, ast.NamedExpr | ast.Await):
             return money(node.value)
         if isinstance(node, ast.Call):
-            func = node.func
-            called = func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
+            called = _called(node)
             if _cents_name(called) or called in self.functions:
                 return True
-            return called in {"int", "sum", "abs", "min", "max"} and any(
-                money(a) for a in node.args
-            )
+            if isinstance(node.func, ast.Attribute) and called in CARRY_METHODS:
+                return money(node.func.value)
+            return called in CARRY_CALLS and any(money(a) for a in node.args)
         return False
 
     def holds_cents(self, node: ast.AST) -> bool:
         """Built from a value that holds cents; a number alone does not make a name money."""
         return self(node, numbers=False)
+
+    def part(self, value: ast.AST, position: int, numbers: bool = False) -> bool:
+        """Whether element `position` of `value` is money, as far as can be told."""
+        elements = _unstarred(value)
+        if elements is not None and -len(elements) <= position < len(elements):
+            return self(elements[position], numbers)
+        if isinstance(value, ast.Call) and _called(value) in self.functions:
+            positions = self.functions[_called(value)]
+            return WHOLE in positions or position in positions
+        return self(value, numbers)
+
+    def returned(self, value: ast.AST) -> set[int]:
+        """The positions of a returned value that hold cents."""
+        elements = _unstarred(value)
+        if elements is not None:
+            return {i for i, element in enumerate(elements) if self.holds_cents(element)}
+        if isinstance(value, ast.Call) and _called(value) in self.functions:
+            return set(self.functions[_called(value)])
+        return {WHOLE} if self.holds_cents(value) else set()
+
+    def bind(self, target: ast.AST, value: ast.AST | None, holds: bool) -> None:
+        """Mark what `target` names as money where the value it receives holds cents.
+
+        With the assigned `value` known, a tuple target is matched element by element, so
+        `months, owed = totals(units)` marks only `owed`. A subscript or `*` target marks its
+        container: `rows[i] = a_cents` marks `rows`, not `i`.
+        """
+        targets = _unstarred(target)
+        if targets is not None:
+            values = _unstarred(value)
+            for i, element in enumerate(targets):
+                if values is not None and len(values) == len(targets):
+                    self.bind(element, values[i], self.holds_cents(values[i]))
+                else:
+                    self.bind(element, None, self.part(value, i) if value is not None else holds)
+            return
+        if not holds:
+            return
+        while isinstance(target, ast.Subscript | ast.Starred):
+            target = target.value
+        if isinstance(target, ast.Name):
+            self.names.add(target.id)
+        elif isinstance(target, ast.Attribute):
+            self.attributes.add(target.attr)
+        elif isinstance(target, ast.Tuple | ast.List):  # a starred unpacking: every name
+            for element in target.elts:
+                self.bind(element, None, holds)
 
 
 def _own(scope: ast.AST) -> Iterator[ast.AST]:
@@ -149,48 +231,83 @@ def _own(scope: ast.AST) -> Iterator[ast.AST]:
             stack.extend(ast.iter_child_nodes(node))
 
 
+def _bindings(node: ast.AST) -> Iterator[tuple[ast.AST, ast.AST | None, ast.AST]]:
+    """(target, assigned value or None, the expression its value comes from) per binding.
+
+    Assignments give their value; `for`, comprehensions and `with ... as` give a value drawn
+    from an expression (an element of the iterable, the context manager), so a target bound
+    from a collection of cents is money.
+    """
+    if isinstance(node, _ASSIGNS) and node.value is not None:
+        for target in node.targets if isinstance(node, ast.Assign) else [node.target]:
+            yield target, node.value, node.value
+    elif isinstance(node, ast.For | ast.AsyncFor | ast.comprehension):
+        yield node.target, _element(node.iter), node.iter
+    elif isinstance(node, ast.withitem) and node.optional_vars is not None:
+        yield node.optional_vars, None, node.context_expr
+
+
+def _element(iterable: ast.AST) -> ast.AST | None:
+    """A stand-in for one element of `iterable`, where its tuple shape is known.
+
+    `enumerate(x)` gives (a count, an element of x), `zip(a, b)` gives (an element of a, one
+    of b) and `x.items()` gives (a key, a value of x), so only the parts drawn from cents are
+    money. A collection stands in for its own elements.
+    """
+    if not isinstance(iterable, ast.Call) or any(isinstance(a, ast.Starred) for a in iterable.args):
+        return None
+    called, args = _called(iterable), iterable.args
+    if isinstance(iterable.func, ast.Name) and called == "enumerate" and args:
+        return ast.Tuple([ast.Constant(None), args[0]], ast.Load())
+    if isinstance(iterable.func, ast.Name) and called == "zip" and args:
+        return ast.Tuple(list(args), ast.Load())
+    if isinstance(iterable.func, ast.Attribute) and called == "items" and not args:
+        return ast.Tuple([ast.Constant(None), iterable.func.value], ast.Load())
+    return None
+
+
 def _money_by_scope(tree: ast.Module) -> tuple[dict[int, _Money], _Money]:
     """The money in force at each true division, and the module's own.
 
     Followed until nothing new is found: a name is money in its function (and the functions
-    nested in it) once an assignment there gives it a value that holds cents; a function is
-    money once one of its own returns is. `months, owed = totals(units)` makes `owed` money
-    when `totals` returns cents.
+    nested in it) once a binding there gives it a value that holds cents; an attribute is
+    money once any assignment in the module gives it cents; a function is money once one of
+    its own returns is.
     """
     scopes: list[tuple[ast.AST, int | None]] = [(tree, None)]
     index = 0
     while index < len(scopes):
         scopes.extend((n, index) for n in _own(scopes[index][0]) if isinstance(n, _SCOPES))
         index += 1
-    functions: set[str] = set()
+    functions: dict[str, set[int]] = {}
+    attributes: set[str] = set()
     names: list[set[str]] = [set() for _ in scopes]
+
+    def size() -> int:
+        return sum(map(len, functions.values())) + len(attributes) + sum(map(len, names))
+
     while True:
-        before = (len(functions), sum(map(len, names)))
+        before = size()
         for index, (scope, parent) in enumerate(scopes):
             if parent is not None:
                 names[index] |= names[parent]
-            money = _Money(names[index], functions)
+            money = _Money(names[index], attributes, functions)
             for node in _own(scope):
                 if isinstance(node, ast.Return) and isinstance(scope, _SCOPES):
-                    if node.value is not None and money.holds_cents(node.value):
-                        functions.add(scope.name)
-                elif isinstance(node, _ASSIGNS) and node.value is not None:
-                    if not money.holds_cents(node.value):
-                        continue
-                    targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-                    for target in targets:
-                        names[index].update(
-                            n.id for n in ast.walk(target) if isinstance(n, ast.Name)
-                        )
-        if (len(functions), sum(map(len, names))) == before:
+                    positions = money.returned(node.value) if node.value is not None else set()
+                    if positions:
+                        functions.setdefault(scope.name, set()).update(positions)
+                for target, value, source in _bindings(node):
+                    money.bind(target, value, money.holds_cents(source))
+        if size() == before:
             break
     at: dict[int, _Money] = {}
     for index, (scope, _) in enumerate(scopes):
-        money = _Money(names[index], functions)
+        money = _Money(names[index], attributes, functions)
         for node in _own(scope):
             if isinstance(node, ast.BinOp | ast.AugAssign) and isinstance(node.op, ast.Div):
                 at[id(node)] = money
-    return at, _Money(names[0], functions)
+    return at, _Money(names[0], attributes, functions)
 
 
 PATH_WORDS = frozenset({"dir", "path", "root", "folder", "file"})

@@ -136,6 +136,42 @@ def _tree(tmp_path: Path, files: dict[str, str | bytes]) -> Path:
             "        return self.balance / n\n",
             "division",
         ),
+        (
+            "lookback/x.py",
+            "def f(amounts_cents: list[int], n: int) -> None:\n"
+            "    for index, amount in enumerate(amounts_cents):\n"
+            "        print(index // n, amount / n)\n",
+            "division",
+        ),
+        (
+            "api/x.py",
+            "def f(amounts_cents: list[int], names: list[str], n: int) -> None:\n"
+            "    for name, amount in zip(names, sorted(amounts_cents)):\n"
+            "        print(name, amount / n)\n",
+            "division",
+        ),
+        (
+            "api/x.py",
+            "def f(by_unit_cents: dict[str, int], n: int) -> None:\n"
+            "    for unit, owed in by_unit_cents.items():\n"
+            "        print(unit, owed / n)\n",
+            "division",
+        ),
+        ("lookback/x.py", "def f(n: int) -> float:\n    return [100][0] / n\n", "division"),
+        (
+            "lookback/x.py",
+            "def f(base_cents: int, n: int) -> None:\n"
+            "    prices = {'a': base_cents}\n"
+            "    for key, value in prices.items():\n"
+            "        print(key, value / n)\n",
+            "division",
+        ),
+        (
+            "api/x.py",
+            "def f(amounts_cents: list[int], n: int) -> list[float]:\n"
+            "    return [a / n for a in map(abs, amounts_cents)]\n",
+            "division",
+        ),
     ],
 )
 def test_float_money_is_reported(tmp_path: Path, where: str, code: str, what: str) -> None:
@@ -181,6 +217,11 @@ def test_integer_money_and_path_joins_pass(tmp_path: Path) -> None:
         "def per_batch(units: list[dict[str, int]], n: int) -> float:\n"
         "    months, owed = totals(units)\n"
         "    return months / n + totals(units)[0] / n + owed // n\n",
+        # The count from enumerate and the key from items() are not money.
+        "def f(amounts_cents: list[int], by_cents: dict[str, int], n: int) -> float:\n"
+        "    for index, amount in enumerate(amounts_cents):\n"
+        "        print(index / n, amount // n)\n"
+        "    return sum(len(key) / n for key, _ in by_cents.items())\n",
         # Assigning cents to an element marks the container, not the index.
         "def f(rows: list[int], a_cents: int, i: int, n: int) -> float:\n"
         "    rows[i] = a_cents\n"

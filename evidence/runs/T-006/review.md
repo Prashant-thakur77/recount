@@ -48,3 +48,26 @@ Loop 1 fixes: a name or function becomes money only from a value that holds cent
 Loop 2's summary named two narrow over-reporting paths without raising them as findings: a subscript assignment target (`rows[i] = a_cents` marks `i` as money) and function names shared across classes. Both fail closed and are left as they are.
 
 Local: `make lint` clean, all pytest tests pass, `make verify` 8/8 on the real tree.
+
+## Qodo PR review of 5e6c2d5
+
+Three findings on the money tracking added above. Failing tests first in `c27bd75`. All fixes are in `tools/verify/invariants.py`.
+
+| Finding | Outcome | Tests |
+|---|---|---|
+| 623b85a2 Dividing cents by a loop variable passes the gate | Fixed. `for` targets, comprehension targets and `with ... as` targets are money when they are bound from a value that holds cents | `test_float_money_is_reported` (generator, list comprehension, `for` and `with` cases) |
+| 85ab127c Cent balances on objects escape the gate | Fixed. An attribute name that is given cents anywhere in the module is money everywhere in it (`self.balance = amount_cents` makes `self.balance / n` a violation) | `test_float_money_is_reported` (the `Ledger` case) |
+| c9c23559 Non-money counts fail the division gate | Fixed. Unpacking and constant-index subscripts are matched element by element, against tuple displays and against the positions of a function's return that hold cents. `months, owed = totals(units)` marks only `owed`, and `totals(units)[0]` is not money. A subscript target marks its container, not its index | `test_division_of_values_that_hold_no_cents_passes` (unpacked-count and subscript-target cases) |
+
+Local Qodo review of the fix (base `origin/t/46-invariants`):
+
+| Loop | Result |
+|---|---|
+| 1 | 2 new (action required): money iterated through `enumerate(...)` was missed, and `[100][0] / n` passed because an indexed element was judged without counting numbers |
+| 2 | 1 new, 0 still open, 2 resolved: a dict display holding cents (`{"a": base_cents}.items()`) was not money. The summary also named `map(...)` |
+
+Loop 1 fixes: `enumerate`, `zip`, `sorted`, `reversed`, `list`, `tuple`, `set`, `iter`, `next`, `filter` and `dict` pass cents through, as do `.values()`, `.items()`, `.get()`, `.pop()`, `.copy()` and `.setdefault()` on money. Loop targets over `enumerate`, `zip` and `.items()` are split, so the count and the key are not money. Indexed elements count numbers like any other operand. Loop 2 fixes: dict displays and dict comprehensions whose values hold cents are money, and `map` passes cents through. Tests: four new cases in `test_float_money_is_reported` (`enumerate`, `zip`/`sorted`, `.items()`, `[100][0]`), plus the dict display and `map` cases, and the `enumerate`/`items()` pass case in `test_division_of_values_that_hold_no_cents_passes`. The loop 2 fixes only add reports. They were not reviewed in a third local loop (the limit is two); the PR review covers them.
+
+Up the stack, the new checker was run against `origin/t/74-film` (5da4276), `origin/t/54-appeals-e5-e7` (e87c805), `origin/t/69-factory-hardening` (1ca10f6) and `origin/t/52-ask-recount` (c74adb6). `no-float-money`, `params-sources` and `registry-ids` report nothing on any of them. `t/54` and `t/69` do not yet register these checks, so they were called directly. `t/52` adds `POST /api/ask` to the allowed write routes in its own copy of the checker. The fix merges into that copy cleanly, and `python -m tools.verify` then passes 8/8.
+
+Local: `make lint` clean, all pytest tests pass, `make verify` 8/8 on the real tree.
