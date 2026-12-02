@@ -4,7 +4,7 @@ SHELL := /bin/bash
 UV ?= uv
 PY := $(UV) run --frozen
 
-.PHONY: help setup lint test verify compare web e2e registry regs-fetch params eval qc-download serve ledger-verify lookback controls
+.PHONY: help setup lint test verify compare web e2e registry regs-fetch params eval qc-download serve ledger-verify lookback lookback-proposed controls
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
@@ -66,10 +66,20 @@ ledger-verify: ## Re-hash the lookback ledger chain (LEDGER=path)
 	$(PY) python -m lookback.cli ledger verify $(LEDGER)
 
 APPEAL ?= A-001
-lookback: ## Bisect, replay and propose remedies for an appeal (APPEAL=A-001), then verify the ledger
-	$(PY) python -m lookback.run --appeal $(APPEAL) --seed 20240930 --as-of 2024-10-15 \
-		--releases engine-v0.0.1 engine-v0.1.0 engine-v0.2.0 --fixed engine-v0.2.0 --preview
+RELEASES ?= engine-v0.0.1 engine-v0.1.0 engine-v0.2.0
+FIXED ?= engine-v0.2.0
+APPEAL_LEDGER ?= evidence/appeals/$(APPEAL)/appeal-ledger.jsonl
+LOOKBACK = $(PY) python -m lookback.run --appeal $(APPEAL) --seed 20240930 --as-of 2024-10-15 \
+	--releases $(RELEASES) --fixed $(FIXED)
+lookback: ## Preview the lookback for an appeal before its fix is merged (APPEAL=A-001); proposes nothing
+	$(LOOKBACK) --preview $(if $(wildcard $(APPEAL_LEDGER)),--appeal-ledger $(APPEAL_LEDGER))
 	$(PY) python -m lookback.cli ledger verify evidence/runs/$(APPEAL)/ledger.jsonl
+	gzip -nkf evidence/runs/$(APPEAL)/ledger.jsonl
+
+lookback-proposed: ## After a person merges the fix: propose remedies, record the appeal's moves
+	$(LOOKBACK) --appeal-ledger $(APPEAL_LEDGER)
+	$(PY) python -m lookback.cli ledger verify evidence/runs/$(APPEAL)/ledger.jsonl
+	$(PY) python -m lookback.cli ledger verify $(APPEAL_LEDGER)
 	gzip -nkf evidence/runs/$(APPEAL)/ledger.jsonl
 
 controls: ## Run the gate-control eval

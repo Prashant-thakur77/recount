@@ -30,7 +30,7 @@ from typing import Any
 
 import yaml
 
-from lookback import engine_at
+from lookback import engine_at, state_machine
 from lookback.envelope import (
     DATE_RULE,
     MONTH_RULE,
@@ -43,7 +43,7 @@ from lookback.envelope import (
 )
 from lookback.history import Determination, generate, history_hash
 from lookback.ledger import Ledger
-from lookback.state_machine import Appeal
+from lookback.state_machine import Appeal, IllegalTransition
 from tools.compare_engines import reference_outcomes
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -108,40 +108,89 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     appeal = load_appeal(args.appeal)
-    # Remedies are proposed only for an appeal whose fix a person has merged (the appeal's own
-    # ledger says `merged`, which the state machine records only after GitHub confirms who
-    # merged). Anything earlier is an explicit, labelled preview.
-    tracked: Appeal | None = None
-    if args.appeal_ledger is not None:
-        tracked = Appeal(args.appeal, Ledger(args.appeal_ledger))
-    args.appeal_state = tracked.state if tracked else None
-    if not args.preview and args.appeal_state != "merged":
-        print(f"refused: appeal {args.appeal} is at {args.appeal_state!r}, not merged; "
-              "a person merges the fix first (or run with --preview)")  # fmt: skip
-        return 1
     final = args.out / args.appeal
     args.out.mkdir(parents=True, exist_ok=True)
-    # Everything is written to a staging folder and replaces the previous run only on success,
-    # so a failed rerun never destroys an earlier, verifiable audit trail.
-    out = Path(tempfile.mkdtemp(prefix=f".{args.appeal}.", dir=args.out))
+    # One run per appeal at a time: the state check, the run, the publish and the appeal's moves
+    # happen under one lock, so two runs cannot both pass the gate.
+    with (args.out / f".{args.appeal}.run.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            tracked = _gate(args, final)
+        except Refused as exc:
+            print(f"refused: appeal {args.appeal}: {exc}")
+            return 1
+        # Everything is written to a staging folder and replaces the previous run only on
+        # success, so a failed rerun never destroys an earlier, verifiable audit trail.
+        out = Path(tempfile.mkdtemp(prefix=f".{args.appeal}.", dir=args.out))
+        try:
+            code = _run(args, appeal, out)
+            if code == 0:
+                _publish(out, final)
+                if tracked is not None and not args.preview:
+                    _record_moves(tracked, args.appeal, final)
+            return code
+        finally:
+            shutil.rmtree(out, ignore_errors=True)
+
+
+# After these states a real run exists and the appeal's record cites its hashes.
+AFTER_PROPOSAL = frozenset({"lookback", "remedy-proposed", "closed"})
+
+
+def published_stage(final: Path) -> str | None:
+    """The stage of the run already published for this appeal: None when there is none, and
+    "proposed" for a run that predates the stage field or cannot be read (never overwritten by
+    a preview)."""
+    summary = final / "lookback.json"
+    if not final.exists():
+        return None
     try:
-        code = _run(args, appeal, out)
-        if code == 0:
-            _publish(out, final)
-            if tracked is not None and not args.preview:
-                summary = json.loads((final / "lookback.json").read_text("utf-8"))
-                run_file = f"evidence/runs/{args.appeal}/lookback.json"
-                tracked.move("lookback", "lookback", evidence={
-                    "run": run_file, "ledger_head": summary["ledger_head"],
-                })  # fmt: skip
-                tracked.move("lookback", "remedy-proposed", evidence={
-                    "run": run_file, "remedy_rows": summary["remedy_rows"],
-                    "remedy_total_cents": summary["remedy_total_cents"],
-                    "remedies_csv_sha256": summary["remedies_csv_sha256"],
-                })  # fmt: skip
-        return code
-    finally:
-        shutil.rmtree(out, ignore_errors=True)
+        stage = json.loads(summary.read_text("utf-8")).get("stage", "proposed")
+    except (OSError, ValueError, AttributeError):
+        return "proposed"
+    return stage if stage == "preview" else "proposed"
+
+
+class Refused(Exception):
+    pass
+
+
+def _gate(args: argparse.Namespace, final: Path) -> Appeal | None:
+    """Remedies are proposed only for an appeal whose fix a person has merged: the appeal's own
+    ledger must verify, end at `merged`, and GitHub must still confirm every fix merge. Anything
+    earlier is an explicit, labelled preview, and a preview never replaces a proposed run.
+    Returns the tracked appeal, if a ledger was given; raises Refused otherwise."""
+    tracked: Appeal | None = None
+    if args.appeal_ledger is not None:
+        tracked = Appeal(args.appeal, Ledger(args.appeal_ledger),
+                         merged_by=state_machine.github_merged_by)  # fmt: skip
+    args.appeal_state = tracked.state if tracked else None
+    if args.preview:
+        if args.appeal_state in AFTER_PROPOSAL or published_stage(final) == "proposed":
+            raise Refused(f"it already has a proposed run (appeal at {args.appeal_state!r}); "
+                          "a preview never replaces it")  # fmt: skip
+        return tracked
+    if tracked is None or args.appeal_state != "merged":
+        raise Refused(f"it is at {args.appeal_state!r}, not merged; "
+                      "a person merges the fix first (or run with --preview)")  # fmt: skip
+    try:
+        tracked.confirm_merged()
+    except IllegalTransition as exc:
+        raise Refused(str(exc)) from exc
+    return tracked
+
+
+def _record_moves(tracked: Appeal, appeal_id: str, final: Path) -> None:
+    summary = json.loads((final / "lookback.json").read_text("utf-8"))
+    run_file = f"evidence/runs/{appeal_id}/lookback.json"
+    tracked.move("lookback", "lookback", evidence={
+        "run": run_file, "ledger_head": summary["ledger_head"],
+    })  # fmt: skip
+    tracked.move("lookback", "remedy-proposed", evidence={
+        "run": run_file, "remedy_rows": summary["remedy_rows"],
+        "remedy_total_cents": summary["remedy_total_cents"],
+        "remedies_csv_sha256": summary["remedies_csv_sha256"],
+    })  # fmt: skip
 
 
 RENAME_EXCHANGE = 2  # linux/fs.h
@@ -342,7 +391,8 @@ def _run(args: argparse.Namespace, appeal: dict[str, Any], out: Path) -> int:
                 refused.append(str(exc))
                 ledger.append("envelope", "remedy-refused", {"record": record_id, "why": str(exc)})
                 continue
-            ledger.append("lookback", "remedy-proposed", {
+            # A preview proposes nothing, so its ledger says so row by row.
+            ledger.append("lookback", "remedy-preview" if args.preview else "remedy-proposed", {
                 "record": record_id, "remedy_cents": proposal.remedy_cents,
                 "points_to_issuance_seq": issuance["seq"],
             })  # fmt: skip

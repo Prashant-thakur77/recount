@@ -14,7 +14,7 @@ import subprocess
 from collections.abc import Callable
 from typing import Any
 
-from lookback.ledger import Ledger
+from lookback.ledger import Ledger, verify
 
 STATES = (
     "intake",
@@ -46,13 +46,16 @@ TRANSITIONS: dict[str, frozenset[str]] = {
 
 # Moves only a person may make: the merge and the remedy approval never come from an agent.
 HUMAN_ONLY = frozenset({"merged", "closed"})
-# What a person's move must point to: the merged pull request, and who merged it.
-HUMAN_EVIDENCE = {"merged": ("pr", "merged_by"), "closed": ("approved_by", "approval_url")}
+# What a person's move must point to: every merged fix pull request, and who merged them.
+HUMAN_EVIDENCE = {"merged": ("prs", "merged_by"), "closed": ("approved_by", "approval_url")}
 REPO = "Prashant-thakur77/recount"
+# A comment can sit on an issue or a pull request; a review exists only on a pull request.
 APPROVAL_URL = re.compile(
-    r"^https://github\.com/(?P<repo>[\w.-]+/[\w.-]+)/(?:pull|issues)/\d+#"
-    r"(?:issuecomment-(?P<comment>\d+)|pullrequestreview-(?P<review>\d+))$"
+    r"^https://github\.com/(?P<repo>[\w.-]+/[\w.-]+)/(?:"
+    r"(?:pull|issues)/\d+#issuecomment-(?P<comment>\d+)"
+    r"|pull/(?P<number>\d+)#pullrequestreview-(?P<review>\d+))$"
 )
+PR_URL = re.compile(rf"^https://github\.com/{re.escape(REPO)}/pull/(?P<number>\d+)$")
 
 # A check against GitHub, the source of truth: who merged the PR, who wrote the approval.
 Verifier = Callable[[str], str | None]
@@ -82,8 +85,7 @@ def github_approval_author(url: str) -> str | None:
     if match["comment"]:
         data = _gh_json(f"repos/{REPO}/issues/comments/{match['comment']}")
     else:
-        number = url.split("/pull/")[1].split("#")[0]
-        data = _gh_json(f"repos/{REPO}/pulls/{number}/reviews/{match['review']}")
+        data = _gh_json(f"repos/{REPO}/pulls/{match['number']}/reviews/{match['review']}")
     login: str | None = (data.get("user") or {}).get("login")
     return login
 
@@ -96,6 +98,15 @@ def is_agent_name(actor: str) -> bool:
 
 class IllegalTransition(ValueError):
     pass
+
+
+def _pr_numbers(value: object) -> list[int] | None:
+    """A list of pull request numbers, sorted, or None for anything else."""
+    if not isinstance(value, list):
+        return None
+    if not all(isinstance(n, int) and not isinstance(n, bool) for n in value):
+        return None
+    return sorted(value)
 
 
 class Appeal:
@@ -125,14 +136,60 @@ class Appeal:
         self._approval_author = approval_author
         self.people = people
 
+    def _transitions(self) -> list[dict[str, Any]]:
+        mine = ("appeal-transition", self.appeal_id)
+        entries = self.ledger.entries()
+        return [e for e in entries if (e["action"], e["payload"].get("appeal")) == mine]
+
     @property
     def state(self) -> str | None:
-        state = None
-        for entry in self.ledger.entries():
-            payload = entry["payload"]
-            if entry["action"] == "appeal-transition" and payload["appeal"] == self.appeal_id:
-                state = payload["to"]
-        return state
+        transitions = self._transitions()
+        return transitions[-1]["payload"]["to"] if transitions else None
+
+    def fix_prs(self) -> list[int]:
+        """Every pull request any `fix` move has named (for example the engine PR and the
+        reference PR). The set only grows: a later `fix` move can add a pull request but never
+        drop one, so the merge always needs all of them."""
+        prs: set[int] = set()
+        for entry in self._transitions():
+            if entry["payload"]["to"] == "fix":
+                evidence = entry["payload"].get("evidence") or {}
+                found = (PR_URL.match(v) for v in evidence.values() if isinstance(v, str))
+                prs |= {int(m["number"]) for m in found if m}
+        return sorted(prs)
+
+    def _github_merges(self, actor: str, prs: list[int]) -> str | None:
+        """Why GitHub does not confirm that `actor` merged every one of `prs`, or None."""
+        for pr in prs:
+            try:
+                confirmed = self._merged_by(str(pr))
+            except (LookupError, OSError, ValueError, subprocess.SubprocessError) as exc:
+                return f"GitHub could not confirm #{pr}: {exc}"
+            if confirmed != actor:
+                return f"GitHub records {confirmed!r} as having merged #{pr}, not {actor!r}"
+        return None
+
+    def confirm_merged(self) -> None:
+        """Before anything acts on `merged`: the ledger chain must be intact and GitHub must
+        still confirm every merge the `merged` move recorded. A line added to the ledger by hand,
+        even a correctly hashed one, cannot stand in for a merge GitHub does not record."""
+        broken = verify(self.ledger.path)
+        if broken is not None:
+            raise IllegalTransition(f"the appeal ledger does not verify: {broken}")
+        moves = [e for e in self._transitions() if e["payload"]["to"] == "merged"]
+        if self.state != "merged" or not moves:
+            raise IllegalTransition(f"appeal {self.appeal_id} is at {self.state!r}, not merged")
+        move = moves[-1]
+        actor, evidence = move["actor"], move["payload"].get("evidence") or {}
+        expected = self.fix_prs()
+        if is_agent_name(actor) or evidence.get("merged_by") != actor:
+            raise IllegalTransition(f"the merged move was not made by who merged: {actor!r}")
+        named = evidence.get("prs")
+        if not expected or _pr_numbers(named) != expected:
+            raise IllegalTransition(f"the merged move names {named!r}, the fix is {expected}")
+        why = self._github_merges(actor, expected)
+        if why is not None:
+            raise IllegalTransition(why)
 
     def open(self, actor: str, details: dict[str, Any]) -> None:
         if self.state is not None:
@@ -164,15 +221,24 @@ class Appeal:
             signer = evidence.get("merged_by") or evidence.get("approved_by")
             if signer != actor:
                 self._refuse(actor, to, f"{signer!r} made that decision, not {actor!r}")
-            try:
-                if to == "merged":
-                    confirmed = self._merged_by(str(evidence["pr"]))
-                else:
+            if to == "merged":
+                expected = self.fix_prs()
+                named = evidence["prs"]
+                if not expected:
+                    self._refuse(actor, to, "the fix move names no pull request to merge")
+                if _pr_numbers(named) != expected:
+                    self._refuse(actor, to, f"the fix is {expected}: every one must be merged, "
+                                 f"the move names {named!r}")  # fmt: skip
+                why = self._github_merges(actor, expected)
+                if why is not None:
+                    self._refuse(actor, to, why)
+            else:
+                try:
                     confirmed = self._approval_author(str(evidence["approval_url"]))
-            except (LookupError, OSError, ValueError, subprocess.SubprocessError) as exc:
-                self._refuse(actor, to, f"GitHub could not confirm it: {exc}")
-            if confirmed != actor:
-                self._refuse(actor, to, f"GitHub records {confirmed!r}, not {actor!r}")
+                except (LookupError, OSError, ValueError, subprocess.SubprocessError) as exc:
+                    self._refuse(actor, to, f"GitHub could not confirm it: {exc}")
+                if confirmed != actor:
+                    self._refuse(actor, to, f"GitHub records {confirmed!r}, not {actor!r}")
         self.ledger.append(actor, "appeal-transition", {
             "appeal": self.appeal_id, "from": current, "to": to, "evidence": evidence,
         })  # fmt: skip

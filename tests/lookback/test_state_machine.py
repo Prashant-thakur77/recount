@@ -10,8 +10,17 @@ from lookback.ledger import Ledger, verify
 from lookback.state_machine import TRANSITIONS, Appeal, IllegalTransition
 
 APPROVAL = "https://github.com/Prashant-thakur77/recount/issues/40#issuecomment-1"
-# What GitHub would answer: PR 24 was merged by owner; the approval comment was written by owner.
-GITHUB_MERGES = {"24": "owner", "25": "someone-else"}
+PULL = "https://github.com/Prashant-thakur77/recount/pull/"
+# The fix is two pull requests (engine and reference, never one: AGENTS.md rule 4).
+FIX: dict[str, object] = {
+    "engine_pr": f"{PULL}24",
+    "reference_pr": f"{PULL}27",
+    "release": "engine-v9",
+}
+MERGE: dict[str, object] = {"prs": [24, 27], "merged_by": "owner"}
+# What GitHub would answer: 24 and 27 were merged by owner, 25 by someone else; the approval
+# comment was written by owner.
+GITHUB_MERGES = {"24": "owner", "27": "owner", "25": "someone-else"}
 GITHUB_APPROVALS = {APPROVAL: "owner"}
 
 HAPPY = ["triage", "reproduce", "fix", "review", "guard", "merged", "lookback",
@@ -33,11 +42,12 @@ def appeal(tmp_path: Path) -> Appeal:
 
 def test_the_full_path_is_allowed_and_recorded(appeal: Appeal) -> None:
     evidence: dict[str, dict[str, object]] = {
-        "merged": {"pr": 24, "merged_by": "owner"},
+        "fix": FIX,
+        "merged": MERGE,
         "closed": {"approved_by": "owner", "approval_url": APPROVAL},
     }
     for state in HAPPY:
-        actor = "owner" if state in evidence else "agent"
+        actor = "owner" if state in ("merged", "closed") else "agent"
         appeal.move(actor, state, evidence=evidence.get(state, {"step": state}))
     assert appeal.state == "closed"
     assert verify(appeal.ledger.path) is None
@@ -78,18 +88,24 @@ def test_every_state_has_its_moves_declared() -> None:
     assert targets <= set(TRANSITIONS)
 
 
-def _to_guard(appeal: Appeal) -> None:
+def _to_guard(appeal: Appeal, fix: dict[str, object] | None = None) -> None:
     for state in ["triage", "reproduce", "fix", "review", "guard"]:
-        appeal.move("agent", state, evidence={})
+        named = FIX if fix is None else fix
+        appeal.move("agent", state, evidence=named if state == "fix" else {})
 
 
 @pytest.mark.parametrize(
     ("actor", "evidence", "why"),
     [
-        ("agent", {"pr": 24, "merged_by": "agent"}, "only a person"),  # claims to have merged
-        ("someone-else", {"pr": 24, "merged_by": "someone-else"}, "only a person"),
-        ("owner", {"merged_by": "owner"}, "must name pr"),
-        ("owner", {"pr": 24, "merged_by": "another"}, "made that decision"),
+        ("agent", {"prs": [24, 27], "merged_by": "agent"}, "only a person"),  # claims it merged
+        ("someone-else", {"prs": [24, 27], "merged_by": "someone-else"}, "only a person"),
+        ("owner", {"merged_by": "owner"}, "must name prs"),
+        ("owner", {"prs": [24, 27], "merged_by": "another"}, "made that decision"),
+        ("owner", {"prs": [24], "merged_by": "owner"}, "every one must be merged"),  # half the fix
+        ("owner", {"prs": [25], "merged_by": "owner"}, "every one must be merged"),  # another PR
+        ("owner", {"prs": "24,27", "merged_by": "owner"}, "every one must be merged"),
+        ("owner", {"prs": [24, "27"], "merged_by": "owner"}, "every one must be merged"),
+        ("owner", {"prs": [24, True], "merged_by": "owner"}, "every one must be merged"),
     ],
 )
 def test_human_only_moves_need_a_listed_person_and_the_merge_evidence(
@@ -109,25 +125,107 @@ def test_agent_accounts_cannot_be_listed_as_people(tmp_path: Path, name: str) ->
 
 
 @pytest.mark.parametrize(
-    ("evidence", "why"),
+    ("fix", "prs", "why"),
     [
-        ({"pr": 25, "merged_by": "owner"}, "GitHub records 'someone-else'"),  # forged name
-        ({"pr": 26, "merged_by": "owner"}, "GitHub records None"),  # not merged at all
+        ({"engine_pr": f"{PULL}24", "reference_pr": f"{PULL}25"}, [24, 25],
+         "GitHub records 'someone-else' as having merged #25"),  # forged name
+        ({"engine_pr": f"{PULL}24", "reference_pr": f"{PULL}26"}, [24, 26],
+         "GitHub records None as having merged #26"),  # the second PR is still open
     ],
-)
-def test_a_listed_name_is_not_enough_github_must_confirm_the_merge(
-    appeal: Appeal, evidence: dict[str, object], why: str
+)  # fmt: skip
+def test_a_listed_name_is_not_enough_github_must_confirm_every_merge(
+    appeal: Appeal, fix: dict[str, object], prs: list[int], why: str
 ) -> None:
-    _to_guard(appeal)
+    _to_guard(appeal, fix)
     with pytest.raises(IllegalTransition, match=why):
-        appeal.move("owner", "merged", evidence=evidence)
+        appeal.move("owner", "merged", evidence={"prs": prs, "merged_by": "owner"})
     assert appeal.state == "guard"
 
 
+def test_a_fix_move_that_names_no_pull_request_cannot_be_merged(appeal: Appeal) -> None:
+    _to_guard(appeal, {"release": "engine-v9"})
+    with pytest.raises(IllegalTransition, match="names no pull request"):
+        appeal.move("owner", "merged", evidence={"prs": [24], "merged_by": "owner"})
+
+
+def test_a_later_fix_move_can_add_a_pull_request_but_never_drop_one(appeal: Appeal) -> None:
+    _to_guard(appeal)
+    appeal.move("agent", "fix", evidence={"engine_pr": f"{PULL}24"})  # back from guard, one PR
+    assert appeal.fix_prs() == [24, 27]
+    appeal.move("agent", "review", evidence={})
+    appeal.move("agent", "guard", evidence={})
+    with pytest.raises(IllegalTransition, match="every one must be merged"):
+        appeal.move("owner", "merged", evidence={"prs": [24], "merged_by": "owner"})
+    appeal.move("agent", "fix", evidence={"follow_up_pr": f"{PULL}25"})
+    assert appeal.fix_prs() == [24, 25, 27]
+
+
+def _merged(appeal: Appeal) -> None:
+    _to_guard(appeal)
+    appeal.move("owner", "merged", evidence=MERGE)
+
+
+def test_confirm_merged_passes_only_while_github_agrees(tmp_path: Path) -> None:
+    merges = dict(GITHUB_MERGES)
+    a = Appeal("A-004", Ledger(tmp_path / "l.jsonl"), people=frozenset({"owner"}),
+               merged_by=merges.get)  # fmt: skip
+    a.open("advocate", {})
+    _merged(a)
+    a.confirm_merged()
+    del merges["27"]  # for example the merge was reverted, or the record was never real
+    with pytest.raises(IllegalTransition, match="#27"):
+        a.confirm_merged()
+
+
+def test_a_hand_written_merged_entry_does_not_unlock_remedies(appeal: Appeal) -> None:
+    # Written straight into the ledger, correctly hashed, by someone who can write the file,
+    # naming a fix that GitHub has not merged: the chain verifies, GitHub does not.
+    _to_guard(appeal, {"engine_pr": f"{PULL}24", "reference_pr": f"{PULL}26"})
+    appeal.ledger.append("owner", "appeal-transition", {
+        "appeal": "A-001", "from": "guard", "to": "merged",
+        "evidence": {"prs": [24, 26], "merged_by": "owner"},
+    })  # fmt: skip
+    assert appeal.state == "merged" and verify(appeal.ledger.path) is None
+    with pytest.raises(IllegalTransition, match="GitHub records None as having merged #26"):
+        appeal.confirm_merged()
+
+
+def test_a_hand_written_merge_by_an_agent_does_not_unlock_remedies(appeal: Appeal) -> None:
+    _to_guard(appeal)
+    appeal.ledger.append("agent", "appeal-transition", {
+        "appeal": "A-001", "from": "guard", "to": "merged", "evidence": MERGE,
+    })  # fmt: skip
+    with pytest.raises(IllegalTransition, match="not made by who merged"):
+        appeal.confirm_merged()
+
+
+def test_a_broken_appeal_ledger_does_not_unlock_remedies(appeal: Appeal) -> None:
+    _merged(appeal)
+    path = appeal.ledger.path
+    lines = path.read_text("utf-8").splitlines(keepends=True)
+    path.write_text("".join(lines[:1] + lines[2:]), "utf-8")  # one move cut out
+    with pytest.raises(IllegalTransition, match="does not verify"):
+        appeal.confirm_merged()
+
+
+def test_a_hand_written_merge_with_malformed_prs_is_refused_not_a_crash(appeal: Appeal) -> None:
+    _to_guard(appeal)
+    appeal.ledger.append("owner", "appeal-transition", {
+        "appeal": "A-001", "from": "guard", "to": "merged",
+        "evidence": {"prs": [24, "27"], "merged_by": "owner"},
+    })  # fmt: skip
+    with pytest.raises(IllegalTransition, match="the fix is"):
+        appeal.confirm_merged()
+
+
+def test_confirm_merged_needs_the_appeal_at_merged(appeal: Appeal) -> None:
+    _to_guard(appeal)
+    with pytest.raises(IllegalTransition, match="not merged"):
+        appeal.confirm_merged()
+
+
 def test_a_remedy_approval_must_be_a_real_comment_by_the_actor(appeal: Appeal) -> None:
-    for state in ["triage", "reproduce", "fix", "review", "guard"]:
-        appeal.move("agent", state, evidence={})
-    appeal.move("owner", "merged", evidence={"pr": 24, "merged_by": "owner"})
+    _merged(appeal)
     appeal.move("agent", "lookback", evidence={})
     appeal.move("agent", "remedy-proposed", evidence={})
     forged = "https://github.com/Prashant-thakur77/recount/issues/40#issuecomment-2"
@@ -146,7 +244,7 @@ def test_an_unreachable_github_refuses_the_move(tmp_path: Path) -> None:
     a.open("advocate", {})
     _to_guard(a)
     with pytest.raises(IllegalTransition, match="could not confirm"):
-        a.move("owner", "merged", evidence={"pr": 24, "merged_by": "owner"})
+        a.move("owner", "merged", evidence=MERGE)
 
 
 @pytest.mark.parametrize(
@@ -155,6 +253,8 @@ def test_an_unreachable_github_refuses_the_move(tmp_path: Path) -> None:
         "https://github.com/someone/else/issues/1#issuecomment-1",
         "https://example.com/Prashant-thakur77/recount/issues/1#issuecomment-1",
         "https://github.com/Prashant-thakur77/recount/issues/1",
+        # a review exists only on a pull request: this shape is refused, not a crash
+        "https://github.com/Prashant-thakur77/recount/issues/1#pullrequestreview-5",
     ],
 )
 def test_approval_urls_outside_this_repository_are_not_looked_up(url: str) -> None:

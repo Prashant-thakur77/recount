@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import re
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -172,7 +173,8 @@ def test_a_failed_run_keeps_the_previous_evidence(
 
     previous = tmp_path / "A-001"
     previous.mkdir()
-    (previous / "lookback.json").write_text("old", encoding="utf-8")
+    old = '{"stage": "preview", "note": "old"}'
+    (previous / "lookback.json").write_text(old, encoding="utf-8")
 
     def failing(args: Any, appeal: Any, out: Path) -> int:
         (out / "lookback.json").write_text("partial", encoding="utf-8")
@@ -182,8 +184,9 @@ def test_a_failed_run_keeps_the_previous_evidence(
     argv = ["--appeal", "A-001", "--seed", "1", "--as-of", "2024-10-15",
             "--releases", "r1", "--fixed", "r1", "--out", str(tmp_path), "--preview"]  # fmt: skip
     assert run_module.main(argv) == 1
-    assert (previous / "lookback.json").read_text(encoding="utf-8") == "old"
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["A-001"]  # no staging left behind
+    assert (previous / "lookback.json").read_text(encoding="utf-8") == old
+    left = sorted(p.name for p in tmp_path.iterdir() if not p.name.endswith(".lock"))
+    assert left == ["A-001"]  # no staging left behind
 
 
 def test_a_successful_run_replaces_the_previous_evidence(
@@ -193,6 +196,7 @@ def test_a_successful_run_replaces_the_previous_evidence(
 
     (tmp_path / "A-001").mkdir()
     (tmp_path / "A-001" / "stale.txt").write_text("old", encoding="utf-8")
+    (tmp_path / "A-001" / "lookback.json").write_text('{"stage": "preview"}', encoding="utf-8")
 
     def succeeding(args: Any, appeal: Any, out: Path) -> int:
         (out / "lookback.json").write_text("new", encoding="utf-8")
@@ -326,6 +330,9 @@ def test_a_sample_run_writes_disagreements_and_hashes_its_review_files(tmp_path:
     assert summary["windows"]["appellant"]["rule"] == "REG-273.17-a-1"
     assert summary["appellant"]["remedy_rows"] == 7
     assert verify(run / "ledger.jsonl") is None
+    # A preview proposes nothing, and its ledger says so for every row.
+    actions = Counter(json.loads(line)["action"] for line in (run / "ledger.jsonl").open("rb"))
+    assert actions["remedy-preview"] == summary["remedy_rows"] and actions["remedy-proposed"] == 0
 
 
 def test_records_name_the_facts_a_release_did_not_evaluate() -> None:
@@ -358,6 +365,10 @@ def test_a_higher_amount_only_if_verified_goes_to_a_person(
     assert needs_verification(issued, fixed) is expected
 
 
+FIX_PRS = {"engine_pr": "https://github.com/Prashant-thakur77/recount/pull/1",
+           "reference_pr": "https://github.com/Prashant-thakur77/recount/pull/2"}  # fmt: skip
+
+
 def _appeal_at(path: Path, state: str) -> None:
     from lookback.ledger import Ledger
     from lookback.state_machine import Appeal
@@ -365,12 +376,31 @@ def _appeal_at(path: Path, state: str) -> None:
     appeal = Appeal("A-001", Ledger(path), people=frozenset({"owner"}),
                     merged_by=lambda pr: "owner")  # fmt: skip
     appeal.open("advocate", {})
-    for step in ["triage", "reproduce", "fix", "review", "guard", "merged"]:
-        merge = {"pr": 1, "merged_by": "owner"}
+    steps = ["triage", "reproduce", "fix", "review", "guard", "merged", "lookback",
+             "remedy-proposed"]  # fmt: skip
+    evidence: dict[str, dict[str, Any]] = {
+        "fix": FIX_PRS, "merged": {"prs": [1, 2], "merged_by": "owner"},
+    }  # fmt: skip
+    for step in steps:
         appeal.move("owner" if step == "merged" else "agent", step,
-                    evidence=merge if step == "merged" else {})  # fmt: skip
+                    evidence=evidence.get(step, {}))  # fmt: skip
         if step == state:
             return
+
+
+@pytest.fixture
+def github(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """GitHub's answer to "who merged this pull request", as the run asks it."""
+    from lookback import state_machine
+
+    merges = {"1": "owner", "2": "owner"}
+    monkeypatch.setattr(state_machine, "github_merged_by", merges.get)
+    return merges
+
+
+def _argv(tmp_path: Path, *extra: str) -> list[str]:
+    return ["--appeal", "A-001", "--seed", "1", "--as-of", "2024-10-15", "--releases", "r1",
+            "--fixed", "r1", "--out", str(tmp_path / "runs"), *extra]  # fmt: skip
 
 
 @pytest.mark.parametrize("ledger_state", [None, "guard"])
@@ -386,36 +416,107 @@ def test_remedies_are_not_proposed_before_a_person_merges(
         return 0
 
     monkeypatch.setattr(run_module, "_run", record)
-    argv = ["--appeal", "A-001", "--seed", "1", "--as-of", "2024-10-15",
-            "--releases", "r1", "--fixed", "r1", "--out", str(tmp_path / "runs")]  # fmt: skip
+    argv = _argv(tmp_path)
     if ledger_state:
         _appeal_at(tmp_path / "appeal.jsonl", ledger_state)
         argv += ["--appeal-ledger", str(tmp_path / "appeal.jsonl")]
     assert run_module.main(argv) == 1 and ran == []
 
 
-def test_a_merged_appeal_gets_its_lookback_and_remedy_proposed_moves(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def _fake_run(args: Any, appeal: Any, out: Path) -> int:
     import json
 
+    summary = {"ledger_head": {"seq": 9, "hash": "h"}, "remedy_rows": 8,
+               "remedy_total_cents": 48000, "remedies_csv_sha256": "c",
+               "stage": "preview" if args.preview else "proposed"}  # fmt: skip
+    (out / "lookback.json").write_text(json.dumps(summary), "utf-8")
+    return 0
+
+
+def test_a_merged_appeal_gets_its_lookback_and_remedy_proposed_moves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, github: dict[str, str]
+) -> None:
     from lookback import run as run_module
     from lookback.ledger import Ledger, verify
     from lookback.state_machine import Appeal
 
-    def fake_run(args: Any, appeal: Any, out: Path) -> int:
-        summary = {"ledger_head": {"seq": 9, "hash": "h"}, "remedy_rows": 8,
-                   "remedy_total_cents": 48000, "remedies_csv_sha256": "c"}  # fmt: skip
-        (out / "lookback.json").write_text(json.dumps(summary), "utf-8")
-        return 0
-
-    monkeypatch.setattr(run_module, "_run", fake_run)
+    monkeypatch.setattr(run_module, "_run", _fake_run)
     ledger = tmp_path / "appeal.jsonl"
     _appeal_at(ledger, "merged")
-    argv = ["--appeal", "A-001", "--seed", "1", "--as-of", "2024-10-15", "--releases", "r1",
-            "--fixed", "r1", "--out", str(tmp_path / "runs"),
-            "--appeal-ledger", str(ledger)]  # fmt: skip
-    assert run_module.main(argv) == 0
+    assert run_module.main(_argv(tmp_path, "--appeal-ledger", str(ledger))) == 0
     assert Appeal("A-001", Ledger(ledger)).state == "remedy-proposed"
     assert Ledger(ledger).entries()[-1]["payload"]["evidence"]["remedy_total_cents"] == 48000
     assert verify(ledger) is None
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        ({"2": None}, "GitHub records None as having merged #2"),  # half the fix is merged
+        ({"2": "someone-else"}, "GitHub records 'someone-else'"),
+    ],
+)
+def test_a_merge_github_no_longer_confirms_proposes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, github: dict[str, Any],
+    capsys: pytest.CaptureFixture[str], change: dict[str, Any], why: str,
+) -> None:  # fmt: skip
+    from lookback import run as run_module
+
+    monkeypatch.setattr(run_module, "_run", _fake_run)
+    ledger = tmp_path / "appeal.jsonl"
+    _appeal_at(ledger, "merged")
+    github.update(change)
+    assert run_module.main(_argv(tmp_path, "--appeal-ledger", str(ledger))) == 1
+    assert why in capsys.readouterr().out
+    assert not (tmp_path / "runs" / "A-001").exists()
+
+
+def test_a_tampered_appeal_ledger_proposes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, github: dict[str, str]
+) -> None:
+    from lookback import run as run_module
+
+    monkeypatch.setattr(run_module, "_run", _fake_run)
+    ledger = tmp_path / "appeal.jsonl"
+    _appeal_at(ledger, "merged")
+    lines = ledger.read_text("utf-8").splitlines(keepends=True)
+    ledger.write_text("".join(lines[:2] + lines[3:]), "utf-8")
+    assert run_module.main(_argv(tmp_path, "--appeal-ledger", str(ledger))) == 1
+
+
+@pytest.mark.parametrize("state", ["lookback", "remedy-proposed"])
+def test_a_preview_never_runs_after_the_appeal_has_a_proposal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, state: str
+) -> None:
+    from lookback import run as run_module
+
+    monkeypatch.setattr(run_module, "_run", _fake_run)
+    ledger = tmp_path / "appeal.jsonl"
+    _appeal_at(ledger, state)
+    assert run_module.main(_argv(tmp_path, "--appeal-ledger", str(ledger), "--preview")) == 1
+
+
+@pytest.mark.parametrize(
+    ("published", "allowed"),
+    [
+        ('{"stage": "preview"}', True),
+        ('{"stage": "proposed"}', False),
+        ('{"remedy_rows": 1}', False),  # a run from before the stage field: a real one
+        ("not json", False),  # unreadable: a person looks at it
+        (None, False),  # a folder with no summary
+    ],
+)
+def test_a_preview_never_replaces_a_proposed_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, published: str | None, allowed: bool
+) -> None:
+    from lookback import run as run_module
+
+    monkeypatch.setattr(run_module, "_run", _fake_run)
+    final = tmp_path / "runs" / "A-001"
+    final.mkdir(parents=True)
+    if published is not None:
+        (final / "lookback.json").write_text(published, "utf-8")
+    assert run_module.main(_argv(tmp_path, "--preview")) == (0 if allowed else 1)
+    summary = final / "lookback.json"
+    now = summary.read_text("utf-8") if summary.exists() else None
+    assert (now != published) is allowed  # replaced by the new preview only when allowed
