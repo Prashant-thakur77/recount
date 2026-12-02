@@ -31,7 +31,7 @@ Every change starts as a GitHub Issue with numbered acceptance criteria and goes
 
 ## Factory runner
 
-`factory/runner.py` works open issues labelled `ready-for-agent`, one at a time, oldest first. It takes only issues opened by a trusted author whose title starts with a ticket id (for example `T-041 Add the COLA watcher`), and skips issues labelled `agent-working` or `needs-human` or that already have an open pull request (one from a `t/<issue>-` branch, or one that closes the issue). It labels the issue `agent-working`, creates a worktree on a branch `t/<issue>-<slug>`, runs the coding agent there with a prompt from `factory/prompts/`, and counts the run as done only when a pull request is open. After two failed runs it labels the issue `needs-human` and comments the blocker. It never merges: the maintainer does.
+`factory/runner.py` works open issues labelled `ready-for-agent`, one at a time, oldest first. It takes only issues opened by a trusted author, labels the issue `agent-working`, creates a worktree on a branch `t/<issue>-<slug>`, runs the coding agent there with a prompt from `factory/prompts/`, and counts the run as done only when a pull request is open. After two failed runs it labels the issue `needs-human` and comments the blocker. It never merges: the maintainer does.
 
 ```bash
 make runner-dry   # print what one poll would do; changes nothing
