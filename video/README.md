@@ -9,16 +9,17 @@ The film is built from code and data, so a changed line or a new screen is a rer
 | Screens | `capture.mjs`, `shots_site.json`, `shots_gh.json` | Scripted captures of the live site and of the repository's real issues, CI runs and pull requests (with Qodo's reviews). |
 | Picture | `make_film.py` → `film/film.json`, `film/` (Remotion) | The whole film as data; the decision text, the appeal ledger, the golden households and the captures are read from the repository. |
 | Sound | `music.py`, `sfx.py` | The score and the effects, composed and synthesised in numpy. No samples. |
-| Build | `build.sh` | Voice timeline, render, mix (−14 LUFS), burned captions, a 720p copy and the QA report, from the voice takes onward. |
+| Build | `build.sh` | Voice takes, captures, voice timeline, render, mix (−14 LUFS), burned captions, a 720p copy and the QA report on both copies. |
 
 Run once:
 
 ```bash
 cd video && npm install && (cd film && npm ci)
-node capture.mjs shots_site.json && node capture.mjs shots_gh.json
 # the narrators' reference clips (refs/girl.wav, refs/boy.wav) are not committed; supply your own two voices
-~/.venvs/tts/bin/python tools/tts_takes.py narration.json --seeds 3 --out work/voice/takes
-bash build.sh        # out/recount.mp4, out/recount-720p.mp4, out/recount.srt
+bash build.sh        # takes, captures, film: out/recount.mp4, out/recount-720p.mp4, out/recount.srt
 ```
+
+`build.sh` makes every voice take whose words changed (`takes_check.py`) and records any missing screen capture
+(`RECAPTURE=1` records them all again). Pinned eval results on other branches are fetched by commit when absent.
 
 Labels on screen say what each picture is: the live site, a constructed appeal, a preview on simulated history, an illustration.

@@ -63,6 +63,10 @@ def money(cents: int) -> str:
 
 # ---- sources ----
 appeal_md = (ROOT / "data" / "appeals" / "A-001.md").read_text("utf-8")
+# the opening shows this file's prose, so the whole file must match the one the registry read at its commit
+assert hashlib.sha256(appeal_md.encode()).hexdigest() == F["appeal_sha256"], (
+    "figures.json is stale against A-001.md"
+)
 appeal = yaml.safe_load(appeal_md.split("```yaml")[1].split("```")[0])
 facts = re.findall(r"^\d\. (.+)$", appeal_md, re.M)
 order = re.search(r"## Order\n\n(.+)", appeal_md)

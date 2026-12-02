@@ -25,10 +25,10 @@ OUT = HERE / "figures.json"
 # Where each eval result is committed (branch of its pull request), read at that branch's head.
 SOURCES = {
     "e1": ("HEAD", "evals/results/e1.json"),
-    # pinned: the commits these results were read at, on their pull requests' branches
-    "e2": ("bb813f1f0fc4", "evals/results/e2.json"),
-    "e3": ("fd4bd1f3cf0d", "evals/results/e3.json"),
-    "e6": ("c8f93468c2f2", "evals/results/e6.json"),
+    # pinned: the commits these results were read at, on their pull requests' branches (fetched if absent)
+    "e2": ("bb813f1f0fc45322ca64d35b68e2464329d53ea2", "evals/results/e2.json"),
+    "e3": ("fd4bd1f3cf0d1d342319d05a43608bfca7dc61ec", "evals/results/e3.json"),
+    "e6": ("c8f93468c2f2eaa591a0de9a26a820bb19af38c4", "evals/results/e6.json"),
     "a001": ("HEAD", "evidence/runs/A-001/lookback.json"),
     "a022": ("HEAD", "evidence/runs/A-022/lookback.json"),
     "negative": ("HEAD", "evals/NEGATIVE_RESULTS.md"),
@@ -51,6 +51,12 @@ def read(key: str) -> tuple[str, str, str]:
     if ref == "HEAD":
         commit = git("log", "-1", "--format=%h", "--abbrev=12", ref, "--", path).strip()
     else:
+        have = subprocess.run(
+            ["git", "cat-file", "-e", f"{ref}^{{commit}}"], cwd=ROOT, capture_output=True
+        )
+        if have.returncode:
+            # a fresh clone may lack another pull request's branch: fetch exactly the pinned commit
+            git("fetch", "--quiet", "--no-tags", "origin", ref)
         commit = git("rev-parse", "--short=12", ref).strip()
     return git("show", f"{commit}:{path}"), path, commit
 
@@ -189,6 +195,12 @@ def build() -> dict[str, Any]:
         m = re.search(rf"^{key}: (\d+)$", appeal, re.M)
         assert m, key
         put(f"a001_{key}", int(m.group(1)), "appeal", key)
+    put(
+        "appeal_sha256",
+        hashlib.sha256(appeal.encode()).hexdigest(),
+        "appeal",
+        "file sha256 (finding and order shown in the opening scene)",
+    )
     put("restore_months", restoration["months"]["value"], "restoration", "months.value")
     put("restore_rule", restoration["months"]["excerpt_id"], "restoration", "months.excerpt_id")
     put("restore_quote", restoration["months"]["quote"], "restoration", "months.quote")

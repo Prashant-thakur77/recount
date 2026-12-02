@@ -15,8 +15,23 @@
 | action_required: on-screen counts skip the registry check | **Fixed.** Every count is read from the registry (adverse actions, disagreements, bug classes run, the appeal's issued and correct amounts); the golden file's sha256 is in the registry and `make_film.py` checks it. |
 | action_required: unrelated commits make the figure check fail | **Fixed.** Each source records the commit that last changed it, and the eval results on other pull-request branches are pinned to the commits they were read at, so a merge or an advancing branch no longer changes the film. |
 | action_required: the documented install stops before rendering (no lockfile) | Not valid: `video/film/package-lock.json` is committed; the review was run with lockfiles excluded. |
-| action_required: caption burning stops at a missing font | **Fixed.** `build.sh` fetches IBM Plex Sans (SIL OFL 1.1) when it is absent. |
+| action_required: caption burning stops at a missing font | **Fixed.** `build.sh` fetches the caption font when it is absent. |
 | remediation: the film cannot rebuild from the repository alone | **Partly fixed.** `build.sh` now says exactly what is missing and how to make it. The narrators' reference clips are deliberately not committed (`video/refs/`), so the voice takes need two reference voices supplied by whoever rebuilds; this is stated in `video/README.md`. |
 | remediation: a failed navigation can become film footage | **Fixed.** `capture.mjs` stops the shot when a page does not load or answers with an error status. |
 | remediation: one pull-request shot ends mid-scene | **Fixed.** The PR #71 shot was recaptured with a longer hold, the reliability shot too, and `make_film.py` now fails the build when any capture is shorter than its scene. |
 | remediation: failed contact sheets still pass QA | **Fixed.** QA fails when the contact sheet was not written. |
+
+## Qodo PR review of cd2ea90 (PR #75, 10 open findings)
+
+| Finding | Outcome |
+|---|---|
+| action_required: updated figures can leave old words spoken | **Fixed.** `video/takes_check.py` lists every line whose chosen take was not made from its current words (take names hash the spoken text); `build.sh` remakes those takes and stops if any is still stale. Tested in `tests/video/test_takes_check.py`. |
+| remediation: the build needs assets the script does not make | **Fixed, one input left.** `build.sh` now makes the voice takes and records missing screen captures itself (`RECAPTURE=1` records them all). The narrators' two reference clips stay uncommitted by the owner's choice; the script stops with a clear message when they are absent. |
+| remediation: font attribution table in the repository | **Fixed.** `video/LICENSES.md` removed. The fonts load from Google Fonts at render time and are not committed. |
+| remediation: edited appeal prose escapes source checks | **Fixed.** The registry records the sha256 of `data/appeals/A-001.md` at its commit, and `make_film.py` refuses to build when the working file differs. |
+| remediation: a failed capture can reuse old footage | **Fixed.** `capture.mjs` removes a shot's earlier recording before recording it and exits non-zero when a shot fails; `build.sh` checks each listed shot. |
+| remediation: the film build fails on a fresh clone | **Fixed.** The pinned eval commits are full SHAs and `figures.py` fetches a pinned commit when it is absent. Checked in a fresh single-branch clone: `figures.json is current (41 figures)`. |
+| remediation: the 720p copy bypasses quality checks | **Fixed.** `build.sh` runs `qa_video.py` on the 720p copy too (−14.1 LUFS, −1.4 dBTP, no failures). |
+| remediation: a black scene still passes QA | **Fixed.** Interior black is a failure. Both current copies pass. |
+| informational: QA passes a master that misses −14 LUFS | Left for the maintainer (Low). The current master measures −14.0 LUFS. |
+| informational: a failed voice-take conversion goes unnoticed | Left for the maintainer (Low). `takes_check.py` now also reports a missing take file. |

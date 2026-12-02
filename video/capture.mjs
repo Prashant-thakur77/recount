@@ -87,6 +87,8 @@ const browser = await chromium.launch({ headless: !process.argv.includes("--head
 
 for (const shot of cfg.shots) {
   if (only && !only.includes(shot.id)) continue;
+  // an earlier recording of this shot must never stand in for a failed one: remove it before recording
+  for (const old of [`${shot.id}.mp4`, `${shot.id}.events.json`]) fs.rmSync(path.join(OUT, old), { force: true });
   // dpr lets a 1536x864 desktop layout fill exactly 1920x1080 ("viewport": [1920,1080], "dpr": 1.25)
   const dpr = cfg.dpr || 1;
   const ctx = await browser.newContext({ viewport: { width: Math.round(W / dpr), height: Math.round(H / dpr) }, deviceScaleFactor: dpr,
@@ -195,7 +197,7 @@ for (const shot of cfg.shots) {
   await cdp.send("Page.stopScreencast").catch(() => {});
   await ctx.close();
 
-  if (!frames.length) { console.error(`${shot.id}: no frames captured`); continue; }
+  if (!frames.length) { console.error(`${shot.id}: no frames captured`); process.exitCode = 1; continue; }
   frames.sort((a, b) => a.t - b.t); // at high rates frames can arrive out of order
   // frames arrive only on repaint: hold each until the next, then resample to 30 fps CFR
   const end = Date.now() / 1000;
@@ -214,7 +216,7 @@ for (const shot of cfg.shots) {
     execFileSync("ffmpeg", ["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", list,
       "-vf", `fps=30,scale=${W}:${H}:flags=lanczos:in_color_matrix=bt601:out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709`,
       "-c:v", "libx264", "-crf", "16", "-preset", "veryfast", "-movflags", "+faststart", tmp]);
-  } catch (e) { console.error(`${shot.id}: encode failed, frames kept in ${dir}`); continue; }
+  } catch (e) { console.error(`${shot.id}: encode failed, frames kept in ${dir}`); process.exitCode = 1; continue; }
   fs.renameSync(tmp, out);
   for (const e of events) {
     e.t = +(e.t - lead).toFixed(3);

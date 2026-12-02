@@ -64,7 +64,7 @@ def main():
              "-an", "-f", "null", "-"]).stderr
     for s, e in re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", vf):
         if float(s) > 0.2 and float(e) < D - 0.5:
-            warns.append(f"black {float(s):.1f}-{float(e):.1f}s")
+            fails.append(f"black {float(s):.1f}-{float(e):.1f}s inside the film")
     for s in re.findall(r"freeze_start: ([\d.]+)", vf):
         warns.append(f"static picture from {float(s):.1f}s (2.5 s+ with no motion: add a drift, a push or a cut)")
 

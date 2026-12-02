@@ -101,6 +101,12 @@
   "value": "preview",
   "where": "stage"
  },
+ "appeal_sha256": {
+  "at": "b084e22669d6",
+  "source": "data/appeals/A-001.md",
+  "value": "837ffab99fc7f06d7bccd091f4bcb5922ef2952c9162dfc76bb4aac1cd535045",
+  "where": "file sha256 (finding and order shown in the opening scene)"
+ },
  "e1_compared": {
   "at": "b93bae9a2575",
   "source": "evals/results/e1.json",
