@@ -42,3 +42,13 @@ The latest review of the head was skipped by Qodo; these findings come from its 
 | Disputed rows get no human-review output | DISAGREE rows go to `disagreements.json` with both engines' answers and the issuance entry they point to. The caseworker queue lists them (PR #44) |
 
 Full run after these fixes (`make lookback`): the same totals as before (531,379 determinations; the appellant gets 7 rows and $7; 4,203 other households get 30,526 rows and $30,526; 72 inconclusive; 0 disagreements, 0 over-paid, 0 adverse actions, 0 envelope refusals). Ledger: 61,140 entries, chain intact, published anchor found. The review-file hashes match.
+
+## PR review round 2 (Qodo, PR #38)
+
+| Finding | Fix |
+|---|---|
+| An agent can record a human merge under a listed name | A caller's word is no longer enough. A move to `merged` asks GitHub who merged the PR (`merged_by.login`). A move to `closed` needs an approval URL, a comment or review in this repository, whose author GitHub reports. Both must equal the actor. If GitHub can't be reached, the move is refused. Tests cover a forged name, an unmerged PR, a forged approval, an offline GitHub, and URLs outside this repository. Against live GitHub, the author of a real comment on PR #24 resolved correctly, and #24 correctly reports as not merged |
+
+## Qodo PR review of `2984cbf`: "Unrelated comments can close an appeal" (action_required)
+
+Valid, and fixed further up the same stack rather than here, because the fix needs the appeal's own issue and fix pull requests, which the appeal ledger records only from T-038 on: in PR #71, `merged` must name every pull request the `fix` move recorded and GitHub must confirm the same person merged each one (`76edb9b`), and `closed` needs a comment or approving review by that person on the appeal's issue or a fix pull request, with the line `approve remedies <sha256> proposal <ledger hash>` naming exactly the proposal it approves (`b1b18f6`, `ce137f8`). Merging this pull request alone leaves the weaker check; the stack merged in order closes it.
