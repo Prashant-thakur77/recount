@@ -98,6 +98,8 @@ def _shape_error(summary: dict[str, Any]) -> str | None:
                 return f"{section}.{name} is not an integer"
     if not all(isinstance(month, str) for month in summary["window"]):
         return "window is not a list of months"
+    if not isinstance(summary["ledger_head"].get("hash"), str):
+        return "ledger_head.hash is not a string"
     return None
 
 

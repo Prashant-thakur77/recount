@@ -57,11 +57,11 @@ export function AppealPicker(props: { appeals: string[]; appeal: string; onChang
   );
 }
 
-export function IntegrityNote({ checks, sameRun = true }: { checks: Checks; sameRun?: boolean }) {
+export function IntegrityNote({ checks, households = "" }: { checks: Checks; households?: string }) {
   const reasons = [
     checks.remedies_csv_sha256 ? "" : "the remedies file hash differs",
     checks.totals_equal_summary ? "" : "recomputed totals differ",
-    sameRun ? "" : "the summary and the households come from different versions of the run; reload the page",
+    households,
   ].filter(Boolean);
   if (reasons.length === 0) {
     return (
@@ -143,6 +143,12 @@ export function WhoElse() {
             checks.totals_equal_summary && page.checks.totals_equal_summary && !page.error,
         }
       : checks;
+  // Without a household answer from the same run, nothing below is certified.
+  const householdProblem = pageError
+    ? "the households could not be loaded"
+    : page && page.run !== run
+      ? "the summary and the households come from different versions of the run; reload the page"
+      : "";
   return (
     <section className="panel page" aria-labelledby={heading}>
       <h1 id={heading}>Who else did the same bug under-pay?</h1>
@@ -154,14 +160,14 @@ export function WhoElse() {
       ) : null}
       {!summary && !failure ? <p className="empty">Loading the published lookback…</p> : null}
       {summary && combined ? (
-        <Overview summary={summary} checks={combined} sameRun={!page || page.run === run} />
+        <Overview summary={summary} checks={combined} households={householdProblem} />
       ) : null}
       {page ? <HouseholdTable page={page} onPage={setOffset} /> : null}
     </section>
   );
 }
 
-function Overview({ summary, checks, sameRun }: { summary: LookbackSummary; checks: Checks; sameRun: boolean }) {
+function Overview({ summary, checks, households }: { summary: LookbackSummary; checks: Checks; households: string }) {
   const window = [...summary.window].sort();
   const firstMonth = window[0] ?? "";
   const lastMonth = window[window.length - 1] ?? "";
@@ -180,7 +186,7 @@ function Overview({ summary, checks, sameRun }: { summary: LookbackSummary; chec
         This run's timeline is {summary.timeline}. The households come from USDA's public QC FY2024 sample; the appeal
         is constructed. Remedies are proposals for a person to approve.
       </p>
-      <IntegrityNote checks={checks} sameRun={sameRun} />
+      <IntegrityNote checks={checks} households={households} />
       <dl className="tiles">
         <div className="tile tile-accent">
           <dt>Other households under-paid</dt>
