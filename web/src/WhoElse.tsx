@@ -159,6 +159,8 @@ function Overview({ summary, checks }: { summary: LookbackSummary; checks: Check
   const lastMonth = window[window.length - 1] ?? "";
   const others = summary.other_households;
   const inconclusive = summary.classes.INCONCLUSIVE ?? 0;
+  const toVerify = summary.verification_queue_rows ?? 0;
+  const preview = summary.stage === "preview";
   return (
     <>
       <p className="lede">
@@ -186,7 +188,7 @@ function Overview({ summary, checks }: { summary: LookbackSummary; checks: Check
           <dd data-testid="other-households">{count(others.households_underpaid ?? 0)}</dd>
         </div>
         <div className="tile tile-accent">
-          <dt>Proposed for them</dt>
+          <dt>{preview ? "Would be proposed for them (preview)" : "Proposed for them"}</dt>
           <dd data-testid="other-total">{formatCents(others.remedy_total_cents)}</dd>
           <p className="tile-note">{count(others.remedy_rows)} household-months</p>
         </div>
@@ -206,9 +208,10 @@ function Overview({ summary, checks }: { summary: LookbackSummary; checks: Check
         </div>
         <div className="tile">
           <dt>Sent to a person</dt>
-          <dd data-testid="queued">{count(summary.caseworker_queue_rows + inconclusive)}</dd>
+          <dd data-testid="queued">{count(summary.caseworker_queue_rows + inconclusive + toVerify)}</dd>
           <p className="tile-note">
-            {count(summary.caseworker_queue_rows)} over-paid, {count(inconclusive)} inconclusive.{" "}
+            {count(summary.caseworker_queue_rows)} over-paid, {count(inconclusive)} inconclusive, {count(toVerify)} to
+            verify.{" "}
             <a href="#/caseworker">Caseworker queue</a>
           </p>
         </div>

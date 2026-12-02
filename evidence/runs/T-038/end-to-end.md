@@ -18,20 +18,20 @@ A homeless household's verified shelter costs of $600 were ignored, and $212 a m
 | guard | green CI run 46765945141; a person must merge |
 | (refused) | an agent's attempt to move the appeal to `merged` was refused, and the refusal is ledgered |
 
-`merged` is recorded only once a person merges #60 and #63 and GitHub confirms who merged (`lookback/state_machine.py`). After that come `lookback` and `remedy-proposed`, each pointing at the run below.
+`merged` is recorded only once a person has merged **both** #60 and #63 (every pull request the `fix` move names) and GitHub confirms that person merged each one (`lookback/state_machine.py`). After that come `lookback` and `remedy-proposed`, each pointing at the run below.
 
 ## The lookback (`evidence/runs/A-022/lookback.json`)
 
-`python -m lookback.run --appeal A-022 --seed 20240930 --as-of 2024-10-15 --releases engine-v0.2.0 engine-v0.3.0 --fixed engine-v0.3.0 --appeal-ledger evidence/appeals/A-022/appeal-ledger.jsonl --preview`
+`make lookback APPEAL=A-022 RELEASES="engine-v0.2.0 engine-v0.3.0" FIXED=engine-v0.3.0` (which passes `--preview` and the appeal ledger)
 
-**This is a preview.** The appeal is at `guard`, because #60 and #63 are not merged yet, and the lookback refuses to propose remedies for an appeal that is not at `merged`. A preview run is labelled `"stage": "preview"` in `lookback.json`, and the Who else page shows it as a preview. Once a person merges, the same command without `--preview` records the appeal's `lookback` and `remedy-proposed` moves, pointing at the run.
+**This is a preview.** The appeal is at `guard`, because #60 and #63 are not merged yet, and the lookback refuses to propose remedies for an appeal that is not at `merged`. A preview run is labelled `"stage": "preview"` in `lookback.json`, its ledger rows say `remedy-preview` (not `remedy-proposed`), and the Who else page shows it as a preview. Once a person merges, `make lookback-proposed` with the same variables runs it for real: it first re-verifies the appeal ledger's chain and asks GitHub again who merged each fix pull request, then records the appeal's `lookback` and `remedy-proposed` moves, pointing at the run. A preview can never replace a proposed run.
 
 - Bisect: `engine-v0.2.0` issues the appealed $212; `engine-v0.3.0` gives the ordered $272.
 - Windows: the appellant's window is anchored on the fair-hearing request of 2024-09-03 and counted from the date (REG-273.17-a-1). Every other household's window is anchored on discovery, 2024-10-15, and counted by month (REG-273.17-b).
 - Replayed: 531,380 monthly determinations for 44,282 households. 531,300 were unchanged, 72 inconclusive and 8 under-paid.
 - Remedies in the preview: the appellant would get 8 months × $60 = $480. Each remedy row points to its issuance entry, and the reference engine gives the same $272 every month.
 - Other households found: **0**. Households paid more only if a person verifies their costs (the new verification list): **0**. 0 over-paid, 0 disagreements, 0 adverse actions, 0 envelope refusals.
-- Ledger: 90 entries, chain intact, published anchor `8c54cf68…` found. The review files match their recorded hashes.
+- Ledger: 90 entries, chain intact, published anchor `71304b24…` found. The review files match their recorded hashes.
 
 ## Why no other household was found, and what that does not show
 
@@ -43,3 +43,19 @@ Local Qodo review, loop 1: 2 findings.
 
 - **Appeal stalls before remedy-proposed: fixed.** A lookback now either runs for an appeal whose own ledger says `merged` (the state machine records that only after GitHub confirms who merged) and then records `lookback` and `remedy-proposed`, or runs with an explicit `--preview` that is labelled as one in `lookback.json` and on the page. Tests cover the refusals and the merged path. A-001 was rerun as a preview too: its fix (T-012) is not merged either. Its numbers are unchanged.
 - **Auditors cannot verify the new run: not valid.** `ledger.jsonl.gz` and `history-A-022.jsonl.gz` are committed; the review was not given the two compressed files.
+
+## Qodo PR review of `26e8c6e` (9 findings)
+
+| Finding | Outcome |
+|---|---|
+| action_required: a preview can replace an approved run | **Fixed.** A preview is refused when the appeal is at `lookback`, `remedy-proposed` or `closed`, or when the published run is not itself a preview (a run with no stage field, an unreadable summary or a folder without one counts as proposed). Tests: `test_a_preview_never_runs_after_the_appeal_has_a_proposal`, `test_a_preview_never_replaces_a_proposed_run`. |
+| Review totals omit verification cases | **Fixed.** "Sent to a person" adds `verification_queue_rows`; the e2e test checks the tile against `lookback.json`. |
+| A hand-edited appeal ledger unlocks real remedies | **Fixed.** Before a real run, `Appeal.confirm_merged()` re-verifies the appeal ledger's hash chain and head, checks the `merged` move was made by the person it names (not an agent) and names exactly the fix pull requests, and asks GitHub again who merged each one. A correctly hashed line written by hand does not pass, because GitHub does not record that merge. Tests: `test_a_hand_written_merged_entry_does_not_unlock_remedies`, `test_a_hand_written_merge_by_an_agent_does_not_unlock_remedies`, `test_a_broken_appeal_ledger_does_not_unlock_remedies`, `test_a_merge_github_no_longer_confirms_proposes_nothing`, `test_a_tampered_appeal_ledger_proposes_nothing`. |
+| The merge gate passes with only one of the two fix PRs merged | **Fixed.** The `merged` move now takes `prs`, which must equal every pull request the latest `fix` move names (#60 and #63 for A-022), and GitHub must confirm the actor merged each. A fix move that names no pull request cannot be merged. Tests in `tests/lookback/test_state_machine.py`. |
+| Malformed approval links crash appeals | **Fixed.** A review anchor is accepted only on a `/pull/` path; the pull request number comes from the match. An `/issues/…#pullrequestreview-…` link is refused without a lookup. |
+| A-022 stops at guard, so no remedy is proposed yet | **Correct, and by design.** Only a person can merge #60 and #63; until then the run is a labelled preview. After the merge: record `Appeal.move("<login>", "merged", evidence={"prs": [60, 63], "merged_by": "<login>"})`, then `make lookback-proposed APPEAL=A-022 RELEASES="engine-v0.2.0 engine-v0.3.0" FIXED=engine-v0.3.0`. |
+| informational: the make target can never record a real lookback | **Fixed.** `make lookback-proposed` (above); `make lookback` takes `RELEASES` and `FIXED` and passes the appeal ledger when one exists. |
+| informational: a run can be published as proposed with no appeal record | **Partly fixed.** The state check, the run, the publish and both appeal moves now happen under one per-appeal lock, so two runs cannot both pass the gate. A failure between the publish and the moves is still possible (for example a full disk); it leaves a published run the appeal ledger does not cite, which a person sees because the appeal is not at `remedy-proposed`. Left for the maintainer. |
+| informational: preview runs still ledger remedy proposals | **Fixed.** Preview rows are ledgered as `remedy-preview`; the tile reads "Would be proposed for them (preview)". Both lookbacks were rerun: the numbers are unchanged; the new anchors are A-001 `8f84748b…` (61,140 entries) and A-022 `71304b24…` (90 entries). |
+
+Local Qodo review of these fixes, loop 1 (2 new findings, both fixed): a later `fix` move could shrink the set of pull requests to merge, so `fix_prs()` is now the union of every `fix` move (it can grow, never shrink; test `test_a_later_fix_move_can_add_a_pull_request_but_never_drop_one`); and a `prs` list with a non-integer crashed the move or the gate, so it is now refused and ledgered (tests with `[24, "27"]` and `[24, True]`, and `test_a_hand_written_merge_with_malformed_prs_is_refused_not_a_crash`). The two findings it carried over were the earlier stale ones: the old wording of line 21, and the compressed ledger, which is committed but excluded from the review.

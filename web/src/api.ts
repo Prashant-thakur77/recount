@@ -104,6 +104,7 @@ export interface LookbackSummary {
   appellant: LookbackTotals;
   other_households: LookbackTotals;
   caseworker_queue_rows: number;
+  verification_queue_rows?: number;
   adverse_actions: number;
   envelope_refusals: number;
   ledger_head: { seq: number; hash: string };

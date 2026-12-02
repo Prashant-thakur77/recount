@@ -24,6 +24,10 @@ test("Who else: the totals equal lookback.json", async ({ page }) => {
   await expect(page.getByTestId("appellant-total")).toHaveText(dollars(summary.appellant.remedy_total_cents));
   await expect(page.getByTestId("adverse")).toHaveText("0");
   await expect(page.getByTestId("refusals")).toHaveText(String(summary.envelope_refusals));
+  // Everything sent to a person: over-paid, inconclusive and costs to verify.
+  const queued =
+    summary.caseworker_queue_rows + (summary.classes.INCONCLUSIVE ?? 0) + (summary.verification_queue_rows ?? 0);
+  await expect(page.getByTestId("queued")).toHaveText(queued.toLocaleString("en-US"));
   await expect(page.locator("caption")).toContainText(`of ${summary.households_underpaid.toLocaleString("en-US")}`);
 });
 
