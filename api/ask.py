@@ -110,11 +110,20 @@ _MONTH = (
     r"(?:January|February|March|April|May|June|July|August|September|October|November|December)"
 )
 _YEAR = r"(?:19|20)\d{2}"
-_CURRENCY_WORD = r"(?:dollars?|USD|bucks|cents?)"
+_CURRENCY_WORD = r"(?:dollars?|USD|bucks?|cents?)"
+# What may not follow an exempt figure: more of the number, a letter (as in "673k"), a "$" or a
+# currency or scale word, with or without a space.
+_MONEY_AFTER = (
+    rf"(?![.,]?\d|[^\W\d]|\s*\$|\s*(?:{_CURRENCY_WORD}|k|m|bn|thousand|million|billion)\b)"
+)
 _IDS = re.compile("|".join((CITATION.pattern, LINE_ID.pattern, EXCERPT_ID.pattern)))
 _SECTION = r"\d+(?:\.\d+)*(?:\([0-9A-Za-z]+\))*"
+# No exemption holds when money follows the figure ("a size of 760 dollars", "aged 760$", "section
+# 760k"): the whole alternation is guarded by _MONEY_AFTER, so every exemption, present and
+# future, gets the same guard.
 NOT_MONEY = re.compile(
-    "|".join(
+    "(?:"
+    + "|".join(
         (
             r"\b\d+(?:\.\d+)?\s*(?:%|percent\b|per\s*cent\b)",
             rf"\b\d+\s*(?:CFR|C\.F\.R\.|U\.?S\.?C\.?)\s*(?:\u00a7+\s*)?{_SECTION}",
@@ -123,16 +132,17 @@ NOT_MONEY = re.compile(
             rf"\b(?:FY|fiscal\s+year)\s*{_YEAR}\b",
             rf"\b{_MONTH}\s+\d{{1,2}}(?:st|nd|rd|th)?(?:,?\s+{_YEAR})?\b",
             rf"\b\d{{1,2}}(?:st|nd|rd|th)?\s+{_MONTH}(?:,?\s+{_YEAR})?\b",
-            rf"\b(?:in|of|since|until|before|after|{_MONTH})\s+{_YEAR}\b(?!\s*{_CURRENCY_WORD})",
+            rf"\b(?:in|of|since|until|before|after|{_MONTH})\s+{_YEAR}\b",
             r"\b\d+\s*-?\s*(?:person|people|persons|members?|adults?|child(?:ren)?|kids?)\b",
-            rf"\b(?:household|unit|family)\s+(?:size\s+)?(?:of\s+)?\d+\b"
-            rf"(?![.,]\d|\s*{_CURRENCY_WORD})",
-            r"\bsize\s+(?:of\s+)?\d+\b(?![.,]\d)",
+            r"\b(?:household|unit|family)\s+(?:size\s+)?(?:of\s+)?\d+\b",
+            r"\bsize\s+(?:of\s+)?\d+\b",
             r"\b(?:age|aged)\s+\d+\b",
             r"\b\d+\s+(?:or|and)\s+(?:older|over)\b",
             r"\b\d+(?:st|nd|rd|th)\b",
         )
-    ),
+    )
+    + ")"
+    + _MONEY_AFTER,
     re.IGNORECASE,
 )
 # A figure, with an optional sign and currency marker before it and a currency word after it.
@@ -143,7 +153,7 @@ AMOUNT = re.compile(
     r"(?<![\w.,])([-\u2212]?)(?:(?:US\s?)?\$\s?|USD\s?)?"
     r"(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?!\d|,\d)"
     r"(\s*(?:k|m|bn|thousand|million|billion|cents?)\b)?"
-    r"(?:\s*(?:dollars?|USD|bucks)\b)?",
+    r"(?:\s*(?:dollars?|USD|bucks?)\b)?",
     re.IGNORECASE,
 )
 # Amounts the check cannot compare are never let through: other currencies (any currency sign

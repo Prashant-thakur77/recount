@@ -69,3 +69,11 @@ Local after loop 5: ruff, ruff format, mypy (strict), pytest and verify 8/8 clea
 Local review on this round: loop 1 found one new issue on the change, "Foreign-currency amounts pass verification" (`A$673.00` read as $673.00), fixed as above with tests (`A$`, `C$`, `NZD`, `SGD` and "Canadian dollars" now decline). Loop 2: 0 new; that finding stays listed with a quote of the old line (the known re-attribution stall), as does the stale "Household details reach the model provider" from loops 3 to 5. The PR review is the arbiter.
 
 Ask Recount stays disabled live: there is no `ANTHROPIC_API_KEY`, and on Lambda it now also needs `infra/ask-limits.sh` to have run.
+
+## PR review round at `b7338f6`
+
+| Finding | Severity | Outcome |
+|---|---|---|
+| False dollar claims pass answer checks: the "size of N" exemption masked N even in "size of 760 dollars" | action_required | Fixed. One guard (`_MONEY_AFTER`) now wraps every exemption: none masks a figure followed by more digits, a letter ("760k"), a "$" (with or without a space), a currency word (dollars, USD, buck, bucks, cents) or a scale word. The per-pattern guards it replaces are gone, and "buck" also counts as a currency word for amounts. Tests: 11 new cases in `test_an_unverifiable_answer_is_declined` ("size of 760 dollars", "household of 760 USD", "aged 760 dollars", "in 2026 dollars", "Section 760.00 dollars", "760th dollar", "aged 760$", "aged 760 $", "Section 760k dollars", "size of 760 thousand", "aged 760 buck"); the first five failed before the fix |
+
+Local review: loop 1 raised "Amounts with a trailing $ or scale can skip the check" on the first version of the guard, which was valid and is fixed above (the last five test cases). Loop 2: 0 new; that finding stays listed with a quote of the removed lookahead (the known re-attribution stall), as does the stale "Household details reach the model provider". Gate: ruff, ruff format, mypy, `make test` (720 passed, 4 skipped) and `make verify` 8/8 clean.

@@ -217,6 +217,18 @@ MAXIMUM = "[SNAP.MAX_ALLOTMENT | REG-273.10-e-4-ii]"
         (f"The allotment is NZD 673.00 {NET_30}.", "not in dollars and cents"),
         (f"The allotment is 673.00 SGD {NET_30}.", "not in dollars and cents"),
         (f"The allotment is 673 Canadian dollars {NET_30}.", "not in dollars and cents"),
+        # A figure the exemptions would skip is still an amount when money follows it.
+        (f"A unit size of 760 dollars counts {SHELTER}.", "760 dollars"),
+        (f"A household of 760 USD counts {SHELTER}.", "760 USD"),
+        (f"Members aged 760 dollars count {SHELTER}.", "760 dollars"),
+        (f"In 2026 dollars it is {SHELTER}.", "2026 dollars"),
+        (f"Section 760.00 dollars applies {SHELTER}.", "760.00 dollars"),
+        (f"The 760th dollar counts {SHELTER}.", "760"),
+        (f"Members aged 760$ count {SHELTER}.", "760"),
+        (f"Members aged 760 $ count {SHELTER}.", "760"),
+        (f"Section 760k dollars applies {SHELTER}.", "not a dollars-and-cents amount"),
+        (f"A unit size of 760 thousand counts {SHELTER}.", "not a dollars-and-cents amount"),
+        (f"Members aged 760 buck count {SHELTER}.", "760"),
         ("", "empty"),
     ],
 )  # fmt: skip
