@@ -46,3 +46,30 @@ No findings; 2 resolved. No finding was dismissed. No Low findings are left.
 `factory/` was also checked against `check_no_adverse_tools` from `t/46-invariants` (`tools/verify/invariants.py`): 0 violations, so nothing was renamed.
 
 Checks: `make lint`, `make test` (498 Python, 32 vitest), `make verify` pass.
+
+## Qodo PR review of 85d6cdb (6 findings)
+
+Qodo's review of PR #41 at `85d6cdb` raised six findings on `factory/runner.py` and `factory/prompts/`. Failing tests came first (`91cf227`), then the fixes (`d029f33` runner, `3fe9b96` prompts).
+
+| # | Finding | Level | Outcome |
+|---|---|---|---|
+| 1 | The agent can merge despite the guard: an allowed `make` or runtime recipe can call `git`/`gh` by absolute path, past the PATH wrappers, with the runner's GitHub credentials | action required | **Not fixable in code on this branch.** The agent runs as the same OS user, so it can read `gh`'s token file whatever environment it is given; no wrapper is a boundary. Detection lands in #70 (`t/69-factory-hardening`): a post-run audit escalates any approval, label or merge activity by the agent's account. The hard boundary is an owner setting: a separate agent account without merge rights and branch protection that requires a person's review (the same owner-level blocker as #68). The runner's module docstring now says the wrappers stop mistakes, not a determined agent. Open for the maintainer |
+| 2 | Closed pull requests strand open issues: `work()` returned after the pull request opened without removing `agent-working`, so a pull request closed without closing the issue left it skipped forever | remediation recommended | Fixed: once the pull request is open, `Runner.release` removes `agent-working` (two attempts, then the local blocker log); the open pull request keeps the issue from being worked twice, and a closed one makes it eligible again. Tests: `test_a_finished_run_releases_the_claim_once_the_pull_request_is_open`, `test_an_issue_whose_pull_request_was_closed_is_worked_again`, `test_a_failed_release_is_logged_and_the_run_still_counts` |
+| 3 | Bug fixes cannot complete the Red commit: `fix_appeal.md` asks for a failing test-only commit while `implement.md` requires `make test` to pass before every commit | remediation recommended | Fixed: `fix_appeal.md` names the Red commit as the one exception (only the new reproduction test may fail; `make lint`, `make verify` and every other test pass) and `implement.md` section 3 points to it. Test: `test_the_fix_prompt_names_the_red_commit_as_the_only_failing_commit` |
+| 4 | Review fixes can skip the fidelity gate: `resolve_findings.md`'s pre-push checks omit `qc-fidelity` for `engine/` or `engine/params/` changes | remediation recommended | Fixed: step 3 now runs the `qc-fidelity` skill for those changes (a drop from `evals/baseline.json` is a stop). Test: `test_a_review_fix_runs_the_fidelity_check_for_engine_changes` |
+| 5 | Issue editors can direct the agent: `decide()` trusted the issue author but not whoever last edited the title or body | remediation recommended | Fixed: before claiming, the poll asks GitHub (`gh api graphql`: `lastEditedAt` and `editor` for the body, the last `RenamedTitleEvent` actor for the title) and skips an issue last changed by someone outside the trusted authors, then moves on to the next eligible issue. A check that cannot run skips the issue (fails closed). Tests: `test_an_issue_last_edited_by_an_untrusted_person_is_skipped` (body, unknown editor, title), `test_edits_by_a_trusted_author_are_worked`, `test_an_untrusted_edit_moves_on_to_the_next_eligible_issue`, `test_an_edit_check_that_fails_skips_the_issue` |
+| 6 | A failed claim stops the poller: the `agent-working` edit ran before the `try`, so a transient `gh` failure propagated through `poll()` and ended the loop | remediation recommended | Fixed: a failed claim is logged, a best-effort removal of the label follows in case it landed, and the issue is skipped this poll. Tests: `test_a_failed_claim_is_logged_and_the_poll_carries_on`, `test_the_poller_keeps_polling_after_a_failed_claim` |
+
+### Local gate on these fixes
+
+`qodo review --base origin/t/28-skills --ticket https://github.com/Prashant-thakur77/recount/issues/29 --context-file <decisions> --extended -- .`
+
+| Loop | Finding | Level | Outcome |
+|---|---|---|---|
+| 1 | Closed pull requests strand tickets: if both release attempts fail (GitHub down), nothing retries the release | action required | Failing test first (`c12bbb7`), then fixed (`Release an agent-working claim left beside an open pull request on the next poll`): each poll removes `agent-working` from an issue that already has an open pull request, which only a finished run leaves (one runner, one issue at a time, nothing runs during a poll); an issue that also has `needs-human` is left to a person. Tests: `test_a_claim_left_on_an_issue_with_an_open_pull_request_is_released_by_the_next_poll`, `test_a_claim_without_an_open_pull_request_is_left_alone` |
+| 1, 2 | Committed session artifact pins a stale tool and branch (`evidence/runs/T-034/wisdom.md`) | informational | Left unchanged (T-034's file); listed for the maintainer |
+| 2 | A failed claim release logs a blocker on every poll while GitHub keeps failing | informational | Left unchanged; listed for the maintainer |
+
+Loop 2 left no High or Medium finding. Residual, noted by the loop 2 summary and not raised as a finding: if the release fails and the pull request is closed before GitHub recovers, the claim stays; the local blocker log names the issue.
+
+Checks: `make lint`, `make test` (518 Python passed, 1 skipped; 32 vitest) and `make verify` (4/4 invariants) pass.

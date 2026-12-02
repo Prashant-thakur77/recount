@@ -8,20 +8,30 @@ SPEC 8.3. Each poll:
 
 1. lists open issues labelled `ready-for-agent` (oldest first) and skips any labelled
    `agent-working` or `needs-human`, any with an open pull request, and any opened by someone
-   who is not a trusted author (the issue body becomes part of the agent's prompt);
-2. claims the first eligible issue (adds `agent-working`);
+   who is not a trusted author, or whose title or body was last changed by someone who is not
+   (the issue title and body become part of the agent's prompt);
+2. claims the first eligible issue (adds `agent-working`). A claim that fails is logged and
+   the issue is skipped until the next poll; the poller keeps running;
 3. creates a git worktree on a new branch `t/<issue>-<slug>` from the base branch;
 4. runs `claude -p` in that worktree with `factory/prompts/implement.md`, or `fix_appeal.md`
    for `appeal` and `bug` issues, with the issue appended;
-5. counts the run as done only when an open pull request exists for the branch. A failed or
-   stalled run is retried; after RETRY_LIMIT runs the issue gets `needs-human` and a comment
-   naming the blocker. If the agent itself stops and adds `needs-human`, it is not retried.
+5. counts the run as done only when an open pull request exists for the branch, and then
+   removes `agent-working`: the open pull request now keeps the issue from being worked twice,
+   and if it is closed without closing the issue, the issue is eligible again (remove
+   `ready-for-agent` or add `needs-human` to stop that). A release that fails is retried by
+   the next poll while the pull request is open. A failed or stalled run is retried; after
+   RETRY_LIMIT runs the issue gets `needs-human` and a comment naming the blocker. If
+   the agent itself stops and adds `needs-human`, it is not retried.
 
 The runner never merges. Every command the runner runs goes through `refuse_merge`, which
 refuses a merge (and a push to the default branch) before anything executes. The agent is
 denied those tools, and its `git` and `gh` are wrappers that apply the same guard, so a merge
-inside a chained shell command is refused too. Run one runner per repository: a lock file stops
-a second runner on the same host.
+inside a chained shell command is refused too. The wrappers stop mistakes, not a determined
+agent: the agent runs as the same OS user with the same GitHub credentials, so code it runs (a
+make recipe, a test) can call the real tools by path. The hard boundary is in the repository
+owner's settings: a separate agent account without merge rights and branch protection that
+requires a person's review. Run one runner per repository: a lock file stops a second runner
+on the same host.
 """
 
 from __future__ import annotations
@@ -128,6 +138,21 @@ _CLOSES = r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#{number}\b"
 _TICKET_ID = re.compile(r"T-\d+[A-Za-z0-9-]*(?=\s|$)")
 # A plain git ref: no leading dash, no whitespace, no shell syntax.
 _GIT_REF = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._/-]*$")
+# Who last changed the issue body (`editor`) and the title (the last rename). Both go into the
+# agent's prompt, so an edit by someone untrusted makes the issue untrusted.
+_EDITS_QUERY = """
+query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $number) {
+      lastEditedAt
+      editor { login }
+      timelineItems(itemTypes: [RENAMED_TITLE_EVENT], last: 1) {
+        nodes { ... on RenamedTitleEvent { actor { login } } }
+      }
+    }
+  }
+}
+"""
 _STOPWORDS = frozenset({"a", "an", "and", "the", "of", "for", "to", "in", "on", "with"})
 _VALUE_OPTIONS = frozenset({"-C", "-c", "--git-dir", "--work-tree", "-R", "--repo"})
 
@@ -566,20 +591,71 @@ class Runner:
         )
         return frozenset(str(label["name"]) for label in (data or {}).get("labels", []))
 
+    def untrusted_edit(self, issue: Issue) -> str | None:
+        """Why the issue's current title or body cannot be trusted, or None when the last change
+        to each was made by a trusted author (or never edited). Fails closed: a check that
+        cannot run is a reason to skip."""
+        if self.authors is None:
+            return None
+        owner, _, name = self.repo.partition("/")
+        try:
+            data = self._read_json(
+                [
+                    "gh", "api", "graphql", "-f", f"query={_EDITS_QUERY}",
+                    "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={issue.number}",
+                ]
+            )  # fmt: skip
+            fields = data["data"]["repository"]["issue"]
+            nodes = (fields.get("timelineItems") or {}).get("nodes") or []
+        except (RuntimeError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            return f"could not check who last edited it: {exc}"
+        if fields.get("lastEditedAt"):
+            editor = str((fields.get("editor") or {}).get("login") or "")
+            if editor not in self.authors:
+                return f"body last edited by {editor or 'unknown'}, not a trusted author"
+        if nodes:
+            renamer = str(((nodes[-1] or {}).get("actor") or {}).get("login") or "")
+            if renamer not in self.authors:
+                return f"title last changed by {renamer or 'unknown'}, not a trusted author"
+        return None
+
+    def release_stale_claims(self, issues: list[Issue], prs: list[dict[str, Any]]) -> None:
+        """Remove `agent-working` from issues that already have an open pull request.
+
+        Only a finished run leaves that pair, because one runner works one issue at a time and
+        nothing is running while it polls. It happens when the release after a run failed (for
+        example, GitHub was down); without this, closing the pull request later would leave the
+        issue skipped forever. An issue that also carries `needs-human` is left to a person.
+        """
+        for issue in sorted(issues, key=lambda i: i.number):
+            if WORKING not in issue.labels or NEEDS_HUMAN in issue.labels:
+                continue
+            pr = has_open_pr(issue, prs)
+            if pr is not None:
+                self.log(f"  #{issue.number}: pull request #{pr} is open; releasing {WORKING}")
+                self.release(issue)
+
     def poll(self) -> int:
         """One poll. Returns the issue number worked on, or 0 when nothing was eligible."""
         prefix = "DRY RUN: " if self.dry_run else ""
-        decisions = decide(self.ready_issues(), self.open_prs(), self.authors)
+        issues, prs = self.ready_issues(), self.open_prs()
+        self.release_stale_claims(issues, prs)
+        decisions = decide(issues, prs, self.authors)
         self.log(f"{prefix}{len(decisions)} open issue(s) labelled {READY} in {self.repo}")
         for d in decisions:
             status = f"skip ({d.skip_reason})" if d.skip_reason else "eligible"
             self.log(f"  #{d.issue.number} {d.issue.title}: {status}")
-        chosen = next((d.issue for d in decisions if d.skip_reason is None), None)
-        if chosen is None:
-            self.log(f"{prefix}nothing to do")
-            return 0
-        self.work(chosen)
-        return chosen.number
+        for d in decisions:
+            if d.skip_reason is not None:
+                continue
+            reason = self.untrusted_edit(d.issue)
+            if reason is not None:
+                self.log(f"  #{d.issue.number} {d.issue.title}: skip ({reason})")
+                continue
+            self.work(d.issue)
+            return d.issue.number
+        self.log(f"{prefix}nothing to do")
+        return 0
 
     def work(self, issue: Issue) -> bool:
         """Claim the issue and run the agent. Never raises once the issue is claimed."""
@@ -588,8 +664,16 @@ class Runner:
         prompt = prompt_file(issue)
         prefix = "DRY RUN: would work" if self.dry_run else "working"
         self.log(f"{prefix} #{issue.number} on {branch} with {prompt.relative_to(ROOT)}")
-        self._act(["gh", "issue", "edit", str(issue.number), "--repo", self.repo,
-                   "--add-label", WORKING])  # fmt: skip
+        claim = ["gh", "issue", "edit", str(issue.number), "--repo", self.repo,
+                 "--add-label", WORKING]  # fmt: skip
+        try:
+            self._act(claim)
+        except (RuntimeError, OSError) as exc:
+            # A transient GitHub failure must not stop the poller. If the label landed anyway,
+            # take it off again so the issue is not left claimed with nothing running.
+            self.log(f"  #{issue.number}: could not claim it ({exc}); skipping it this poll")
+            self._attempt(issue, [*claim[:-2], "--remove-label", WORKING])
+            return False
         try:
             self.prepare_worktree(branch, path)
         except (RuntimeError, OSError) as exc:
@@ -604,7 +688,8 @@ class Runner:
                          f"prompt of {len(text)} characters on stdin, with git and gh "
                          "wrapped by the runner's guard and a reduced environment:")  # fmt: skip
                 self._act(agent_command(), cwd=path)
-                self.log("  would then require an open pull request from the branch")
+                self.log("  would then require an open pull request from the branch, "
+                         f"then remove {WORKING}")  # fmt: skip
                 self.log(f"  after {RETRY_LIMIT} failed runs: would add {NEEDS_HUMAN} and comment")
                 return True
             since = _stamp(dt.datetime.now(dt.UTC) - AUDIT_MARGIN)
@@ -625,12 +710,23 @@ class Runner:
                 return False
             if not last_error:
                 self.log(f"  #{issue.number}: pull request open from {branch}")
+                self.release(issue)
                 return True
             self.log(f"  run {attempt} of {RETRY_LIMIT} did not finish: {last_error}")
             if self.agent_stopped(issue):
                 return False
         self.escalate(issue, branch, path, last_error, runs=RETRY_LIMIT)
         return False
+
+    def release(self, issue: Issue) -> None:
+        """Remove the claim once the pull request is open: from now on the open pull request
+        keeps the issue from being worked twice, and a closed one makes it eligible again."""
+        release = ["gh", "issue", "edit", str(issue.number), "--repo", self.repo,
+                   "--remove-label", WORKING]  # fmt: skip
+        if not self._attempt(issue, release):
+            self.record_blocker(
+                issue, f"{WORKING} could not be removed after the pull request opened"
+            )
 
     def agent_stopped(self, issue: Issue) -> bool:
         """True when the agent itself asked for a human: no retry, no second comment."""

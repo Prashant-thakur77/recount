@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import ast
+import itertools
 import json
 import os
 import subprocess
+import time
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -58,8 +60,10 @@ class FakeShell(runner.Shell):
         labels_after: list[str] | None = None,
         worktree_head: str = "",
         fork_pr: int | None = None,
+        edits: dict[int, dict[str, Any]] | None = None,
     ) -> None:
         self.fork_pr = fork_pr
+        self.edits = edits or {}
         self.branch_exists = branch_exists
         self.labels_after = labels_after or []
         self.worktree_head = worktree_head
@@ -92,6 +96,13 @@ class FakeShell(runner.Shell):
             return subprocess.CompletedProcess(words, 1, "", "boom")
         if line.startswith("gh issue list"):
             return subprocess.CompletedProcess(words, 0, json.dumps(self.issues), "")
+        if line.startswith("gh api graphql"):
+            number = int(next(w for w in words if w.startswith("number="))[len("number=") :])
+            fields: dict[str, Any] = {"lastEditedAt": None, "editor": None}
+            fields["timelineItems"] = {"nodes": []}
+            fields.update(self.edits.get(number, {}))
+            answer = {"data": {"repository": {"issue": fields}}}
+            return subprocess.CompletedProcess(words, 0, json.dumps(answer), "")
         if line.startswith("gh pr list") and "--head" in words:
             done = self.pr_after_run is not None and self.agent_runs > 0
             own = {"login": REPO.split("/")[0]}
@@ -101,6 +112,15 @@ class FakeShell(runner.Shell):
             return subprocess.CompletedProcess(words, 0, json.dumps(out), "")
         if line.startswith("gh pr list"):
             return subprocess.CompletedProcess(words, 0, json.dumps(self.prs), "")
+        if line.startswith("gh issue edit"):
+            # Labels change on "GitHub", so a later poll sees the claim and its release.
+            target = next((i for i in self.issues if str(i["number"]) == words[3]), None)
+            for flag, name in itertools.pairwise(words):
+                if target is not None and flag == "--add-label":
+                    target["labels"].append({"name": name})
+                if target is not None and flag == "--remove-label":
+                    target["labels"] = [x for x in target["labels"] if x["name"] != name]
+            return subprocess.CompletedProcess(words, 0, "", "")
         if line.startswith("gh issue view"):
             labels = [{"name": name} for name in self.labels_after]
             return subprocess.CompletedProcess(words, 0, json.dumps({"labels": labels}), "")
@@ -128,13 +148,18 @@ class FakeShell(runner.Shell):
 
 
 def make_runner(
-    shell: FakeShell, tmp_path: Path, dry_run: bool = False
+    shell: FakeShell,
+    tmp_path: Path,
+    dry_run: bool = False,
+    authors: frozenset[str] | None = None,
 ) -> tuple[Runner, list[str]]:
     lines: list[str] = []
     root = tmp_path / "recount"
     root.mkdir(exist_ok=True)
     return (
-        Runner(REPO, root, tmp_path, "main", dry_run, shell=shell, log=lines.append),
+        Runner(
+            REPO, root, tmp_path, "main", dry_run, shell=shell, log=lines.append, authors=authors
+        ),
         lines,
     )
 
@@ -622,3 +647,181 @@ def test_an_issue_without_a_ticket_id_is_skipped() -> None:
 def test_an_unsafe_base_is_refused(tmp_path: Path, base: str) -> None:
     with pytest.raises(SystemExit):
         runner.main(["--repo", REPO, "--root", str(tmp_path), "--base", base, "--dry-run"])
+
+
+# A finished run releases its claim, so a closed pull request never strands the issue
+
+
+def test_a_finished_run_releases_the_claim_once_the_pull_request_is_open(tmp_path: Path) -> None:
+    shell = FakeShell([gh_issue(7, "T-007 API")], pr_after_run=40)
+    run, _ = make_runner(shell, tmp_path)
+    assert run.poll() == 7
+    edits = shell.commands("gh issue edit 7")
+    assert edits[0][-2:] == ["--add-label", WORKING]
+    assert edits[-1][-2:] == ["--remove-label", WORKING]
+    lines = [" ".join(c) for c in shell.calls]
+    agent = max(i for i, c in enumerate(shell.calls) if c[0] == "claude")
+    assert lines.index(" ".join(edits[-1])) > agent
+    assert not [c for c in edits if NEEDS_HUMAN in c]
+
+
+def test_an_issue_whose_pull_request_was_closed_is_worked_again(tmp_path: Path) -> None:
+    """After the first run the issue carries no claim; once its pull request is closed (the
+    open list no longer has it) the next poll picks it up again instead of skipping it."""
+    shell = FakeShell([gh_issue(7, "T-007 API")], pr_after_run=40)
+    run, _ = make_runner(shell, tmp_path)
+    run.poll()
+    shell.prs = []  # the pull request was closed without closing the issue
+    assert run.poll() == 7
+    assert len(shell.commands("claude")) == 2
+
+
+def test_a_failed_release_is_logged_and_the_run_still_counts(tmp_path: Path) -> None:
+    shell = FakeShell(
+        [gh_issue(7, "T-007 API")],
+        pr_after_run=40,
+        fail=f"gh issue edit 7 --repo {REPO} --remove-label {WORKING}",
+    )
+    run, _ = make_runner(shell, tmp_path)
+    assert run.work(Issue.from_gh(gh_issue(7, "T-007 API"))) is True
+    log = (tmp_path / ".factory-runner-blockers.log").read_text(encoding="utf-8")
+    assert f"{WORKING} could not be removed" in log
+
+
+# A failed claim skips the issue for this poll and never stops the poller
+
+
+def test_a_failed_claim_is_logged_and_the_poll_carries_on(tmp_path: Path) -> None:
+    shell = FakeShell(
+        [gh_issue(7, "T-007 API")], fail=f"gh issue edit 7 --repo {REPO} --add-label {WORKING}"
+    )
+    run, lines = make_runner(shell, tmp_path)
+    run.poll()  # must not raise
+    assert not shell.commands("git worktree add") and not shell.commands("claude")
+    assert not shell.commands("gh issue comment")
+    assert any("#7: could not claim" in line and "skipping it this poll" in line for line in lines)
+
+
+def test_the_poller_keeps_polling_after_a_failed_claim(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shell = FakeShell(
+        [gh_issue(7, "T-007 API")], fail=f"gh issue edit 7 --repo {REPO} --add-label {WORKING}"
+    )
+    root = tmp_path / "recount"
+    root.mkdir()
+    sleeps: list[float] = []
+
+    def stop_after_two(seconds: float) -> None:
+        sleeps.append(seconds)
+        if len(sleeps) == 2:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(time, "sleep", stop_after_two)
+    args = ["--repo", REPO, "--root", str(root), "--worktrees", str(tmp_path), "--author", "owner"]
+    with pytest.raises(KeyboardInterrupt):
+        runner.main(args, shell=shell)
+    assert len(shell.commands("gh issue list")) == 2
+
+
+# Only issues whose title and body were last changed by a trusted author are worked
+
+
+@pytest.mark.parametrize(
+    ("edits", "reason"),
+    [
+        (
+            {"lastEditedAt": "2026-12-01T00:00:00Z", "editor": {"login": "stranger"}},
+            "body last edited by stranger, not a trusted author",
+        ),
+        (
+            {"lastEditedAt": "2026-12-01T00:00:00Z", "editor": None},
+            "body last edited by unknown, not a trusted author",
+        ),
+        (
+            {"timelineItems": {"nodes": [{"actor": {"login": "stranger"}}]}},
+            "title last changed by stranger, not a trusted author",
+        ),
+    ],
+)
+def test_an_issue_last_edited_by_an_untrusted_person_is_skipped(
+    tmp_path: Path, edits: dict[str, Any], reason: str
+) -> None:
+    shell = FakeShell([gh_issue(7, "T-007 API")], pr_after_run=40, edits={7: edits})
+    run, lines = make_runner(shell, tmp_path, authors=frozenset({"owner"}))
+    assert run.poll() == 0
+    assert not shell.commands("gh issue edit") and not shell.commands("claude")
+    assert any(f"#7 T-007 API: skip ({reason})" in line for line in lines)
+
+
+def test_edits_by_a_trusted_author_are_worked(tmp_path: Path) -> None:
+    edits = {
+        "lastEditedAt": "2026-12-01T00:00:00Z",
+        "editor": {"login": "owner"},
+        "timelineItems": {"nodes": [{"actor": {"login": "owner"}}]},
+    }
+    shell = FakeShell([gh_issue(7, "T-007 API")], pr_after_run=40, edits={7: edits})
+    run, _ = make_runner(shell, tmp_path, authors=frozenset({"owner"}))
+    assert run.poll() == 7
+    (query,) = shell.commands("gh api graphql")
+    assert "number=7" in query and "owner=owner" in query and "name=recount" in query
+
+
+def test_an_untrusted_edit_moves_on_to_the_next_eligible_issue(tmp_path: Path) -> None:
+    edits = {7: {"lastEditedAt": "2026-12-01T00:00:00Z", "editor": {"login": "stranger"}}}
+    shell = FakeShell(
+        [gh_issue(7, "T-007 API"), gh_issue(8, "T-008 UI")], pr_after_run=40, edits=edits
+    )
+    run, _ = make_runner(shell, tmp_path, authors=frozenset({"owner"}))
+    assert run.poll() == 8
+    assert not [c for c in shell.commands("gh issue edit 7")]
+
+
+def test_an_edit_check_that_fails_skips_the_issue(tmp_path: Path) -> None:
+    shell = FakeShell([gh_issue(7, "T-007 API")], fail="gh api graphql")
+    run, lines = make_runner(shell, tmp_path, authors=frozenset({"owner"}))
+    assert run.poll() == 0
+    assert not shell.commands("gh issue edit")
+    assert any("could not check who last edited it" in line for line in lines)
+
+
+# Prompts: the Red commit's exception and the fidelity check before a review fix
+
+
+def test_the_fix_prompt_names_the_red_commit_as_the_only_failing_commit() -> None:
+    fix = (runner.PROMPTS / "fix_appeal.md").read_text(encoding="utf-8")
+    implement = (runner.PROMPTS / "implement.md").read_text(encoding="utf-8")
+    assert "only the new reproduction test may fail" in fix
+    assert "the Red commit in `fix_appeal.md`" in implement
+
+
+def test_a_review_fix_runs_the_fidelity_check_for_engine_changes() -> None:
+    resolve = (runner.PROMPTS / "resolve_findings.md").read_text(encoding="utf-8")
+    step = resolve.split("3. **Before pushing any fix,**")[1].split("4. **Repeat**")[0]
+    assert "`qc-fidelity`" in step and "`engine/params/`" in step
+
+
+def test_a_claim_left_on_an_issue_with_an_open_pull_request_is_released_by_the_next_poll(
+    tmp_path: Path,
+) -> None:
+    """A release that failed (GitHub down) is not final: the next poll sees `agent-working` next
+    to an open pull request from the ticket's branch, which only a finished run leaves, and
+    removes the claim, so closing the pull request later does not strand the issue."""
+    shell = FakeShell(
+        [gh_issue(7, "T-007 API", WORKING)],
+        prs=[{"number": 40, "headRefName": "t/7-api", "body": ""}],
+    )
+    run, lines = make_runner(shell, tmp_path)
+    assert run.poll() == 0
+    (release,) = shell.commands("gh issue edit 7")
+    assert release[-2:] == ["--remove-label", WORKING]
+    assert any("#7: pull request #40 is open; releasing" in line for line in lines)
+    shell.prs = []  # the pull request is closed later
+    assert run.poll() == 7
+
+
+def test_a_claim_without_an_open_pull_request_is_left_alone(tmp_path: Path) -> None:
+    shell = FakeShell([gh_issue(7, "T-007 API", WORKING), gh_issue(8, "T-008 B", NEEDS_HUMAN)])
+    run, _ = make_runner(shell, tmp_path)
+    assert run.poll() == 0
+    assert not shell.commands("gh issue edit")

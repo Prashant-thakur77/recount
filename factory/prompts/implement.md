@@ -19,7 +19,7 @@ Before planning, investigate with Qodo Codebase Wisdom (the `qodo-codebase-wisdo
 ## 3. Build it
 
 1. Write tests together with the code, one acceptance criterion at a time.
-2. Commit as each piece is done, and only after that piece has passed the checks in section 4 and the local quality gate in section 5 on the uncommitted changes (AGENTS.md: the gate applies to every change before it is committed). Medium-sized commits, each message one plain line describing the change, with no body. No co-author trailers, no "generated with" lines and no credit or attribution lines anywhere (AGENTS.md process rules 6 and 7; `make verify` scans every tracked file).
+2. Commit as each piece is done, and only after that piece has passed the checks in section 4 and the local quality gate in section 5 on the uncommitted changes (AGENTS.md: the gate applies to every change before it is committed). The one exception is the Red commit in `fix_appeal.md`: there only the new reproduction test may fail, and everything else must pass. Medium-sized commits, each message one plain line describing the change, with no body. No co-author trailers, no "generated with" lines and no credit or attribution lines anywhere (AGENTS.md process rules 6 and 7; `make verify` scans every tracked file).
 3. Never change `engine/` and `reference/` in the same pull request (rule 4). If both need a change, finish one and report that a second ticket is needed.
 4. Money is integer cents; every rounding step is a named rule with a registry citation (rule 5). Every parameter, rounding rule and golden case carries its source; never type a value from memory (rule 3).
 5. Never delete, skip or loosen a test, CI job, threshold or answer key to go green (process rule 5).

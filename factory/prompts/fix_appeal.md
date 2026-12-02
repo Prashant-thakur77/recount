@@ -31,9 +31,10 @@ AGENTS.md rule 2 (Red Before Green):
 
 1. Write a test that reproduces the wrong amount with the household's inputs and asserts the correct amount in integer cents, citing the source (the decision, the regulation and the table) in the test.
 2. Run it and see it fail for the expected reason.
-3. Apply the local quality gate (`implement.md` section 5) to the test, then commit **only the test** as its own commit and push the branch: `git push -u origin <branch>`.
-4. Open the pull request now, so CI runs on the test commit, and wait for that run: `gh pr checks <pr> --watch`. CI must show the new test failing on the merge-base. Save the failing run's link in `evidence/runs/<ticket id>/red-green.md`.
-5. Do not touch the code under test in that commit.
+3. This commit is the one exception to `implement.md`'s rule that `make test` passes before every commit: only the new reproduction test may fail. Everything else must still pass: `make lint` and `make verify` pass, and every other test passes (`uv run --frozen pytest -q --deselect <the new test's id>` passes, and `make test` fails on the new test alone).
+4. Apply the local quality gate (`implement.md` section 5) to the test, then commit **only the test** as its own commit and push the branch: `git push -u origin <branch>`.
+5. Open the pull request now, so CI runs on the test commit, and wait for that run: `gh pr checks <pr> --watch`. CI must show the new test failing on the merge-base. Save the failing run's link in `evidence/runs/<ticket id>/red-green.md`.
+6. Do not touch the code under test in that commit.
 
 ## 3. Green: the fix, in its own commit
 
