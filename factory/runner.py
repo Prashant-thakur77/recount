@@ -18,8 +18,9 @@ SPEC 8.3. Each poll:
 5. counts the run as done only when an open pull request exists for the branch, and then
    removes `agent-working`: the open pull request now keeps the issue from being worked twice,
    and if it is closed without closing the issue, the issue is eligible again (remove
-   `ready-for-agent` or add `needs-human` to stop that). A failed or stalled run is retried;
-   after RETRY_LIMIT runs the issue gets `needs-human` and a comment naming the blocker. If
+   `ready-for-agent` or add `needs-human` to stop that). A release that fails is retried by
+   the next poll while the pull request is open. A failed or stalled run is retried; after
+   RETRY_LIMIT runs the issue gets `needs-human` and a comment naming the blocker. If
    the agent itself stops and adds `needs-human`, it is not retried.
 
 The runner never merges. Every command the runner runs goes through `refuse_merge`, which
@@ -493,10 +494,28 @@ class Runner:
                 return f"title last changed by {renamer or 'unknown'}, not a trusted author"
         return None
 
+    def release_stale_claims(self, issues: list[Issue], prs: list[dict[str, Any]]) -> None:
+        """Remove `agent-working` from issues that already have an open pull request.
+
+        Only a finished run leaves that pair, because one runner works one issue at a time and
+        nothing is running while it polls. It happens when the release after a run failed (for
+        example, GitHub was down); without this, closing the pull request later would leave the
+        issue skipped forever. An issue that also carries `needs-human` is left to a person.
+        """
+        for issue in sorted(issues, key=lambda i: i.number):
+            if WORKING not in issue.labels or NEEDS_HUMAN in issue.labels:
+                continue
+            pr = has_open_pr(issue, prs)
+            if pr is not None:
+                self.log(f"  #{issue.number}: pull request #{pr} is open; releasing {WORKING}")
+                self.release(issue)
+
     def poll(self) -> int:
         """One poll. Returns the issue number worked on, or 0 when nothing was eligible."""
         prefix = "DRY RUN: " if self.dry_run else ""
-        decisions = decide(self.ready_issues(), self.open_prs(), self.authors)
+        issues, prs = self.ready_issues(), self.open_prs()
+        self.release_stale_claims(issues, prs)
+        decisions = decide(issues, prs, self.authors)
         self.log(f"{prefix}{len(decisions)} open issue(s) labelled {READY} in {self.repo}")
         for d in decisions:
             status = f"skip ({d.skip_reason})" if d.skip_reason else "eligible"
