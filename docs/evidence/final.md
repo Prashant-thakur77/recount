@@ -1,6 +1,6 @@
 # Final: Finalise
 
-Status: **INCOMPLETE**. Done: the fresh appeal (T-038, constructed appeal A-022) has run from intake to a lookback preview ([issue #67](https://github.com/Prashant-thakur77/recount/issues/67), [PR #71](https://github.com/Prashant-thakur77/recount/pull/71)). It stops at `guard` by design until you merge its two fix PRs. Also done: three clean-checkout runs of the README by fresh agent sessions (T-041, [issue #72](https://github.com/Prashant-thakur77/recount/issues/72), [PR #73](https://github.com/Prashant-thakur77/recount/pull/73)). Missing: your merges to `main`, the non-preview A-022 lookback after them, and the demo video. Brackets mark those parts.
+Status: **INCOMPLETE**. Done: the fresh appeal (T-038, constructed appeal A-022) has run from intake to a lookback preview ([issue #67](https://github.com/Prashant-thakur77/recount/issues/67), [PR #71](https://github.com/Prashant-thakur77/recount/pull/71)). It stops at `guard` by design until you merge its two fix PRs. Also done: three clean-checkout runs of the README by fresh agent sessions (T-041, [issue #72](https://github.com/Prashant-thakur77/recount/issues/72), [PR #73](https://github.com/Prashant-thakur77/recount/pull/73)). The demo video is built from the repository ([PR #75](https://github.com/Prashant-thakur77/recount/pull/75), `video/build.sh`). Missing: your merges to `main`, the non-preview A-022 lookback after them, and the video's upload. Brackets mark those parts.
 
 ---
 
@@ -8,7 +8,7 @@ Status: **INCOMPLETE**. Done: the fresh appeal (T-038, constructed appeal A-022)
 
 Repository: https://github.com/Prashant-thakur77/recount
 Live: https://wtj22yx2vawpnirdv65en7apim0nxqiy.lambda-url.us-east-1.on.aws/ (Reliability page at `#/reliability`)
-Demo video: [link]
+Demo video: [YouTube link after your upload] (3:35; every figure in it is read from `video/figures.json`, which `video/figures.py --check` ties to committed files)
 
 How it works, in five lines:
 1. A won fair-hearing decision becomes a GitHub issue with numbered acceptance criteria.
@@ -37,6 +37,6 @@ What it doesn't do: it isn't an eligibility determination system or legal advice
 1. Merge the stacks to `main` in order (PR #3 first, as a merge commit), after resolving or listing each PR's open Qodo findings, and add `benefit-delta` and `repro-first` as required checks on `main`.
 2. After #60 and #63 are merged: record the merge on the A-022 appeal (`Appeal.move("<your login>", "merged", evidence={"prs": [60, 63], "merged_by": "<your login>"})`), then run `make lookback-proposed APPEAL=A-022 RELEASES="engine-v0.2.0 engine-v0.3.0" FIXED=engine-v0.3.0`, and fill the bracket in the A-022 line.
 3. Optional: have another person follow the README from a clean checkout too; the three runs so far were fresh agent sessions on one machine where uv's Python and Playwright's Chromium were already cached.
-4. Record the demo video and add its link. The README, this post, the Day 15 post and the video must state the same numbers.
+4. Upload `video/out/recount.mp4` (built by `bash video/build.sh`, PR #75) to YouTube with `video/out/DESCRIPTION.md` and `video/out/recount.srt`, and add its link. The README, this post, the Day 15 post and the video state the same numbers (`figures.py --check`).
 5. Change the `t/55-evidence-posts` links to `main` once this docs PR is merged, and the commit links to `main` where the files have landed.
 6. Post the final submission before midnight Pacific at the end of 2 Dec 2026 (13:30 IST on 3 Dec), and keep the repository public and reachable afterwards.
