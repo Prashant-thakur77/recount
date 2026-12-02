@@ -58,3 +58,12 @@ The informational `wisdom.md` note stays open throughout (reason above).
 Checks: `make lint`, `make test` (438 Python, 32 vitest), `make verify` pass. A real `golden_check --ticket T-034 --base origin/t/25-reference-shelter-rounding` passes again (`golden.json`).
 
 Separately, `factory/` on `t/29-factory-runner` and `t/30-factory-diagram` was checked against `check_no_adverse_tools` from `t/46-invariants` (`tools/verify/invariants.py`): 0 violations over 41 function and class names, so nothing was renamed.
+
+## Pull request review (Qodo on PR #35, review of `131ae0c`)
+
+| Finding | Level | Outcome |
+|---|---|---|
+| New year tables can show the wrong year: `fy2028.json` that still says `fiscal_year: 2027` rendered a second FY2027 section | remediation recommended | Fixed. `fy_tables.render()` refuses a file whose `fiscal_year` differs from its name, as the engine's loader does; `--check` and the generator exit 1 with the reason. Test first: `test_a_year_file_whose_contents_name_another_year_is_refused` |
+| Failed checks leave no golden evidence: listing the calculated years raised on malformed parameters before `golden.json` was written | remediation recommended | Fixed. The error is recorded as a failure, `fiscal_years_calculated` is `null` (unknown, not empty) and the evidence is written. Test first: `test_a_failure_listing_the_calculated_years_still_writes_the_evidence` |
+
+Checks: `pytest tests/skills` (78 pass), `ruff check`, `ruff format --check`, `mypy tools/skills` pass.

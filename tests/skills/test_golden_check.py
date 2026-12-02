@@ -471,3 +471,18 @@ def test_make_never_expands_a_hostile_value_from_the_environment(
         check=False,
     )
     assert done.returncode == 0 and not marker.exists()
+
+
+def test_a_failure_listing_the_calculated_years_still_writes_the_evidence(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import tools.corpus
+
+    def broken(seed: int, count: int) -> list[dict[str, Any]]:
+        raise json.JSONDecodeError("Expecting value", "", 0)
+
+    monkeypatch.setattr(tools.corpus, "corpus", broken)
+    code, data = run_main(monkeypatch, tmp_path, FakeRun(outputs()))
+    assert code == golden_check.EXIT_FAIL
+    assert data["inputs"]["fiscal_years_calculated"] is None
+    assert any("fiscal years calculated" in failure for failure in data["failures"])
