@@ -258,6 +258,19 @@ def test_a_missing_response_makes_the_report_incomplete_not_better() -> None:
     assert report["call_errors"] == {"timed out": 1}
 
 
+def test_a_response_hash_without_answer_text_is_incomplete() -> None:
+    units = [_unit("1", 21700, 21700), _unit("2", 2300, 2400)]
+    messages = {"1": "m1", "2": "m2"}
+    records = _records({"1": "ALLOTMENT: $217.00", "2": "ALLOTMENT: $23.00"}, messages)
+    records["2"]["answer_text"] = None
+    sample = {"method": "m", "seed": 1, "size": 2, "frame_units": 9, "sample_sha256": "s",
+              "data_sha256": "d"}  # fmt: skip
+    meta = {"prompt_sha256": "p", "model_requested": "model-x"}
+    report = e6.evaluate(sample, units, records, meta, "p", messages)
+    assert report["status"] == "INCOMPLETE" and report["incomplete_units"] == ["2"]
+    assert not e6.answered(records["2"]) and e6.answered(records["1"])
+
+
 def test_answers_from_another_prompt_are_refused() -> None:
     with pytest.raises(ValueError, match="different prompt"):
         _evaluate({"1": "ALLOTMENT: $217.00", "2": "ALLOTMENT: $23.00"}, prompt_sha="other")
@@ -271,7 +284,9 @@ def _raw(**overrides: Any) -> dict[str, Any]:
         "is_error": False, "subtype": "success", "num_turns": 1, "permission_denials": [],
         "usage": {"output_tokens": 50,
                   "server_tool_use": {"web_search_requests": 0, "web_fetch_requests": 0}},
-        "modelUsage": {"model-x": {"outputTokens": 50}}, "result": "ALLOTMENT: $1.00",
+        "modelUsage": {"model-x": {"outputTokens": 50, "inputTokens": 2,
+                                   "cacheCreationInputTokens": 1528, "cacheReadInputTokens": 0}},
+        "result": "ALLOTMENT: $1.00",
     }  # fmt: skip
     return {**raw, **overrides}
 
@@ -291,6 +306,20 @@ def test_cli_command_disables_every_tool() -> None:
     assert command[command.index("--tools") + 1] == ""
     assert "--strict-mcp-config" in command and "--safe-mode" in command
     assert command[command.index("--model") + 1] == "model-x"
+
+
+def test_cli_command_loads_no_settings_files() -> None:
+    command = e6.cli_command("cli", "model-x", "system")
+    assert command[command.index("--setting-sources") + 1] == ""
+    assert command[-2:] == ["--system-prompt", "system"]
+
+
+def test_a_response_without_answer_text_is_not_an_answer() -> None:
+    for raw in (_raw(result=None), _raw(result="  \n"), _raw(result=7)):
+        assert any("no answer text" in p for p in e6.response_problems(raw, "model-x"))
+    missing = _raw()
+    del missing["result"]
+    assert any("no answer text" in p for p in e6.response_problems(missing, "model-x"))
 
 
 def test_ask_retries_then_returns_a_clean_answer() -> None:
@@ -330,6 +359,7 @@ def test_answer_records_hash_the_raw_response() -> None:
     assert record["answer_text"] == "ALLOTMENT: $1.00"
     assert record["model_output_tokens"] == {"model-x": 50}
     assert record["answer_model"] == "model-x"
+    assert record["model_input_tokens"] == {"model-x": 1530}
 
 
 def test_misses_list_every_unit_the_llm_got_wrong_with_its_size() -> None:
@@ -379,3 +409,63 @@ def test_a_resumed_run_cannot_mix_models() -> None:
         e6.refuse_another_model(records, {"model_requested": "model-x"}, "model-y")
     with pytest.raises(ValueError, match=r"run\.json records a run of model-x"):
         e6.refuse_another_model({}, {"model_requested": "model-x"}, "model-y")
+
+
+def test_a_resumed_run_cannot_mix_prompts() -> None:
+    messages = {"1": "m1", "2": "m2"}
+    records = _records({"1": "ALLOTMENT: $1.00"}, messages)
+    e6.refuse_another_prompt(records, {"prompt_sha256": "p"}, "p", messages)
+    e6.refuse_another_prompt({}, {}, "p", messages)
+    with pytest.raises(ValueError, match=r"run\.json records prompt\.md p"):
+        e6.refuse_another_prompt(records, {"prompt_sha256": "p"}, "q", messages)
+    with pytest.raises(ValueError, match="1 answers were asked with a different message"):
+        e6.refuse_another_prompt(records, {"prompt_sha256": "p"}, "p", {"1": "new", "2": "m2"})
+
+
+def test_side_requests_of_the_cli_are_reported_apart_from_the_answer() -> None:
+    units = [_unit("1", 21700, 21700), _unit("2", 2300, 2400)]
+    messages = {"1": "m1", "2": "m2"}
+    records = _records({"1": "ALLOTMENT: $217.00", "2": "ALLOTMENT: $23.00"}, messages)
+    for record, (answer_in, side_in) in zip(
+        records.values(), ((1500, 1770), (1520, 1792)), strict=True
+    ):
+        record["model_output_tokens"] = {"model-x": 10, "side": 3}
+        record["model_input_tokens"] = {"model-x": answer_in, "side": side_in}
+    sample = {"method": "m", "seed": 1, "size": 2, "frame_units": 9, "sample_sha256": "s",
+              "data_sha256": "d"}  # fmt: skip
+    meta = {"prompt_sha256": "p", "model_requested": "model-x", "command": ["cli", "-p"]}
+    report = e6.evaluate(sample, units, records, meta, "p", messages)
+    assert report["model_id"] == "model-x" and report["answers_by_model"] == {"model-x": 2}
+    assert report["answer_request_input_tokens"] == {"min": 1500, "max": 1520}
+    assert report["side_requests"] == {
+        "side": {
+            "sessions": 2,
+            "input_tokens": 3562,
+            "output_tokens": 6,
+            "input_tokens_more_than_answer_request": {"min": 270, "max": 272},
+            "input_larger_than_answer_request_in_every_session": True,
+        }
+    }
+    caveats = " ".join(report["run_caveats"])
+    assert "--setting-sources" in caveats and "side" in caveats
+
+
+def test_a_run_with_no_settings_files_and_no_side_requests_has_no_caveats() -> None:
+    report = _evaluate({"1": "ALLOTMENT: $217.00", "2": "ALLOTMENT: $23.00"})
+    assert report["side_requests"] == {} and report["run_caveats"] == [
+        "run.json records no command, so how the model was called cannot be checked."
+    ]
+    units = [_unit("1", 21700, 21700)]
+    messages = {"1": "m1"}
+    records = _records({"1": "ALLOTMENT: $217.00"}, messages)
+    sample = {"method": "m", "seed": 1, "size": 1, "frame_units": 9, "sample_sha256": "s",
+              "data_sha256": "d"}  # fmt: skip
+    command = e6.cli_command("cli", "model-x", "s")
+    meta = {"prompt_sha256": "p", "model_requested": "model-x", "command": command}
+    assert e6.evaluate(sample, units, records, meta, "p", messages)["run_caveats"] == []
+
+
+def test_make_help_lists_the_e6_targets() -> None:
+    done = subprocess.run(["make", "-s", "help"], cwd=ROOT, capture_output=True, text=True)
+    names = {line.split()[0] for line in done.stdout.splitlines() if line.strip()}
+    assert {"e6", "e6-run", "eval"} <= names

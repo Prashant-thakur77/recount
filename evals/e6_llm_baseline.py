@@ -231,11 +231,14 @@ def load_sample(
 
 
 def cli_command(cli: str, model: str, system: str) -> list[str]:
-    """Print mode, no tools, no MCP servers, no project or user customisations, no saved
-    session; the user message goes on stdin."""
+    """Print mode, no tools, no MCP servers, no saved session; the user message goes on stdin.
+    `--safe-mode` turns off CLAUDE.md files and other customisations, and `--setting-sources ""`
+    stops the user, project and local settings files (a per-model effort level, for one) from
+    applying, so prompt.md and this command define the call."""
     return [
         cli, "-p", "--model", model, "--tools", "", "--safe-mode", "--strict-mcp-config",
-        "--no-session-persistence", "--output-format", "json", "--system-prompt", system,
+        "--setting-sources", "", "--no-session-persistence", "--output-format", "json",
+        "--system-prompt", system,
     ]  # fmt: skip
 
 
@@ -250,6 +253,9 @@ def response_problems(raw: Mapping[str, Any], model: str) -> list[str]:
         problems.append(f"{raw.get('num_turns')} turns, not 1 (a tool may have been used)")
     if raw.get("permission_denials"):
         problems.append("the CLI denied a tool request")
+    result = raw.get("result")
+    if not isinstance(result, str) or not result.strip():
+        problems.append("no answer text in result")
     server_tools = (raw.get("usage") or {}).get("server_tool_use") or {}
     if any(server_tools.values()):
         problems.append(f"server tools used: {server_tools}")
@@ -344,9 +350,45 @@ def answer_record(
         "num_turns": (raw or {}).get("num_turns"),
         "answer_model": answer_model(raw),
         "model_output_tokens": {m: u.get("outputTokens") for m, u in sorted(usage.items())},
+        "model_input_tokens": {m: input_tokens(u) for m, u in sorted(usage.items())},
         "attempts": attempts,
         "problems": problems,
     }
+
+
+def input_tokens(usage: Mapping[str, Any]) -> int:
+    """All input tokens one model received in a session, cached or not."""
+    keys = ("inputTokens", "cacheCreationInputTokens", "cacheReadInputTokens")
+    return sum(int(usage.get(k) or 0) for k in keys)
+
+
+def answered(record: Mapping[str, Any]) -> bool:
+    """A unit counts as answered only with both a recorded response and answer text."""
+    return bool(record.get("response_sha256")) and bool(record.get("answer_text"))
+
+
+def refuse_another_prompt(
+    records: Mapping[str, Mapping[str, Any]],
+    meta: Mapping[str, Any],
+    prompt_sha256: str,
+    messages: Mapping[str, str],
+) -> None:
+    """A resumed run may only add answers asked with the prompt and messages already used."""
+    if meta.get("prompt_sha256", prompt_sha256) != prompt_sha256:
+        raise ValueError(
+            f"run.json records prompt.md {meta['prompt_sha256']}, not {prompt_sha256}: move "
+            "answers.jsonl and run.json aside before running another prompt"
+        )
+    stale = [
+        k
+        for k, r in records.items()
+        if k in messages and r.get("message_sha256") != sha256(messages[k].encode())
+    ]
+    if stale:
+        raise ValueError(
+            f"{len(stale)} answers were asked with a different message: move answers.jsonl "
+            "and run.json aside before running another prompt"
+        )
 
 
 def refuse_another_model(
@@ -372,10 +414,12 @@ def run(cli: str, model: str, concurrency: int = 2, csv_path: Path = e1.CSV) -> 
     _, units = load_sample(SAMPLE, csv_path)
     system, template = load_prompt()
     command = cli_command(cli, model, system)
+    messages = {u.unit_id: render(template, u.household, u.options) for u in units}
     records = read_answers()
     meta = json.loads(RUN.read_text("utf-8")) if RUN.exists() else {}
     refuse_another_model(records, meta, model)
-    todo = [u for u in units if records.get(u.unit_id, {}).get("response_sha256") is None]
+    refuse_another_prompt(records, meta, sha256(PROMPT.read_bytes()), messages)
+    todo = [u for u in units if not answered(records.get(u.unit_id, {}))]
     RESPONSES.mkdir(parents=True, exist_ok=True)
     meta.update(
         {
@@ -389,7 +433,7 @@ def run(cli: str, model: str, concurrency: int = 2, csv_path: Path = e1.CSV) -> 
     meta.setdefault("started_utc", datetime.now(UTC).isoformat(timespec="seconds"))
 
     def one(unit: SampledUnit) -> dict[str, Any]:
-        message = render(template, unit.household, unit.options)
+        message = messages[unit.unit_id]
         raw_bytes, raw, problems, attempts = ask(command, message, model)
         if raw_bytes is not None:
             (RESPONSES / f"{unit.unit_id}.json").write_bytes(raw_bytes)
@@ -403,7 +447,7 @@ def run(cli: str, model: str, concurrency: int = 2, csv_path: Path = e1.CSV) -> 
             print(f"[{done}/{len(todo)}] unit {record['id']}: {status}", flush=True)
     meta["finished_utc"] = datetime.now(UTC).isoformat(timespec="seconds")
     RUN.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-    failed = [k for k, r in records.items() if r["response_sha256"] is None]
+    failed = [k for k, r in records.items() if not answered(r)]
     print(f"{len(records) - len(failed)} answered, {len(failed)} without an answer")
     return 1 if failed else 0
 
@@ -600,8 +644,10 @@ def evaluate(
     ]
     if stale:
         problems.append(f"{len(stale)} answers were asked with a different message")
-    answered = [r for r in records.values() if r.get("response_sha256")]
-    foreign = [r["id"] for r in answered if r.get("answer_model") != meta.get("model_requested")]
+    answered_records = [r for r in records.values() if r.get("response_sha256")]
+    foreign = [
+        r["id"] for r in answered_records if r.get("answer_model") != meta.get("model_requested")
+    ]
     if foreign:
         problems.append(f"{len(foreign)} answers were not written by {meta.get('model_requested')}")
     if problems:
@@ -609,9 +655,7 @@ def evaluate(
     truth = {u.unit_id: u.fsben_cents for u in units}
     engine = {u.unit_id: u.engine_cents for u in units}
     llm = {u.unit_id: parse_answer(records.get(u.unit_id, {}).get("answer_text")) for u in units}
-    no_response = [
-        u.unit_id for u in units if records.get(u.unit_id, {}).get("response_sha256") is None
-    ]
+    no_response = [u.unit_id for u in units if not answered(records.get(u.unit_id, {}))]
     llm_metrics = metrics(llm, truth)
     llm_metrics["no_response"] = len(no_response)
     engine_metrics = metrics(engine, truth)
@@ -624,6 +668,12 @@ def evaluate(
             if n:
                 sessions[name] += 1
                 tokens[name] += n
+    answer_inputs = [
+        r["model_input_tokens"][r["answer_model"]]
+        for r in answered_records
+        if r.get("answer_model") in (r.get("model_input_tokens") or {})
+    ]
+    sides = side_requests(answered_records)
     return {
         "eval": "E6",
         "question": (
@@ -661,6 +711,19 @@ def evaluate(
             name: {"calls": sessions[name], "output_tokens": tokens[name]}
             for name, _ in tokens.most_common()
         },
+        "answer_request_input_tokens": (
+            {"min": min(answer_inputs), "max": max(answer_inputs)} if answer_inputs else None
+        ),
+        "side_requests_note": (
+            "side_requests lists, per model other than the one that wrote the answer, the "
+            "requests the CLI sent on its own in the same session as the answer request. They "
+            "are not the answer turn and nothing they return is scored. The CLI's JSON output "
+            "gives only their token counts, not their content; a side request whose input is "
+            "larger than the answer request's in every session most likely carried the unit's "
+            "message, and so its household facts, to that model too."
+        ),
+        "side_requests": sides,
+        "run_caveats": run_caveats(meta, sides),
         "cli_version": meta.get("cli_version"),
         "command": meta.get("command"),
         "run_started_utc": meta.get("started_utc"),
@@ -677,6 +740,70 @@ def evaluate(
         "by_e1_outcome": by_e1_outcome(units, llm),
         "headline": headline(llm_metrics, engine_metrics, direction, model),
     }
+
+
+def side_requests(records: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
+    """Per model other than each session's answer model: sessions, tokens, and how its input
+    compares with the answer request's input in the same session."""
+    found: dict[str, dict[str, Any]] = {}
+    for record in records:
+        outputs = record.get("model_output_tokens") or {}
+        inputs = record.get("model_input_tokens") or {}
+        answer_in = inputs.get(record.get("answer_model"))
+        for name in sorted(set(outputs) | set(inputs)):
+            if name == record.get("answer_model"):
+                continue
+            side = found.setdefault(
+                name, {"sessions": 0, "input_tokens": 0, "output_tokens": 0, "more": []}
+            )
+            side["sessions"] += 1
+            side["input_tokens"] += inputs.get(name) or 0
+            side["output_tokens"] += outputs.get(name) or 0
+            if answer_in is not None and inputs.get(name) is not None:
+                side["more"].append(inputs[name] - answer_in)
+    report = {}
+    for name, side in sorted(found.items()):
+        more = side.pop("more")
+        report[name] = {
+            **side,
+            "input_tokens_more_than_answer_request": (
+                {"min": min(more), "max": max(more)} if more else None
+            ),
+            "input_larger_than_answer_request_in_every_session": (
+                len(more) == side["sessions"] and all(m > 0 for m in more)
+            ),
+        }
+    return report
+
+
+def run_caveats(meta: Mapping[str, Any], sides: Mapping[str, Any]) -> list[str]:
+    """What the recorded run leaves open about how the model was called."""
+    caveats = []
+    command = meta.get("command")
+    if not command:
+        caveats.append(
+            "run.json records no command, so how the model was called cannot be checked."
+        )
+    elif "--setting-sources" not in command:
+        caveats.append(
+            "The recorded command does not pass --setting-sources, so the user-level settings "
+            "file of the machine that ran it could apply to each call (--safe-mode turns off "
+            "CLAUDE.md files and other customisations, not settings such as a per-model effort "
+            "level). The CLI output does not record the effort level used."
+        )
+    for name, side in sides.items():
+        caveat = (
+            f"{side['sessions']} answered sessions also sent a request of the CLI's own to "
+            f"{name} (see side_requests); nothing it returned is scored."
+        )
+        more = side["input_tokens_more_than_answer_request"]
+        if side["input_larger_than_answer_request_in_every_session"] and more:
+            caveat += (
+                f" Its input was {more['min']} to {more['max']} tokens larger than the answer "
+                "request's in every session, so it most likely received the household facts too."
+            )
+        caveats.append(caveat)
+    return caveats
 
 
 def score(csv_path: Path = e1.CSV, out: Path = OUT) -> dict[str, Any]:

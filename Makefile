@@ -7,7 +7,7 @@ PY := $(UV) run --frozen
 .PHONY: help setup lint test verify compare web e2e registry regs-fetch params eval e6 e6-run qc-download serve ledger-verify controls
 
 help: ## List targets
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
 
 setup: ## Install Python and the Node reference engine
 	$(UV) sync --frozen
