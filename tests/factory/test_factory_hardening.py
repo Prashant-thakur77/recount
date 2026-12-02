@@ -291,3 +291,24 @@ def test_a_pull_request_that_is_gone_after_the_run_is_escalated(tmp_path: Path) 
     run.pr_for_branch = vanishing  # type: ignore[method-assign]
     run.poll()
     assert [c for c in shell.calls if "needs-human" in c]  # type: ignore[attr-defined]
+
+
+def test_a_forks_pull_request_is_never_taken_as_the_agents_work(tmp_path: Path) -> None:
+    from tests.factory.test_runner import FakeShell, gh_issue, make_runner
+
+    # Only a fork has an open pull request with the branch's name: the run is not done.
+    shell = FakeShell([gh_issue(7, "T-007 thing")], pr_after_run=None, fork_pr=99)
+    run, _ = make_runner(shell, tmp_path)
+    run.poll()
+    assert shell.agent_runs == 2  # retried, then escalated
+    assert [c for c in shell.calls if "needs-human" in c]
+
+
+def test_the_repositorys_own_pull_request_is_found_beside_a_forks(tmp_path: Path) -> None:
+    from tests.factory.test_runner import FakeShell, gh_issue, make_runner
+
+    shell = FakeShell([gh_issue(7, "T-007 thing")], pr_after_run=8, fork_pr=99)
+    run, _ = make_runner(shell, tmp_path)
+    assert run.pr_for_branch("t/7-thing") is None  # before the agent runs
+    shell.agent_runs = 1
+    assert run.pr_for_branch("t/7-thing") == 8

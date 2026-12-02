@@ -462,10 +462,22 @@ class Runner:
         data = self._read_json(
             [
                 "gh", "pr", "list", "--repo", self.repo, "--state", "open",
-                "--head", branch, "--json", "number",
+                "--head", branch, "--limit", str(LIST_LIMIT),
+                "--json", "number,headRepositoryOwner",
             ]
         )  # fmt: skip
-        return int(data[0]["number"]) if data else None
+        own = self._own(self._complete(data, "open pull requests from the branch"))
+        return own[0] if own else None
+
+    def _own(self, items: list[Any]) -> list[int]:
+        """The pull requests whose branch is in this repository. `--head` matches the branch name
+        only, and a fork's pull request can carry the same name: it is never the agent's work."""
+        owner = self.repo.split("/")[0].lower()  # GitHub logins are case-insensitive
+        return [
+            int(item["number"])
+            for item in items
+            if str((item.get("headRepositoryOwner") or {}).get("login", "")).lower() == owner
+        ]
 
     def _paged(self, path: str) -> list[dict[str, Any]]:
         """Every item of a GitHub list endpoint, across all pages (one JSON object per line)."""
@@ -487,14 +499,7 @@ class Runner:
                 "--json", "number,headRepositoryOwner",
             ]
         )  # fmt: skip
-        owner = self.repo.split("/")[0].lower()  # GitHub logins are case-insensitive
-        items = self._complete(data, "pull requests from the branch")
-        # Only this repository's branch: a fork's pull request can carry the same branch name.
-        return [
-            int(item["number"])
-            for item in items
-            if str((item.get("headRepositoryOwner") or {}).get("login", "")).lower() == owner
-        ]
+        return self._own(self._complete(data, "pull requests from the branch"))
 
     def agent_login(self) -> str:
         """The GitHub account the agent's gh calls act as: the runner's own credentials."""
