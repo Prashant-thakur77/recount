@@ -382,6 +382,32 @@ def test_every_guarded_path_is_recorded_as_guarded(
     assert data["inputs"]["guarded_files"] == [path]
 
 
+@pytest.mark.parametrize(
+    ("diff", "stops"),
+    [
+        (
+            "engine/recount_engine/deductions.py\nreference/src/calc.ts",
+            True,
+        ),  # both engines: rule 4
+        ("engine/recount_engine/deductions.py\nengine/tests/test_x.py", False),
+        ("reference/src/calc.ts\nreference/test/x.test.ts", False),
+        ("engine/params/fy2027.json\nreference/src/calc.ts", True),
+    ],
+)
+def test_a_change_to_both_engines_stops_and_asks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, diff: str, stops: bool
+) -> None:
+    # AGENTS.md rule 4: engine/ and reference/ never change in the same pull request. A fresh
+    # session ran this skill on a diff that touched both and it still passed; now it stops.
+    fake = FakeRun(outputs(), diff=diff)
+    code, data = run_main(
+        monkeypatch, tmp_path, fake, "--base", "origin/main", "--fiscal-year", "2027"
+    )
+    rule4 = [s for s in data["stop_and_ask"] if "rule 4" in s]
+    assert bool(rule4) is stops
+    assert (code == golden_check.EXIT_STOP) is stops
+
+
 def test_untracked_new_files_are_in_the_evidence(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

@@ -305,6 +305,17 @@ def report(
     if not with_parameters:
         verdict["failures"].append(f"no parameter files found in {PARAMS_DIR}/")
     guarded = None if changed is None else [f for f in changed if f.startswith(GUARDED_PREFIXES)]
+    # AGENTS.md rule 4: the two engines never change in the same pull request, or the reference
+    # stops being independent. Agreement between them proves nothing if both moved together.
+    if (
+        changed
+        and any(f.startswith("engine/") for f in changed)
+        and any(f.startswith("reference/") for f in changed)
+    ):
+        verdict["stop_and_ask"].append(
+            "the change modifies both engine/ and reference/ (AGENTS.md rule 4: never in the same "
+            "pull request): split it, or check that --base is this pull request's own target"
+        )
     if base and changed is None:
         verdict["failures"].append(f"changed files: base ref {base!r} cannot be resolved")
     if not head:
