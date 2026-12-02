@@ -37,6 +37,7 @@ on the same host.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import fcntl
 import json
 import os
@@ -66,6 +67,16 @@ RETRY_LIMIT = 2
 AGENT_TIMEOUT_SECONDS = 3600
 POLL_SECONDS = 300
 LIST_LIMIT = 1000
+# GitHub's clock and ours can differ by a few seconds; an attempt's audit window is widened by
+# this much on each side (attempts are minutes apart, so it never reaches the previous one).
+AUDIT_MARGIN = dt.timedelta(seconds=30)
+
+
+def _stamp(moment: dt.datetime) -> str:
+    """UTC in GitHub's timestamp format, which sorts as text."""
+    return moment.astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 OUTPUT_TAIL = 1500
 
 # Tools the headless agent may use without a prompt, and tools it may never use. The deny list
@@ -83,7 +94,10 @@ AGENT_ALLOWED_TOOLS = (
     "Bash(npm *)",
     "Bash(git *)",
     "Bash(gh *)",
-    "Bash(qodo *)",
+    "Bash(qodo review *)",
+    "Bash(qodo read *)",
+    "Bash(qodo --version)",
+    "Bash(qodo tools *)",
     "Bash(ls *)",
     "Bash(cat *)",
 )
@@ -94,6 +108,16 @@ AGENT_DENIED_TOOLS = (
     "Bash(git push * main*)",
     "Bash(git push * master*)",
     "Bash(gh api *merge*)",
+    # Qodo commands that write to the forge or to Qodo's review record (found by E5/E7).
+    "Bash(qodo codebase *)",
+    "Bash(qodo pr-review-session *)",
+    "Bash(qodo *approve*)",
+    "Bash(qodo *set-labels*)",
+    "Bash(qodo *post-comment*)",
+    "Bash(qodo *post-inline-comment*)",
+    "Bash(qodo *update-description*)",
+    "Bash(qodo *dismiss*)",
+    "Bash(qodo *mark-implemented*)",
 )
 # The only environment the agent inherits: what git, gh, uv, node and the agent itself need.
 # Anything else on the runner host (cloud keys, other tokens) is not passed on.
@@ -105,7 +129,9 @@ AGENT_ENV_KEEP = frozenset(
         "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "UV_CACHE_DIR",
     }
 )  # fmt: skip
-GUARDED_TOOLS = ("git", "gh")
+GUARDED_TOOLS = ("git", "gh", "qodo")
+# Qodo commands the agent may run: a local review, read-only lookups, and the version/catalog.
+QODO_ALLOWED = frozenset({"review", "read", "tools"})
 GUARD_EXIT = 97
 
 _CLOSES = r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#{number}\b"
@@ -167,6 +193,10 @@ def refuse_merge(cmd: Sequence[str]) -> None:
         raise MergeRefused(f"the runner never merges: {line}")
     if program == "gh" and sub[:1] == ["api"] and any("merge" in a.lower() for a in args):
         raise MergeRefused(f"the runner never merges: {line}")
+    if program == "qodo" and args != ["--version"] and (not sub or sub[0] not in QODO_ALLOWED):
+        # Approving, labelling, commenting, editing descriptions and changing finding status
+        # all belong to a person; the agent may only review locally and read.
+        raise MergeRefused(f"the agent may only run qodo review and qodo read: {line}")
 
 
 _GUARD_SCRIPT = """#!{python}
@@ -368,6 +398,8 @@ def _tail(text: str) -> str:
 
 
 class Runner:
+    _login: str | None = None  # the GitHub account gh acts as, looked up once
+
     def __init__(
         self,
         repo: str,
@@ -455,10 +487,103 @@ class Runner:
         data = self._read_json(
             [
                 "gh", "pr", "list", "--repo", self.repo, "--state", "open",
-                "--head", branch, "--json", "number",
+                "--head", branch, "--limit", str(LIST_LIMIT),
+                "--json", "number,headRepositoryOwner",
             ]
         )  # fmt: skip
-        return int(data[0]["number"]) if data else None
+        own = self._own(self._complete(data, "open pull requests from the branch"))
+        return own[0] if own else None
+
+    def _own(self, items: list[Any]) -> list[int]:
+        """The pull requests whose branch is in this repository. `--head` matches the branch name
+        only, and a fork's pull request can carry the same name: it is never the agent's work."""
+        owner = self.repo.split("/")[0].lower()  # GitHub logins are case-insensitive
+        return [
+            int(item["number"])
+            for item in items
+            if str((item.get("headRepositoryOwner") or {}).get("login", "")).lower() == owner
+        ]
+
+    def _paged(self, path: str) -> list[dict[str, Any]]:
+        """Every item of a GitHub list endpoint, across all pages (one JSON object per line)."""
+        page = f"{path}{'&' if '?' in path else '?'}per_page=100"
+        out = self._read(["gh", "api", "--paginate", page, "--jq", ".[]"])
+        return [json.loads(line) for line in out.splitlines() if line.strip()]
+
+    def branch_prs(self, branch: str) -> list[int]:
+        """Every pull request from the branch, open or closed, filtered by GitHub.
+
+        `gh pr list` (not `gh api`): a branch named after a ticket can contain "merge", and the
+        no-merge guard rightly refuses any `gh api` call that does. A list that reaches the
+        limit is refused rather than read as complete.
+        """
+        data = self._read_json(
+            [
+                "gh", "pr", "list", "--repo", self.repo, "--state", "all",
+                "--head", branch, "--limit", str(LIST_LIMIT),
+                "--json", "number,headRepositoryOwner",
+            ]
+        )  # fmt: skip
+        return self._own(self._complete(data, "pull requests from the branch"))
+
+    def agent_login(self) -> str:
+        """The GitHub account the agent's gh calls act as: the runner's own credentials."""
+        if self._login is None:
+            login = self._read(["gh", "api", "user", "--jq", ".login"]).strip()
+            if not login:
+                raise RuntimeError("gh api user returned no login")
+            self._login = login
+        return self._login
+
+    def forge_writes(self, branch: str, since: str, until: str) -> list[str]:
+        """Approvals and label changes made as the agent's account between `since` and `until`
+        (UTC, GitHub's format) on any pull request from the branch, including one the agent
+        closed and replaced.
+
+        The git, gh and qodo wrappers stop mistakes, not a determined agent: code the agent runs
+        (a test, a make recipe) can call the real tools by path. So after each run the runner
+        also asks GitHub what actually happened. The agent never needs to approve or label.
+        A person acting from another account is never counted. A person acting from the same
+        account as the agent during the run cannot be told apart from it, so that is escalated:
+        the safe side (a separate agent account removes the ambiguity).
+        """
+        login = self.agent_login()
+
+        def during(stamp: object) -> bool:
+            return isinstance(stamp, str) and since <= stamp <= until
+
+        def by_agent(item: dict[str, Any], key: str) -> bool:
+            return (item.get(key) or {}).get("login") == login
+
+        found: list[str] = []
+        for pr in self.branch_prs(branch):
+            for review in self._paged(f"repos/{self.repo}/pulls/{pr}/reviews"):
+                if (
+                    review.get("state") == "APPROVED"
+                    and during(review.get("submitted_at"))
+                    and by_agent(review, "user")
+                ):
+                    found.append(f"#{pr} approved by {login}")
+            for event in self._paged(f"repos/{self.repo}/issues/{pr}/events"):
+                if (
+                    event.get("event") in {"labeled", "unlabeled"}
+                    and during(event.get("created_at"))
+                    and by_agent(event, "actor")
+                ):
+                    label = (event.get("label") or {}).get("name")
+                    found.append(f"#{pr} {event['event']} {label} by {login}")
+        return found
+
+    def audit_run(self, branch: str, since: str, until: str, finished: bool) -> list[str]:
+        """What the agent wrote to GitHub that only a person may write, checked after every
+        attempt, finished or not; a finished one must also leave its pull request open."""
+        try:
+            writes = self.forge_writes(branch, since, until)
+            if finished and self.pr_for_branch(branch) is None:
+                writes.append("no open pull request from the branch after the run")
+        except (RuntimeError, OSError, ValueError) as exc:
+            writes = [f"could not check the pull request on GitHub: {exc}"]
+        return writes
 
     def labels_now(self, issue: Issue) -> frozenset[str]:
         data = self._read_json(
@@ -494,7 +619,7 @@ class Runner:
                 return f"title last changed by {renamer or 'unknown'}, not a trusted author"
         return None
 
-    def release_stale_claims(self, issues: list[Issue], prs: list[dict[str, Any]]) -> None:
+    def release_stale_labels(self, issues: list[Issue], prs: list[dict[str, Any]]) -> None:
         """Remove `agent-working` from issues that already have an open pull request.
 
         Only a finished run leaves that pair, because one runner works one issue at a time and
@@ -514,7 +639,7 @@ class Runner:
         """One poll. Returns the issue number worked on, or 0 when nothing was eligible."""
         prefix = "DRY RUN: " if self.dry_run else ""
         issues, prs = self.ready_issues(), self.open_prs()
-        self.release_stale_claims(issues, prs)
+        self.release_stale_labels(issues, prs)
         decisions = decide(issues, prs, self.authors)
         self.log(f"{prefix}{len(decisions)} open issue(s) labelled {READY} in {self.repo}")
         for d in decisions:
@@ -527,14 +652,14 @@ class Runner:
             if reason is not None:
                 self.log(f"  #{d.issue.number} {d.issue.title}: skip ({reason})")
                 continue
-            if not self.claim(d.issue):
+            if not self.take_issue(d.issue):
                 continue  # a failed claim must not starve the issues after it
             self.work(d.issue, claimed=True)
             return d.issue.number
         self.log(f"{prefix}nothing to do")
         return 0
 
-    def claim(self, issue: Issue) -> bool:
+    def take_issue(self, issue: Issue) -> bool:
         """Add `agent-working`. False, never an exception, when GitHub refuses the edit."""
         claim = ["gh", "issue", "edit", str(issue.number), "--repo", self.repo,
                  "--add-label", WORKING]  # fmt: skip
@@ -556,7 +681,7 @@ class Runner:
         prompt = prompt_file(issue)
         prefix = "DRY RUN: would work" if self.dry_run else "working"
         self.log(f"{prefix} #{issue.number} on {branch} with {prompt.relative_to(ROOT)}")
-        if not claimed and not self.claim(issue):
+        if not claimed and not self.take_issue(issue):
             return False
         try:
             self.prepare_worktree(branch, path)
@@ -576,10 +701,22 @@ class Runner:
                          f"then remove {WORKING}")  # fmt: skip
                 self.log(f"  after {RETRY_LIMIT} failed runs: would add {NEEDS_HUMAN} and comment")
                 return True
+            since = _stamp(dt.datetime.now(dt.UTC) - AUDIT_MARGIN)
             try:
                 last_error = self.run_agent(text, path, branch)
             except (RuntimeError, OSError) as exc:
                 last_error = f"{type(exc).__name__}: {exc}"
+            until = _stamp(dt.datetime.now(dt.UTC) + AUDIT_MARGIN)
+            writes = self.audit_run(branch, since, until, finished=not last_error)
+            if writes:
+                blocker = (
+                    "approvals or labels appeared on the pull request during the agent's "
+                    "run, which only a person may add: " + "; ".join(writes)
+                )
+                if last_error:
+                    blocker += f" (the run itself also failed: {last_error})"
+                self.escalate(issue, branch, path, blocker, runs=attempt)
+                return False
             if not last_error:
                 self.log(f"  #{issue.number}: pull request open from {branch}")
                 self.release(issue)

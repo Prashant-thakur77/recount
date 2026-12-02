@@ -44,6 +44,7 @@ Income after these deductions, floored at 0 and rounded to whole dollars: `SNAP.
 - Capped at `excess_shelter_cap` unless the unit has an elderly or disabled member.
 - Computed as one calculation and rounded once (costs minus the exact half of income); see [rounding.md](rounding.md).
 - A unit taking the homeless shelter deduction gets no excess shelter deduction.
+- A homeless unit that reports shelter costs is computed both ways: actual costs replace the homeless shelter deduction only when the costs are verified and give a higher allotment (a tie keeps the homeless deduction); an unverified higher amount is reported as `if_costs_verified_allotment_cents`, never paid. `SNAP.HOMELESS_ACTUAL_COSTS_OPTION`, REG-273.9-d-6-i.
 
 ## 6. Net income and the net test (100% of poverty)
 

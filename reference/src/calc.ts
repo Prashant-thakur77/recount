@@ -19,6 +19,8 @@ export interface Household {
   medical_expenses_cents?: CentsInput;
   shelter_costs_cents?: CentsInput;
   homeless_shelter_deduction?: boolean;
+  /** 7 CFR 273.9(d)(6)(i): whether the shelter costs are verified; null or absent when not stated. */
+  shelter_costs_verified?: boolean | null;
   assets_cents?: CentsInput | null;
   categorically_eligible?: boolean | null;
   program?: "regular" | "mfip" | "ssi_cap";
@@ -40,7 +42,11 @@ export interface Outcome {
   net_income_cents: Cents | null;
   unknowns: string[];
   failures: string[];
+  /** A homeless household's higher allotment if its unverified actual shelter costs were verified. */
+  if_costs_verified_allotment_cents: Cents | null;
 }
+
+type Settled = Omit<Outcome, "if_costs_verified_allotment_cents">;
 
 /** Converts an input amount to BigInt cents exactly; refuses an unsafe JavaScript number. */
 export function toCents(value: CentsInput): Cents {
@@ -164,11 +170,8 @@ function undecidable(h: Household, o: Required<Options>): string[] {
   return why;
 }
 
-/**
- * Pure calculation over loaded data: the same inputs and data always give the same outcome,
- * with no file access and no hidden state.
- */
-export function calculateWith(data: Data, household: Household, options: Options = {}): Outcome {
+/** One pass of the pipeline for the household exactly as given. */
+function once(data: Data, household: Household, options: Options): Settled {
   const o: Required<Options> = {
     income_rounding: options.income_rounding ?? "whole_dollars",
     net_30pct_rounding: options.net_30pct_rounding ?? "round_30pct_up",
@@ -211,6 +214,35 @@ export function calculateWith(data: Data, household: Household, options: Options
   if (w.unknowns.length > 0)
     return { status: "INCONCLUSIVE", allotment_cents: null, net_income_cents: w.net, unknowns: w.unknowns, failures: [] };
   return { status: "ELIGIBLE", allotment_cents: benefit(w), net_income_cents: w.net, unknowns: [], failures: [] };
+}
+
+/** What the household is paid: the allotment when eligible, otherwise nothing. */
+const paid = (r: Settled): Cents => (r.status === "ELIGIBLE" ? (r.allotment_cents ?? 0n) : 0n);
+
+/**
+ * Pure calculation over loaded data: the same inputs and data always give the same outcome,
+ * with no file access and no hidden state.
+ *
+ * 7 CFR 273.9(d)(6)(i): a household receiving the homeless shelter deduction cannot have its
+ * shelter costs considered, "however, a homeless household may choose to claim actual costs ...
+ * instead of the homeless shelter deduction if actual costs are higher and verified". With shelter
+ * costs entered, the household is also worked out on its actual costs. Those are used only if
+ * verified and they pay more (eligible, with a larger allotment); unverified, the higher amount is
+ * reported beside the unchanged homeless result.
+ */
+export function calculateWith(data: Data, household: Household, options: Options = {}): Outcome {
+  const withHomeless = once(data, household, options);
+  // A household stopped before any arithmetic (net income null) is stopped either way, and its
+  // amounts were never read; read the costs only once the pipeline has read them.
+  if (!household.homeless_shelter_deduction || withHomeless.net_income_cents === null)
+    return { ...withHomeless, if_costs_verified_allotment_cents: null };
+  if (toCents(household.shelter_costs_cents ?? 0) <= 0n)
+    return { ...withHomeless, if_costs_verified_allotment_cents: null };
+  const withCosts = once(data, { ...household, homeless_shelter_deduction: false }, options);
+  const higher = withCosts.status === "ELIGIBLE" && paid(withCosts) > paid(withHomeless);
+  if (higher && household.shelter_costs_verified === true)
+    return { ...withCosts, if_costs_verified_allotment_cents: null };
+  return { ...withHomeless, if_costs_verified_allotment_cents: higher ? paid(withCosts) : null };
 }
 
 let defaultData: Data | undefined;

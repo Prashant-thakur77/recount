@@ -19,3 +19,19 @@ Ticket: https://github.com/Prashant-thakur77/recount/issues/13
 Gate: met. No finding dismissed.
 
 Local checks: `tsc --noEmit` clean, `vite build` ok, Playwright 6 of 6 pass against the real API serving the built UI. Screenshot of the CBPP household: `calculator-cbpp.png`.
+
+## PR review (Qodo)
+
+| Finding | Outcome |
+|---|---|
+| Misplaced commas change SNAP allotments (`web/src/money.ts`) | Fixed. `parseDollars` accepts commas only as thousands separators (`1,250`, `$1,200.00`); `1,50` is now a validation error instead of $150.00. Browser tests: `a misplaced thousands separator is an error, never another amount`, `grouped thousands and a dollar sign are read as typed`. |
+| Edited households show an old allotment (`web/src/Calculator.tsx`) | Fixed. Every edit retires the run in flight (its ticket is no longer the newest), clears the result and message on screen and re-enables Calculate. Browser tests: `editing a household clears the result worked out for the old inputs`, `a calculation still in flight never appears beside edited inputs` (the calculation is held until after the edit). |
+| Special households get ordinary results (`web/src/Calculator.tsx`) | Fixed. The form now carries the fixture's fiscal year, program, utility treatment, initial-month flag and the income-rounding option into the request, and shows controls for each. Browser test: `a demo household's special facts and State options are sent, not replaced by defaults` (checks the request body and the inconclusive result). |
+
+Failing tests were committed first, then the fix. `make e2e`: 11 passed. `make lint`, `make test`, `make verify` clean.
+
+## PR review round 2 (Qodo)
+
+| Finding | Outcome |
+|---|---|
+| Demo load failures vanish after an edit (`web/src/Calculator.tsx`) | Fixed. A failure to load the demo households now has its own state, shown under the picker with a "Load demo households again" button; edits clear only the calculation's message. Failing browser test first: `a failed demo load stays on screen after an edit and can be retried` (the fixtures request fails, an edit leaves the message, the retry loads the households and the CBPP household calculates). `make e2e`: 12 passed. |

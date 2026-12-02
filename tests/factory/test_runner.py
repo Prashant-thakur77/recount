@@ -59,8 +59,10 @@ class FakeShell(runner.Shell):
         branch_exists: bool = False,
         labels_after: list[str] | None = None,
         worktree_head: str = "",
+        fork_pr: int | None = None,
         edits: dict[int, dict[str, Any]] | None = None,
     ) -> None:
+        self.fork_pr = fork_pr
         self.edits = edits or {}
         self.branch_exists = branch_exists
         self.labels_after = labels_after or []
@@ -103,7 +105,10 @@ class FakeShell(runner.Shell):
             return subprocess.CompletedProcess(words, 0, json.dumps(answer), "")
         if line.startswith("gh pr list") and "--head" in words:
             done = self.pr_after_run is not None and self.agent_runs > 0
-            out = [{"number": self.pr_after_run}] if done else []
+            own = {"login": REPO.split("/")[0]}
+            out = [{"number": self.pr_after_run, "headRepositoryOwner": own}] if done else []
+            if self.fork_pr is not None:  # a fork's open pull request with the same branch name
+                out.insert(0, {"number": self.fork_pr, "headRepositoryOwner": {"login": "fork"}})
             return subprocess.CompletedProcess(words, 0, json.dumps(out), "")
         if line.startswith("gh pr list"):
             return subprocess.CompletedProcess(words, 0, json.dumps(self.prs), "")
@@ -123,6 +128,8 @@ class FakeShell(runner.Shell):
             return subprocess.CompletedProcess(words, 0 if self.branch_exists else 1, "", "")
         if words[:2] == ["git", "-C"] and "rev-parse" in words:
             return subprocess.CompletedProcess(words, 0, self.worktree_head + "\n", "")
+        if words[:3] == ["gh", "api", "user"]:
+            return subprocess.CompletedProcess(words, 0, "factory-account\n", "")
         if words[0] == "claude":
             self.agent_runs += 1
             outcome = self.agent.pop(0) if self.agent else (0, json.dumps({"is_error": False}))

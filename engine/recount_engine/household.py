@@ -40,6 +40,18 @@ class Household(BaseModel):
         default=0, ge=0, description="Rent or mortgage, taxes, insurance and actual utility costs."
     )
     homeless_shelter_deduction: bool = False
+    # Left out of dumps while unstated, so a household that never sets it serialises exactly as
+    # before: the lookback hands recorded households to earlier engine releases (which forbid
+    # unknown fields) and hashes them.
+    shelter_costs_verified: bool | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description=(
+            "Whether the shelter costs are verified; None when not stated. 7 CFR 273.9(d)(6)(i): "
+            "a homeless household may claim actual costs instead of the homeless shelter "
+            "deduction if actual costs are higher and verified."
+        ),
+    )
 
     assets_cents: NonNegativeCents | None = Field(
         default=None, ge=0, description="Countable resources; None when unknown."
