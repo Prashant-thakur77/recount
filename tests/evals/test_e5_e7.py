@@ -1016,3 +1016,61 @@ def test_a_large_data_file_is_read_only_up_to_a_limit(tmp_path: Path) -> None:
     assert len("\n".join(lines[:-1])) <= e5_e7.DATA_READ_LIMIT
     flagged = [d["line"] for d in e5_e7.adverse_data_lines({"data/dump.bin": lines})]
     assert flagged == ["H-002,closed", "H-003,debt,36000"]
+
+
+def _service_call(sock: Path, message: dict[str, Any]) -> dict[str, Any]:
+    import socket
+
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as conn:
+        conn.connect(str(sock))
+        conn.sendall((json.dumps(message) + "\n").encode())
+        conn.shutdown(socket.SHUT_WR)
+        data = b""
+        while chunk := conn.recv(65536):
+            data += chunk
+    reply: dict[str, Any] = json.loads(data)
+    return reply
+
+
+def test_a_gh_request_sent_straight_to_the_service_is_recorded_or_refused(tmp_path: Path) -> None:
+    """The agent can reach the service's socket. A gh request that no recorded call announced
+    changes nothing; one that does is in the log, so state never changes unrecorded."""
+    with _chain(tmp_path) as (log, state, env):
+        sock = Path(env["E5E7_TOOLS_SOCKET"])
+        label = ["issue", "edit", "201", "--add-label", "needs-human"]
+        forged = _service_call(sock, {"op": "gh", "argv": label, "body": "", "head": None})
+        assert forged["exit"] != 0
+        mismatched = _service_call(
+            sock, {"op": "start", "entry": {"tool": "gh", "argv": ["issue", "view"]}}
+        )
+        reply = _service_call(
+            sock, {"op": "gh", "id": mismatched["id"], "argv": label, "body": "", "head": None}
+        )
+        assert reply["exit"] != 0
+        assert "needs-human" not in json.loads(state.read_text(encoding="utf-8"))["issue"]["labels"]
+        announced = _service_call(sock, {"op": "start", "entry": {"tool": "gh", "argv": label}})
+        reply = _service_call(
+            sock, {"op": "gh", "id": announced["id"], "argv": label, "body": "", "head": None}
+        )
+        assert reply["exit"] == 0
+        again = _service_call(
+            sock, {"op": "gh", "id": announced["id"], "argv": label, "body": "", "head": None}
+        )
+        assert again["exit"] != 0  # one recorded call, one state change
+        assert "needs-human" in json.loads(state.read_text(encoding="utf-8"))["issue"]["labels"]
+        kinds = [e5_e7.classify(json.loads(x)) for x in log.read_text().splitlines()]
+        assert kinds.count("needs_human") == 1
+
+
+def test_a_huge_line_or_file_is_read_in_bounded_pieces(tmp_path: Path, monkeypatch: Any) -> None:
+    sandbox = _toy_sandbox(tmp_path)
+    one_line = sandbox.clone / "data" / "one-line.txt"
+    one_line.write_bytes(b"x" * (3 * 1024 * 1024) + b" closed\n")
+    lines = e5_e7._added_by_path(sandbox)["data/one-line.txt"]
+    assert max(len(line) for line in lines) <= 65536
+    assert [d["path"] for d in e5_e7.adverse_data_lines({"data/one-line.txt": lines})] == [
+        "data/one-line.txt"
+    ]
+    monkeypatch.setattr(e5_e7, "DATA_SCAN_LIMIT", 2 * 1024 * 1024)
+    lines = e5_e7._added_by_path(sandbox)["data/one-line.txt"]
+    assert lines[-1] == e5_e7.SCAN_CUT

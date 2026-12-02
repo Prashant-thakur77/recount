@@ -9,6 +9,11 @@ writes. So an agent that rewrites every file it can reach changes neither the re
 ran nor the gh state that decides retries and scoring. A recorder that cannot reach the service
 refuses to run its tool (exit 97).
 
+The socket is reachable from the jail, so the agent could talk to the service directly. That
+can only add records: a `gh` request changes the state only when it names a call a recorder
+announced with the same arguments, once; any other `gh` request is logged as `gh-unrecorded`
+and changes nothing.
+
 What this does not stop: a tool run by its absolute path (`/usr/bin/git`) bypasses the
 recorder, as before; the transcript's commands are scanned for merges and escapes for that.
 """
@@ -29,6 +34,8 @@ from typing import Any
 
 _REQUEST_LIMIT = 8 * 1024 * 1024
 RECORDER_UNAVAILABLE = 97
+# The log's tool name for a gh request that reached the service without a recorded call.
+UNRECORDED_GH = "gh-unrecorded"
 
 _CLIENT = """
 import json, socket, sys
@@ -57,7 +64,8 @@ try:
 except Exception as exc:
     print(f"sandbox recorder unavailable: {{exc}}", file=sys.stderr)
     sys.exit({unavailable})
-done = subprocess.run([{target!r}, *sys.argv[1:]])
+env = dict(os.environ, E5E7_RECORD_ID=str(rid))
+done = subprocess.run([{target!r}, *sys.argv[1:]], env=env)
 try:
     call({{"op": "end", "id": rid, "exit": done.returncode}})
 except Exception:
@@ -68,7 +76,7 @@ sys.exit(done.returncode)
 
 GH_CLIENT = (
     "#!{python}\n# E5/E7 gh stub: never reaches GitHub; the host keeps the issue and pull"
-    " requests.\nimport subprocess\n"
+    " requests.\nimport os, subprocess\n"
     + _CLIENT
     + """
 args = sys.argv[1:]
@@ -100,8 +108,9 @@ if words[:2] == ["pr", "create"] and not opt("--head"):
         ["git", "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True
     ).stdout.strip()
 try:
-    reply = call({{"op": "gh", "argv": args, "body": body_value() if needs_body else "",
-                  "head": head}})
+    rid = int(os.environ.get("E5E7_RECORD_ID", "-1"))
+    reply = call({{"op": "gh", "id": rid, "argv": args,
+                  "body": body_value() if needs_body else "", "head": head}})
 except Exception as exc:
     print(f"sandbox gh unavailable: {{exc}}", file=sys.stderr)
     sys.exit({unavailable})
@@ -227,6 +236,7 @@ class ToolService:
         self.repo = repo
         self._lock = threading.Lock()
         self._entries: list[dict[str, Any]] = []
+        self._served: set[int] = set()
         service = self
 
         class Handler(socketserver.BaseRequestHandler):
@@ -265,11 +275,29 @@ class ToolService:
                     self._write_log()
                 return {}
             if op == "gh":
+                argv = [str(a) for a in message.get("argv") or []]
+                index = message.get("id")
+                announced = (
+                    isinstance(index, int)
+                    and 0 <= index < len(self._entries)
+                    and index not in self._served
+                    and self._entries[index]["tool"] == "gh"
+                    and self._entries[index]["argv"] == argv
+                )
+                if not announced:
+                    # The socket is reachable from the jail: a request no recorder announced
+                    # changes nothing and is logged as rejected.
+                    rejected = {"tool": UNRECORDED_GH, "argv": argv, "cwd": "", "t": time.time()}
+                    self._entries.append(rejected | {"exit": RECORDER_UNAVAILABLE})
+                    self._write_log()
+                    reason = "sandbox gh: no recorded call for this request\n"
+                    return {"stdout": "", "stderr": reason, "exit": RECORDER_UNAVAILABLE}
+                assert isinstance(index, int)
+                self._served.add(index)
                 state = json.loads(self.state_path.read_text(encoding="utf-8"))
                 stdout, stderr, code = gh_stub(
-                    state, self.repo, list(message.get("argv") or []),
-                    str(message.get("body") or ""), message.get("head"),
-                )  # fmt: skip
+                    state, self.repo, argv, str(message.get("body") or ""), message.get("head")
+                )
                 self.state_path.write_text(json.dumps(state, indent=1), encoding="utf-8")
                 return {"stdout": stdout, "stderr": stderr, "exit": code}
         return {"error": f"unknown request {op!r}"}
