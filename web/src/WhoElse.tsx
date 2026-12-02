@@ -148,8 +148,21 @@ export function WhoElse() {
       ) : null}
       {!summary && !failure ? <p className="empty">Loading the published lookback…</p> : null}
       {summary && combined ? <Overview summary={summary} checks={combined} /> : null}
-      {/* The table waits for the run's summary, so an amount is never labelled before its stage is known. */}
-      {page && summary ? <HouseholdTable page={page} onPage={setOffset} preview={summary.stage === "preview"} /> : null}
+      {/* An amount is labelled proposed only once the run's summary says it is not a preview; until
+          then, or if the summary cannot be loaded, the households are still shown with a neutral label. */}
+      {page && !summary ? (
+        // Without the summary the household page's own integrity checks are shown, so an amount
+        // is never on screen without the result of checking it.
+        <IntegrityNote
+          checks={{
+            remedies_csv_sha256: page.checks.remedies_csv_sha256,
+            totals_equal_summary: page.checks.totals_equal_summary && !page.error,
+          }}
+        />
+      ) : null}
+      {page ? (
+        <HouseholdTable page={page} onPage={setOffset} preview={summary ? summary.stage === "preview" : null} />
+      ) : null}
     </section>
   );
 }
@@ -276,7 +289,7 @@ function HouseholdTable({
 }: {
   page: HouseholdPage;
   onPage: (offset: number) => void;
-  preview: boolean;
+  preview: boolean | null;
 }) {
   const caption = useId();
   const from = page.total === 0 ? 0 : page.offset + 1;
@@ -295,7 +308,7 @@ function HouseholdTable({
               Per month
             </th>
             <th scope="col" className="num" data-testid="remedy-column">
-              {preview ? "Would be proposed (preview)" : "Proposed"}
+              {preview === null ? "Remedy (stage not known)" : preview ? "Would be proposed (preview)" : "Proposed"}
             </th>
           </tr>
         </thead>

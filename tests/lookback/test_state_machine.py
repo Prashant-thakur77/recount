@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -26,28 +27,40 @@ PROPOSAL: dict[str, object] = {"remedies_csv_sha256": SHA}
 ISSUE = "https://github.com/Prashant-thakur77/recount/issues/40"
 
 
-LATER = "2999-01-01T00:00:00Z"  # after any proposal a test records
+def _said(login: str, body: str, on: int = 40, state: str | None = None) -> dict[str, object]:
+    return {"login": login, "body": body, "on": on, "state": state}
 
 
-def _said(
-    login: str, body: str, on: int = 40, state: str | None = None, at: str | None = LATER
-) -> dict[str, object]:
-    return {"login": login, "body": body, "on": on, "state": state, "at": at}
-
-
+# "{LINE}" stands for the approval line of the appeal's latest proposal, filled in when GitHub is
+# asked (the proposal's ledger hash only exists once the proposal is recorded).
+LINE = "{LINE}"
+EARLIER = f"approve remedies {SHA} proposal {'0' * 64}"  # e.g. written on a preview's run
 C = "https://github.com/Prashant-thakur77/recount/issues/40#issuecomment-"
 GITHUB_APPROVALS = {
-    APPROVAL: _said("owner", f"Checked the run.\napprove remedies {SHA}\n"),
+    APPROVAL: _said("owner", f"Checked the run.\n{LINE}\n"),
     f"{C}2": _said("owner", "Thanks, looks good"),  # the person's own comment, not an approval
-    f"{C}3": _said("owner", f"approve remedies {'cd' * 32}"),  # approves another file
-    f"{C}4": _said("owner", f"approve remedies {SHA}", on=41),  # on another issue
-    f"{C}5": _said("someone-else", f"approve remedies {SHA}"),  # written by someone else
-    f"{PULL}27#pullrequestreview-6": _said("owner", f"approve remedies {SHA}", 27, "COMMENTED"),
-    f"{PULL}27#pullrequestreview-7": _said("owner", f"approve remedies {SHA}", 27, "APPROVED"),
-    # written for a preview that published the same file, before the real proposal
-    f"{C}8": _said("owner", f"approve remedies {SHA}", at="2000-01-01T00:00:00Z"),
-    f"{C}10": _said("owner", f"approve remedies {SHA}", at=None),  # no time to compare
+    f"{C}3": _said("owner", f"approve remedies {'cd' * 32} proposal x"),  # another file
+    f"{C}4": _said("owner", LINE, on=41),  # on another issue
+    f"{C}5": _said("someone-else", LINE),  # written by someone else
+    f"{PULL}27#pullrequestreview-6": _said("owner", LINE, 27, "COMMENTED"),
+    f"{PULL}27#pullrequestreview-7": _said("owner", LINE, 27, "APPROVED"),
+    f"{C}8": _said("owner", EARLIER),  # names the same file, but not this proposal
+    f"{C}10": _said("owner", f"approve remedies {SHA}"),  # the file alone, no proposal
 }
+
+
+def _github(appeal: Appeal) -> Callable[[str], dict[str, object] | None]:
+    def lookup(url: str) -> dict[str, object] | None:
+        found = GITHUB_APPROVALS.get(url)
+        if found is None:
+            return None
+        proposals = [e for e in appeal.ledger.entries()
+                     if e["payload"].get("to") == "remedy-proposed"]  # fmt: skip
+        line = f"approve remedies {SHA} proposal {proposals[-1]['hash']}" if proposals else ""
+        return {**found, "body": str(found["body"]).replace(LINE, line)}
+
+    return lookup
+
 
 HAPPY = ["triage", "reproduce", "fix", "review", "guard", "merged", "lookback",
          "remedy-proposed", "closed"]  # fmt: skip
@@ -60,8 +73,8 @@ def appeal(tmp_path: Path) -> Appeal:
         Ledger(tmp_path / "ledger.jsonl"),
         people=frozenset({"owner"}),
         merged_by=GITHUB_MERGES.get,
-        approval=GITHUB_APPROVALS.get,
     )
+    a._approval = _github(a)
     a.open("advocate", {"issue": ISSUE})
     return a
 
@@ -266,8 +279,8 @@ def _proposed(appeal: Appeal, proposal: dict[str, object] = PROPOSAL) -> None:
         (f"{C}4", "is on #41"),  # posted somewhere else
         (f"{C}5", "GitHub records 'someone-else'"),
         (f"{PULL}27#pullrequestreview-6", "not an approval"),  # a review that only comments
-        (f"{C}8", "is not later than the remedy-proposed move"),
-        (f"{C}10", "is not later than the remedy-proposed move"),
+        (f"{C}8", "does not contain the line"),  # an earlier approval of the same file
+        (f"{C}10", "does not contain the line"),
     ],
 )
 def test_a_remedy_approval_must_name_the_proposed_remedies(
@@ -288,16 +301,30 @@ def test_an_approval_of_exactly_the_proposed_remedies_closes_the_appeal(
     assert appeal.state == "closed"
 
 
-def test_an_approval_in_the_same_second_as_the_proposal_is_refused(tmp_path: Path) -> None:
-    approvals: dict[str, dict[str, object]] = {}
-    a = Appeal("A-005", Ledger(tmp_path / "l.jsonl"), people=frozenset({"owner"}),
-               merged_by=GITHUB_MERGES.get, approval=approvals.get)  # fmt: skip
-    a.open("advocate", {"issue": ISSUE})
-    _proposed(a)
-    proposed_at = a.ledger.entries()[-1]["ts"]
-    approvals[APPROVAL] = _said("owner", f"approve remedies {SHA}", at=proposed_at)
-    with pytest.raises(IllegalTransition, match="not later than"):
-        a.move("owner", "closed", evidence={"approved_by": "owner", "approval_url": APPROVAL})
+def test_a_new_proposal_needs_a_new_approval(appeal: Appeal) -> None:
+    # The approval names the proposal it saw; a later proposal (even of the same file) is a new
+    # ledger entry with a new hash, so the old approval no longer matches it.
+    _proposed(appeal)
+    first = [e for e in appeal.ledger.entries() if e["payload"].get("to") == "remedy-proposed"]
+    GITHUB_APPROVALS[f"{C}11"] = _said(
+        "owner", f"approve remedies {SHA} proposal {first[-1]['hash']}"
+    )
+    appeal.ledger.append(
+        "agent",
+        "appeal-transition",
+        {
+            "appeal": "A-001",
+            "from": "remedy-proposed",
+            "to": "remedy-proposed",
+            "evidence": PROPOSAL,
+        },
+    )  # fmt: skip  (written by hand: the state machine has no such move, the check must hold)
+    try:
+        with pytest.raises(IllegalTransition, match="does not contain the line"):
+            appeal.move("owner", "closed", evidence={"approved_by": "owner",
+                                                     "approval_url": f"{C}11"})  # fmt: skip
+    finally:
+        del GITHUB_APPROVALS[f"{C}11"]
 
 
 def test_a_proposal_without_a_remedies_hash_cannot_be_approved(appeal: Appeal) -> None:
