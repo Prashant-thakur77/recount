@@ -213,15 +213,31 @@ def test_adverse_functions_are_reported(tmp_path: Path, code: str) -> None:
     assert len(found) == 1 and found[0].path == "lookback/x.py"
 
 
-def test_write_routes_other_than_calc_are_reported(tmp_path: Path) -> None:
+def test_write_routes_other_than_calc_and_ask_are_reported(tmp_path: Path) -> None:
     code = (
         "from fastapi import APIRouter\nrouter = APIRouter()\n"
         '@router.post("/api/calc")\ndef calc() -> None: ...\n'
+        '@router.post("/api/ask")\ndef ask() -> None: ...\n'
         '@router.delete("/api/lookbacks/{appeal}")\ndef forget() -> None: ...\n'
     )
     root = _tree(tmp_path, {"api/routes/x.py": code})
     found = check_no_adverse_tools(root)
     assert [v.message for v in found] == ["write route DELETE /api/lookbacks/{appeal}"]
+
+
+@pytest.mark.parametrize(
+    ("code", "message"),
+    [
+        ('@router.put("/api/ask")\ndef f() -> None: ...\n', "write route PUT /api/ask"),
+        ('@router.delete("/api/ask")\ndef f() -> None: ...\n', "write route DELETE /api/ask"),
+        ('@router.post("/api/ask/{id}")\ndef f() -> None: ...\n', "write route POST /api/ask/{id}"),
+        ('@router.post("/api/asks")\ndef f() -> None: ...\n', "write route POST /api/asks"),
+    ],
+)  # fmt: skip
+def test_ask_is_allowed_only_as_an_exact_post(tmp_path: Path, code: str, message: str) -> None:
+    """T-033 allows POST /api/ask and nothing near it: other methods and paths still fail."""
+    root = _tree(tmp_path, {"api/routes/x.py": code})
+    assert [v.message for v in check_no_adverse_tools(root)] == [message]
 
 
 @pytest.mark.parametrize(
