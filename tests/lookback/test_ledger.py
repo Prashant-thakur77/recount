@@ -321,3 +321,42 @@ def test_verification_streams_without_reading_the_whole_file(
 
 def test_the_head_file_is_readable_by_others(ledger: Ledger) -> None:
     assert head_path(ledger.path).stat().st_mode & 0o777 == 0o644
+
+
+def test_verification_waits_for_a_first_write_in_progress(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fcntl
+    import threading
+    import types
+
+    from lookback import ledger as ledger_module
+    from lookback.ledger import audit
+
+    waiting = threading.Event()
+
+    def flock(handle: object, operation: int) -> None:
+        if operation == fcntl.LOCK_SH:
+            waiting.set()  # the audit has reached the shared lock instead of returning early
+        fcntl.flock(handle, operation)  # type: ignore[arg-type]
+
+    shim = types.SimpleNamespace(
+        flock=flock, LOCK_SH=fcntl.LOCK_SH, LOCK_EX=fcntl.LOCK_EX, LOCK_UN=fcntl.LOCK_UN
+    )
+    monkeypatch.setattr(ledger_module, "fcntl", shim)
+    book = Ledger(tmp_path / "ledger.jsonl")
+    lock = book.path.with_name(book.path.name + ".lock").open("a")
+    fcntl.flock(lock, fcntl.LOCK_EX)  # a writer holds the lock but has not created the ledger
+    results: list[object] = []
+    reader = threading.Thread(target=lambda: results.append(audit(book.path)), daemon=True)
+    try:
+        reader.start()
+        assert waiting.wait(timeout=5), f"the audit did not wait for the writer: {results}"
+        assert results == []
+        entry = book._append("lookback", "issuance", {"unit": "U0"}, ts="t")
+    finally:
+        fcntl.flock(lock, fcntl.LOCK_UN)
+        lock.close()
+    reader.join(timeout=10)
+    assert results and getattr(results[0], "broken", "x") is None
+    assert getattr(results[0], "head_hash", None) == entry["hash"]

@@ -20,6 +20,13 @@ PUBLISHED = ROOT / "evidence" / "runs" / "A-001" / "lookback.json"
 client = TestClient(app)
 
 
+DISAGREEMENT = {
+    "record": "U7/2024-02", "issued_cents": 100,
+    "fixed": {"status": "ELIGIBLE", "allotment_cents": 200},
+    "reference": {"status": "ELIGIBLE", "allotment_cents": 300},
+}  # fmt: skip
+
+
 def _write_run(folder: Path, rows: list[dict[str, Any]], **overrides: Any) -> dict[str, Any]:
     buffer = io.StringIO()
     writer = csv.writer(buffer)
@@ -36,6 +43,11 @@ def _write_run(folder: Path, rows: list[dict[str, Any]], **overrides: Any) -> di
     summary: dict[str, Any] = {
         "appeal": folder.name,
         "timeline": "simulated",
+        "window": ["2024-03", "2024-04", "2024-05", "2024-06"],
+        "determinations": 40,
+        "units": 10,
+        "envelope_refusals": 0,
+        "ledger_head": {"seq": 12, "hash": "0" * 64},
         "households_underpaid": len({r["unit_id"] for r in rows}),
         "remedy_rows": len(rows),
         "remedy_total_cents": sum(r["remedy_cents"] for r in rows),
@@ -58,7 +70,7 @@ def _write_run(folder: Path, rows: list[dict[str, Any]], **overrides: Any) -> di
             {"record": "U9/2024-03", "issued_cents": 300, "correct_cents": 200}
         ],
         "inconclusive.json": [{"record": "U8/2024-01", "reasons": ["assets unknown"]}],
-        "disagreements.json": [{"record": "U7/2024-02", "issued_cents": 100}],
+        "disagreements.json": [DISAGREEMENT],
     }
     hashes = {}
     for name, items in review.items():
@@ -223,7 +235,7 @@ def test_a_file_replaced_with_the_same_mtime_is_reloaded(runs: Path) -> None:
 
 def test_the_queue_lists_disagreements(runs: Path) -> None:
     body = client.get("/api/lookbacks/A-900/queue").json()
-    assert body["disagreements"] == [{"record": "U7/2024-02", "issued_cents": 100}]
+    assert body["disagreements"] == [DISAGREEMENT]
     assert body["error"] is None
 
 
@@ -246,7 +258,72 @@ def test_one_damaged_summary_does_not_hide_the_other_runs(runs: Path, damage: st
     good = client.get("/api/lookbacks/A-900").json()
     assert good["checks"] == {"remedies_csv_sha256": True, "totals_equal_summary": True}
     response = client.get("/api/lookbacks/A-903")
-    if response.status_code == 200:  # parsed, but its nested sections are malformed
-        assert response.json()["checks"]["totals_equal_summary"] is False
-    else:
-        assert response.status_code == 500 and "error" in listed[1]
+    assert response.status_code == 500 and "lookback.json is damaged" in listed[1]["error"]
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        {"other_households": None},
+        {"classes": None},
+        {"appellant": {"remedy_rows": "7", "remedy_total_cents": 700}},
+        {"window": "2024-03"},
+        {"window": [202403]},
+        {"ledger_head": None},
+        {"ledger_head": {"seq": 12}},
+        {"determinations": None},
+        {"adverse_actions": True},
+    ],
+    ids=lambda d: next(iter(d)),
+)
+def test_a_summary_the_pages_cannot_show_is_a_clear_error(
+    runs: Path, damage: dict[str, Any]
+) -> None:
+    _write_run(runs / "A-903", [_row("U1", "2024-03", 100)], **damage)
+    listed = client.get("/api/lookbacks").json()
+    assert [r["appeal"] for r in listed] == ["A-900", "A-903"]
+    assert "lookback.json is damaged" in listed[1]["error"]
+    for suffix in ("", "/households", "/queue"):
+        response = client.get(f"/api/lookbacks/A-903{suffix}")
+        assert response.status_code == 500
+        assert "lookback.json is damaged" in response.json()["detail"]
+
+
+def test_an_unreadable_review_file_is_an_error_and_hides_no_run(runs: Path) -> None:
+    path = runs / "A-900" / "caseworker-queue.json"
+    path.unlink()
+    path.mkdir()  # a path that exists but cannot be read as a file
+    listed = client.get("/api/lookbacks").json()
+    assert [r["appeal"] for r in listed] == ["A-900"] and "error" not in listed[0]
+    body = client.get("/api/lookbacks/A-900/queue").json()
+    assert "caseworker-queue.json cannot be read" in body["error"]
+
+
+def test_both_answers_name_the_run_they_come_from(runs: Path) -> None:
+    path = runs / "A-900" / "lookback.json"
+    run = hashlib.sha256(path.read_bytes()).hexdigest()
+    assert client.get("/api/lookbacks/A-900").json()["run"] == run
+    assert client.get("/api/lookbacks/A-900/households").json()["run"] == run
+    summary = json.loads(path.read_text("utf-8"))
+    path.write_text(json.dumps({**summary, "seed": 7}), "utf-8")  # a new run, same totals
+    assert client.get("/api/lookbacks/A-900/households").json()["run"] != run
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        {"record": "U7/2024-02", "issued_cents": 100},
+        {**DISAGREEMENT, "fixed": None},
+        {**DISAGREEMENT, "reference": "ELIGIBLE"},
+    ],
+    ids=["no-outcomes", "fixed-null", "reference-not-object"],
+)
+def test_a_disagreement_without_both_outcomes_is_an_error(runs: Path, case: dict[str, Any]) -> None:
+    folder = runs / "A-900"
+    raw = json.dumps([case]).encode()
+    (folder / "disagreements.json").write_bytes(raw)
+    summary = json.loads((folder / "lookback.json").read_text("utf-8"))
+    summary["review_files_sha256"]["disagreements.json"] = hashlib.sha256(raw).hexdigest()
+    (folder / "lookback.json").write_text(json.dumps(summary), "utf-8")  # hash and count agree
+    body = client.get("/api/lookbacks/A-900/queue").json()
+    assert "disagreements.json" in body["error"] and "outcome" in body["error"]

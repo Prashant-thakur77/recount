@@ -4,7 +4,12 @@ import { fetchQueue, type Outcome, type Queue as QueueBody } from "./api";
 import { formatCents } from "./money";
 import { AppealPicker, useAppeals } from "./WhoElse";
 
-function outcome(o: Outcome): string {
+function isOutcome(o: unknown): o is Outcome {
+  return typeof o === "object" && o !== null;
+}
+
+function outcome(o: Outcome | null | undefined): string {
+  if (!isOutcome(o)) return "missing";
   if (o.allotment_cents == null) return o.status ?? "—";
   return o.status === "ELIGIBLE" ? formatCents(o.allotment_cents) : `${o.status} ${formatCents(o.allotment_cents)}`;
 }
@@ -33,6 +38,9 @@ export function Queue() {
   }, [appeal]);
 
   const failure = error || listError;
+  // A case without both engine outcomes cannot be shown as checked, even if the API missed it.
+  const broken = queue?.disagreements.some((c) => !isOutcome(c.fixed) || !isOutcome(c.reference));
+  const problem = queue?.error || (broken ? "a disagreement is missing an engine outcome" : null);
   return (
     <section className="panel page" aria-labelledby={heading} data-testid="queue">
       <h1 id={heading}>Caseworker queue</h1>
@@ -47,16 +55,16 @@ export function Queue() {
           <p className="notice" role="note" data-testid="queue-action">
             {queue.action}
           </p>
-          {queue.error ? (
+          {problem ? (
             <p className="error" role="alert" data-testid="queue-error">
-              The published queue cannot be trusted ({queue.error}). Check the run files before relying on the lists
+              The published queue cannot be trusted ({problem}). Check the run files before relying on the lists
               below.
             </p>
           ) : null}
 
           <h2 id={overpaid}>Over-paid ({queue.overpaid.length})</h2>
           {queue.overpaid.length === 0 ? (
-            queue.error ? null : (
+            problem ? null : (
               <p className="empty">
                 No household in {appeal}'s lookback was paid more than the fixed engine and the reference agree on.
               </p>
@@ -94,7 +102,7 @@ export function Queue() {
             person works out which is right.
           </p>
           {queue.disagreements.length === 0 ? (
-            queue.error ? null : <p className="empty">None: the two engines agreed on every month.</p>
+            problem ? null : <p className="empty">None: the two engines agreed on every month.</p>
           ) : (
             <div className="table-wrap">
               <table aria-labelledby={disputed}>
@@ -132,7 +140,7 @@ export function Queue() {
             them. A person looks at each one.
           </p>
           {queue.inconclusive.length === 0 ? (
-            queue.error ? null : <p className="empty">None.</p>
+            problem ? null : <p className="empty">None.</p>
           ) : (
             <div className="table-wrap">
               <table aria-labelledby={inconclusive}>
