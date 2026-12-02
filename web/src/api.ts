@@ -75,3 +75,113 @@ export const calculate = (household: Household, options: Options): Promise<Resul
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ household, options }),
   }).then((r) => json<Result>(r));
+
+// Published lookback runs (read-only).
+
+export interface LookbackTotals {
+  households_underpaid?: number;
+  remedy_rows: number;
+  remedy_total_cents: number;
+}
+
+export interface LookbackSummary {
+  appeal: string;
+  timeline: string;
+  buggy_release: string;
+  fixed_release: string;
+  seed: number;
+  window: string[];
+  determinations: number;
+  units: number;
+  classes: Record<string, number>;
+  households_underpaid: number;
+  remedy_rows: number;
+  remedy_total_cents: number;
+  appellant: LookbackTotals;
+  other_households: LookbackTotals;
+  caseworker_queue_rows: number;
+  adverse_actions: number;
+  envelope_refusals: number;
+  ledger_head: { seq: number; hash: string };
+}
+
+export interface Checks {
+  remedies_csv_sha256: boolean;
+  totals_equal_summary: boolean;
+}
+
+export interface HouseholdMonth {
+  month: string;
+  issued_cents: number;
+  correct_cents: number;
+  remedy_cents: number;
+}
+
+export interface UnderpaidHousehold {
+  unit_id: string;
+  appellant: boolean;
+  months: HouseholdMonth[];
+  remedy_cents: number;
+}
+
+export interface HouseholdPage {
+  total: number;
+  offset: number;
+  limit: number;
+  items: UnderpaidHousehold[];
+  checks: Checks;
+  error: string | null;
+  /** sha256 of the run's lookback.json: answers with different runs must not be shown as one. */
+  run: string;
+}
+
+export interface QueueCase {
+  record: string;
+  issued_cents?: number;
+  correct_cents?: number | null;
+  issued?: string;
+  fixed?: string;
+  reference?: string;
+  reasons?: string[];
+}
+
+export interface Queue {
+  overpaid: QueueCase[];
+  inconclusive: QueueCase[];
+  disagreements: Disagreement[];
+  action: string;
+  error: string | null;
+}
+
+export interface Outcome {
+  status: string | null;
+  allotment_cents: number | null;
+}
+
+export interface Disagreement {
+  record: string;
+  issued_cents: number;
+  // Read from a published file: either may be missing or malformed, and the page must say so.
+  fixed?: Outcome | null;
+  reference?: Outcome | null;
+}
+
+export const fetchLookbacks = (): Promise<LookbackSummary[]> =>
+  fetch("/api/lookbacks").then((r) => json<LookbackSummary[]>(r));
+
+export interface LookbackAnswer {
+  summary: LookbackSummary;
+  checks: Checks;
+  run: string;
+}
+
+export const fetchLookback = (appeal: string): Promise<LookbackAnswer> =>
+  fetch(`/api/lookbacks/${encodeURIComponent(appeal)}`).then((r) => json<LookbackAnswer>(r));
+
+export const fetchHouseholds = (appeal: string, offset: number, limit: number): Promise<HouseholdPage> =>
+  fetch(`/api/lookbacks/${encodeURIComponent(appeal)}/households?offset=${offset}&limit=${limit}`).then((r) =>
+    json<HouseholdPage>(r),
+  );
+
+export const fetchQueue = (appeal: string): Promise<Queue> =>
+  fetch(`/api/lookbacks/${encodeURIComponent(appeal)}/queue`).then((r) => json<Queue>(r));

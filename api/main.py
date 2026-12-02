@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from api.routes import calc, health
+from api.routes import calc, health, lookback
 
 WEB_DIST = Path(__file__).resolve().parents[1] / "web" / "dist"
 
@@ -22,6 +22,7 @@ app = FastAPI(
 )
 app.include_router(health.router, tags=["health"])
 app.include_router(calc.router, tags=["calculate"])
+app.include_router(lookback.router, tags=["lookback"])
 
 if WEB_DIST.is_dir():
     app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")
