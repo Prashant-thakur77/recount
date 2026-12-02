@@ -18,6 +18,7 @@ from evals.e3_lookback import (
     choose_appellant,
     committed_hashes,
     is_ancestor,
+    results_run_at,
     score,
 )
 from lookback import engine_at
@@ -64,7 +65,8 @@ def test_precision_and_recall_on_rows_and_households() -> None:
         "DISAGREE": 1, "REMEDY WITH A DIFFERENT AMOUNT": 1,
     }  # fmt: skip
     homes = scored["households"]
-    assert homes["precision"] == round(2 / 3, 6) and homes["recall"] == round(2 / 3, 6)
+    # only U2's remedies are all exact: U1 has one with another amount, U4 is not harmed
+    assert homes["precision"] == round(1 / 3, 6) and homes["recall"] == round(2 / 3, 6)
     assert scored["status_quo"]["households_recall"] == round(1 / 3, 6)
     assert scored["status_quo"]["rows_recall"] == 0.25
     assert scored["caseworker_queue"]["recall"] == 1.0
@@ -218,18 +220,35 @@ def test_an_adverse_ledger_entry_is_reported_not_hardcoded_to_zero(
     assert summary["adverse_actions"] == 1
 
 
-def test_an_audit_stop_inside_a_class_ends_the_run_with_a_stop_message(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    def stop(*args: Any) -> None:
-        raise AuditStop("B1: ledger chain broken: test")
+def test_a_household_remedied_for_a_month_it_was_not_harmed_is_not_precise() -> None:
+    key = _key([("U1/2024-01", 100, 200)], [])
+    result = Replay(remedies=[_remedy("U1/2024-02", 100, 200)])
+    homes = score(key, result, None)["households"]
+    assert homes["precision"] == 0.0 and homes["recall"] == 0.0
 
-    monkeypatch.setattr(e3_lookback, "committed_hashes", lambda run: ({}, "c0ffee"))
-    monkeypatch.setattr(e3_lookback, "_git", lambda *args: "c0ffee")
-    monkeypatch.setattr(e3_lookback, "is_ancestor", lambda commit, head: True)
-    monkeypatch.setattr(e3_lookback, "generate", lambda seed: [])
-    monkeypatch.setattr(engine_at, "run", lambda release, rows: {})
-    monkeypatch.setattr(e3_lookback, "reference_outcomes", lambda rows: [])
-    monkeypatch.setattr(e3_lookback, "run_mutant", stop)
-    assert e3_lookback.main([]) == 1
-    assert "stop: B1: ledger chain broken: test" in capsys.readouterr().err
+
+def test_only_a_result_for_the_same_run_blocks_the_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    if not (e3_lookback.HASHES / f"{e3_lookback.RUN}.sha256").exists():
+        pytest.skip("no committed hashes in this checkout")
+    try:
+        e3_lookback._git("log", "-1", "--format=%H", "--", "evals/answer_keys")
+    except Exception:
+        pytest.skip("needs the git history")
+    monkeypatch.setattr(e3_lookback, "results_run_at", lambda commit: e3_lookback.RUN)
+    with pytest.raises(AuditStop, match="already existed"):
+        committed_hashes(e3_lookback.RUN)
+    monkeypatch.setattr(e3_lookback, "results_run_at", lambda commit: "an-earlier-run")
+    try:
+        committed_hashes(e3_lookback.RUN)
+    except AuditStop as exc:  # a checkout without the git-ignored keys stops later, not here
+        assert "already existed" not in str(exc)
+
+
+def test_the_results_run_is_read_from_the_commit() -> None:
+    try:
+        head = e3_lookback._git("rev-parse", "HEAD")
+    except Exception:
+        pytest.skip("needs the git history")
+    assert results_run_at("0" * 40) is None
+    on_disk = json.loads(e3_lookback.OUT.read_text(encoding="utf-8"))["run"]
+    assert results_run_at(head) in (on_disk, None)

@@ -104,6 +104,22 @@ def adverse_actions(ledger_path: Path) -> int:
     return count
 
 
+def results_run_at(commit: str) -> str | None:
+    """The run named in evals/results/e3.json at `commit`, or None if the file was not there.
+
+    Only a result for the same run counts against step 1: a later run's hash commit always
+    contains the earlier run's result file.
+    """
+    shown = subprocess.run(
+        ["git", "-C", str(ROOT), "show", f"{commit}:{OUT.relative_to(ROOT)}"],
+        capture_output=True,
+    )
+    if shown.returncode != 0:
+        return None
+    run = json.loads(shown.stdout).get("run")
+    return None if run is None else str(run)
+
+
 def committed_hashes(run: str) -> tuple[dict[str, str], str]:
     """Step 1: the committed key hashes and the commit that added them; stop if anything is off."""
     hash_file = HASHES / f"{run}.sha256"
@@ -119,13 +135,9 @@ def committed_hashes(run: str) -> tuple[dict[str, str], str]:
     changed = _git("log", "--format=%H", "--", relative).splitlines()
     if changed != [hash_commit]:
         raise AuditStop(f"{relative} was changed after the commit that added it")
-    results = str(OUT.relative_to(ROOT))
-    present = subprocess.run(
-        ["git", "-C", str(ROOT), "cat-file", "-e", f"{hash_commit}:{results}"],
-        capture_output=True,
-    )
-    if present.returncode == 0:
-        raise AuditStop(f"{results} already existed when the hashes were committed")
+    if results_run_at(hash_commit) == run:
+        results = OUT.relative_to(ROOT)
+        raise AuditStop(f"{results} for run {run} already existed when its hashes were committed")
     hashes = {}
     for line in hash_file.read_text(encoding="utf-8").splitlines():
         digest, name = line.split("  ", 1)
@@ -175,7 +187,8 @@ def score(key: dict[str, Any], result: Replay, appellant_unit: str | None) -> di
 
     A row counts as recovered (recall) only when its remedy has the exact issued and remedy
     amounts in the key; a remedy with another amount is reported, never counted as found. A
-    household counts as found when at least one of its rows got an exact remedy.
+    household counts as found when at least one of its rows got an exact remedy, and as precise
+    only when every remedy proposed for it is exact.
     """
     under = {r["record"]: r for r in key["underpaid"]}
     over = {r["record"]: r for r in key["overpaid"]}
@@ -191,6 +204,8 @@ def score(key: dict[str, Any], result: Replay, appellant_unit: str | None) -> di
     harmed_units = {r["unit"] for r in under.values()}
     remedied_units = {r.unit_id for r in proposed.values()}
     recovered_units = {proposed[record].unit_id for record in exact}
+    wrong_units = {r.unit_id for record, r in proposed.items() if record not in exact}
+    precise_units = remedied_units - wrong_units
     queued = {q["record"] for q in result.queue}
     missed_verdicts: dict[str, int] = {}
     for record in missed:
@@ -226,7 +241,7 @@ def score(key: dict[str, Any], result: Replay, appellant_unit: str | None) -> di
             "answer_key_underpaid": len(harmed_units),
             "remedied": len(remedied_units),
             "found": len(recovered_units),
-            "precision": _rate(len(remedied_units & harmed_units), len(remedied_units)),
+            "precision": _rate(len(precise_units), len(remedied_units)),
             "recall": _rate(len(recovered_units), len(harmed_units)),
         },
         "status_quo": status_quo,
@@ -430,9 +445,6 @@ def main(argv: list[str] | None = None) -> int:
             lookbacks[mutant_id] = run_mutant(mutant_id, args, history, rows, fixed, reference)
         except MutantBlocked as exc:
             blocked[mutant_id] = str(exc)
-        except AuditStop as exc:
-            print(f"stop: {exc}", file=sys.stderr)
-            return 1
         print(f"{mutant_id}: {'INCOMPLETE' if mutant_id in blocked else 'lookback done'}")
 
     # Step 8: only now are the answer keys read, and their hashes are checked again first.

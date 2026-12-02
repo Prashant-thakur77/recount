@@ -43,8 +43,8 @@
   },
   "ledger": {
     "entries": 102984,
-    "head_hash": "c1a9c5a80925fc25f076524db39a46ba8f77d7f681e9aff40c95ebb68a8c1154",
-    "sha256": "aa6054200a7864c6df0048b1c5b5c9e81ec62fd23044bb6c39f511d3ab01d32a",
+    "head_hash": "4bdc7d6472bde3bac4b0c0472dc43b604743d4b68752cd3d53bfe4e2438bbb9c",
+    "sha256": "7db669fc1a3fa4b71f19d4f26c673e30779b87cd6f7c2c8a87d99e2031a24ffa",
     "verified": true,
     "kept_at": "data/lookback/e3/e3-r1/B6/ledger.jsonl"
   }

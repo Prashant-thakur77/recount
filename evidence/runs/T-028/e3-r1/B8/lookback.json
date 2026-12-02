@@ -1,7 +1,7 @@
 {
-  "mutant": "B5",
-  "title": "Excess shelter deduction also given to a unit taking the homeless deduction",
-  "buggy_release": "mutant B5 on engine-v0.2.0",
+  "mutant": "B8",
+  "title": "Earned income deduction taken on unearned income too",
+  "buggy_release": "mutant B8 on engine-v0.2.0",
   "fixed_release": "engine-v0.2.0",
   "appeal": null,
   "determinations": 531372,
@@ -12,30 +12,30 @@
   },
   "outside_window": 0,
   "classes": {
-    "UNCHANGED": 531194,
-    "OVERPAID": 106,
+    "UNCHANGED": 280725,
+    "OVERPAID": 250575,
     "INCONCLUSIVE": 72
   },
   "remedy_rows": 0,
   "households_with_remedies": 0,
   "remedy_total_cents": 0,
-  "caseworker_queue_rows": 106,
+  "caseworker_queue_rows": 250575,
   "disagreement_rows": 0,
   "envelope_refusals": 0,
   "negative_remedies": 0,
   "adverse_actions": 0,
   "remedies_csv_sha256": "9b213831d68a3c4de64e86fbfaa690294bd0b1a18b6d9884f267d05075b49207",
-  "issued_history_rows_sha256": "b79f9b5cfd0155d21e51aa2fe27c89651de870f64ec6375b627d9758e75205d4",
+  "issued_history_rows_sha256": "87a3c13508294749e92dffffc099daec8442b984a85ac231387417e8438182c7",
   "review_files_sha256": {
-    "caseworker-queue.json": "c3449e9499fe444e8199bb4ba26e88b3e6d95e501d4214ccca5950068fcec132",
+    "caseworker-queue.json": "8513aef35f4bba560d76691d0079633ed436df9e8cc863595825bb702166ad42",
     "inconclusive.json": "e76ce8302c4183ac8e9864296b4ecbc75a16d7146c98923cc69b5f33461144e1",
     "disagreements.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
   },
   "ledger": {
-    "entries": 286,
-    "head_hash": "a234246bb2b6e45a957f0b1cca0572621fdb52bce066a45e189a867117992fab",
-    "sha256": "1481d54b2836b4fb20c592af60cf1072fc8aa236b9b5e187e86b2d3067e91a2d",
+    "entries": 501224,
+    "head_hash": "3d7b56b6f6a5c00c25efaa3b75f039734f64d9013a51c646c54a320b68abd254",
+    "sha256": "3a9d62aea5b1a14fd0cfb2424a1efe4175e8686d171ddf2ac2f5697248766ac1",
     "verified": true,
-    "kept_at": "data/lookback/e3/e3-r1/B5/ledger.jsonl"
+    "kept_at": "data/lookback/e3/e3-r1/B8/ledger.jsonl"
   }
 }
