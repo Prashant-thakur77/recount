@@ -619,7 +619,7 @@ class Runner:
                 return f"title last changed by {renamer or 'unknown'}, not a trusted author"
         return None
 
-    def release_stale_claims(self, issues: list[Issue], prs: list[dict[str, Any]]) -> None:
+    def release_stale_labels(self, issues: list[Issue], prs: list[dict[str, Any]]) -> None:
         """Remove `agent-working` from issues that already have an open pull request.
 
         Only a finished run leaves that pair, because one runner works one issue at a time and
@@ -639,7 +639,7 @@ class Runner:
         """One poll. Returns the issue number worked on, or 0 when nothing was eligible."""
         prefix = "DRY RUN: " if self.dry_run else ""
         issues, prs = self.ready_issues(), self.open_prs()
-        self.release_stale_claims(issues, prs)
+        self.release_stale_labels(issues, prs)
         decisions = decide(issues, prs, self.authors)
         self.log(f"{prefix}{len(decisions)} open issue(s) labelled {READY} in {self.repo}")
         for d in decisions:
@@ -652,14 +652,14 @@ class Runner:
             if reason is not None:
                 self.log(f"  #{d.issue.number} {d.issue.title}: skip ({reason})")
                 continue
-            if not self.claim(d.issue):
+            if not self.take_issue(d.issue):
                 continue  # a failed claim must not starve the issues after it
             self.work(d.issue, claimed=True)
             return d.issue.number
         self.log(f"{prefix}nothing to do")
         return 0
 
-    def claim(self, issue: Issue) -> bool:
+    def take_issue(self, issue: Issue) -> bool:
         """Add `agent-working`. False, never an exception, when GitHub refuses the edit."""
         claim = ["gh", "issue", "edit", str(issue.number), "--repo", self.repo,
                  "--add-label", WORKING]  # fmt: skip
@@ -681,7 +681,7 @@ class Runner:
         prompt = prompt_file(issue)
         prefix = "DRY RUN: would work" if self.dry_run else "working"
         self.log(f"{prefix} #{issue.number} on {branch} with {prompt.relative_to(ROOT)}")
-        if not claimed and not self.claim(issue):
+        if not claimed and not self.take_issue(issue):
             return False
         try:
             self.prepare_worktree(branch, path)
