@@ -107,6 +107,11 @@ export function Reliability() {
       {!body && !error ? <p className="empty">Loading the eval results…</p> : null}
       {body?.results.map((file) => <EvalCard key={file.file} file={file} />)}
       {body?.baseline ? <Baseline baseline={body.baseline} /> : null}
+      {body?.baseline_error ? (
+        <p className="error" role="alert" data-testid="baseline-error">
+          Regression floors cannot be shown: {body.baseline_error}
+        </p>
+      ) : null}
       {negative ? <NegativeResults markdown={negative} /> : null}
     </section>
   );
@@ -124,7 +129,13 @@ function EvalCard({ file }: { file: EvalFile }) {
         {typeof result?.question === "string" ? <span className="eval-question">{result.question}</span> : null}
       </h2>
       <p className="eval-file">
-        <code>{file.file}</code> · sha256 <code title={file.sha256}>{file.sha256.slice(0, 16)}…</code>
+        <code>{file.file}</code>
+        {file.sha256 ? (
+          <>
+            {" "}
+            · sha256 <code title={file.sha256}>{file.sha256.slice(0, 16)}…</code>
+          </>
+        ) : null}
       </p>
       {file.error ? (
         <p className="error" role="alert">
@@ -160,11 +171,17 @@ function EvalCard({ file }: { file: EvalFile }) {
         </table>
       ) : null}
       {result?.eval === "E1" ? <E1Details result={result} /> : null}
-      <p className="eval-file">
-        <a href={`/api/evals/files/${file.file.split("/").pop() ?? ""}`} data-testid="raw-link">
-          Open {file.file} exactly as committed
-        </a>
-      </p>
+      {file.download ? (
+        <p className="eval-file">
+          <a href={file.download} data-testid="raw-link">
+            Open {file.file} exactly as committed
+          </a>
+        </p>
+      ) : (
+        <p className="error" data-testid="download-refused">
+          {file.file}: {file.download_refused ?? "no link is offered"}
+        </p>
+      )}
       {file.result === null ? null : (
         <details className="raw">
           <summary>Parsed values of {file.file}</summary>
