@@ -1,0 +1,26 @@
+23 open issue(s) labelled ready-for-agent in Prashant-thakur77/recount
+  #1 T-001 Repo bootstrap: skip (open pull request #3)
+  #2 T-002 Regulation registry from eCFR: skip (open pull request #4)
+  #5 T-003 FY2027 parameters from the USDA COLA memo: skip (open pull request #6)
+  #7 T-004 Engine v0: allotment with cited explanation: skip (open pull request #8)
+  #9 T-005 Independent TypeScript reference engine: skip (open pull request #10)
+  #11 T-007 API: calc, demo allotment and health: skip (open pull request #12)
+  #13 T-008 Calculator UI with cited explanation: skip (open pull request #14)
+  #15 T-009 Deploy to AWS Lambda with a smoke test: skip (open pull request #16)
+  #17 T-010 QC FY2024 download, codebook map and FY2024 parameters: skip (open pull request #18)
+  #19 T-010b Reference reads fiscal years without a large-household cap: skip (open pull request #20)
+  #21 T-011 E1: QC FY2024 fidelity eval and baseline: skip (open pull request #22)
+  #23 T-012 Bug: excess shelter deduction is rounded twice (found by E1): skip (open pull request #24)
+  #25 T-012b Reference: round the excess shelter deduction once: skip (open pull request #26)
+  #27 T-021 Hash-chained ledger and recount ledger verify: skip (open pull request #33)
+  #28 T-034 Skills: golden-household-check, qc-fidelity, lookback-audit, snap-rules: skip (open pull request #35)
+  #29 T-035-runner Factory runner: polls ready-for-agent issues: skip (open pull request #41)
+  #30 T-037 Factory diagram checked against the real gates: skip (open pull request #43)
+  #31 T-025 Benefit-delta CI job and proof card: skip (open pull request #36)
+  #32 T-026 repro-first CI job: skip (open pull request #42)
+  #34 T-023 Lookback: issuance history, bisect, replay, envelope and remedies: skip (open pull request #38)
+  #39 T-027 E2: PolicyEngine oracle (eval-only): skip (open pull request #57)
+  #45 T-028 Mutants B1-B8, answer keys and E3: skip (labelled agent-working)
+  #61 T-039 make runner target and README section for the factory runner: eligible
+working #61 on t/61-make-runner-target-readme with factory/prompts/implement.md
+  #61: pull request open from t/61-make-runner-target-readme
