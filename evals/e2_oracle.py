@@ -66,8 +66,6 @@ AREAS: dict[AllotmentArea, tuple[str, str]] = {
     "alaska_rural_2": ("AK", "AK_RURAL_2"),
     "hawaii": ("HI", "HI"),
 }
-# States whose oracle code carries a State SNAP formula or State minimum benefit.
-STATE_FORMULA_STATES = frozenset({"CA", "DC", "IA", "MD", "NJ", "NM", "WI"})
 ELDERLY_AGE = 70  # 7 CFR 271.2: elderly means 60 or over
 ADULT_AGE = 30
 
@@ -193,12 +191,16 @@ def unmappable(household: Household, options: Options) -> str | None:
 
 
 def situation(
-    records: list[tuple[str, Household]], *, impute_premiums: bool = False
+    records: list[tuple[str, Household]],
+    *,
+    impute_premiums: bool = False,
+    state_code: str | None = None,
 ) -> dict[str, Any]:
     """One oracle situation holding every household, with entity names prefixed by record id.
 
     `impute_premiums=True` leaves the oracle's Medicare Part B premium imputation on; it is used
-    only to measure that assumption's effect.
+    only to measure that assumption's effect. `state_code` puts every household in that State
+    instead of its area's; it is used only to probe the oracle's State code (`state_formula`).
     """
     groups: dict[str, dict[str, Any]] = {
         "people": {},
@@ -210,6 +212,7 @@ def situation(
     }
     for key, household in records:
         state, region = AREAS[household.area]
+        state = state_code or state
         members = [f"{key}/p{index}" for index in range(household.unit_size)]
         for index, person in enumerate(members):
             elderly = index < household.elderly_or_disabled_members
@@ -285,8 +288,99 @@ def run_oracle(
     return rows
 
 
+def _probe_records(state: str) -> list[tuple[str, Household]]:
+    """Households to run through the oracle in `state`: units of one and two people, with and
+    without an elderly member, at zero income (eligible, so a State add-on would be paid) and at
+    an income where the minimum benefit is in play. States Recount does not simulate on their
+    own get the contiguous area."""
+    areas = [area for area, (code, _) in AREAS.items() if code == state] or ["contiguous"]
+    records: list[tuple[str, Household]] = []
+    for area in areas:
+        for size in (1, 2):
+            for elderly in (0, 1):
+                for earned in (0, 150_000):
+                    key = f"probe-{state}-{area}-{size}-{elderly}-{earned}"
+                    household = Household(
+                        fiscal_year=FISCAL_YEAR,
+                        area=area,
+                        unit_size=size,
+                        elderly_or_disabled_members=elderly,
+                        earned_income_cents=earned,
+                        assets_cents=0,
+                    )
+                    records.append((key, household))
+    return records
+
+
+def _traced_formulas(simulation: Any) -> set[str]:
+    """Names of the oracle variables whose formula ran in a traced simulation."""
+    ran: set[str] = set()
+    stack = list(simulation.tracer.trees)
+    while stack:
+        node = stack.pop()
+        if node.formula_ran:
+            ran.add(node.name)
+        stack.extend(node.children)
+    return ran
+
+
+def state_formula(state: str) -> dict[str, Any]:
+    """Whether the oracle applies State-specific SNAP code to households in `state`.
+
+    Observed from the oracle itself, on `_probe_records` households placed in `state`, by three
+    signals: a State SNAP variable of that State (named `<state>_..snap..`) whose formula ran
+    while computing the amounts and tests E2 reads; a minimum allotment that differs from the
+    federal minimum computed from the oracle's own federal parameters; and an allotment that
+    differs from the normal allotment (a State add-on or an emergency allotment).
+    """
+    from policyengine_us import Simulation  # eval-only: the oracle group
+    from policyengine_us.system import system
+
+    records = _probe_records(state)
+    simulation = Simulation(situation=situation(records, state_code=state))
+    simulation.trace = True
+    for name in (*ORACLE_AMOUNTS, *ORACLE_TESTS, "snap_normal_allotment"):
+        simulation.calculate(name, MONTH)
+    prefix = f"{state.lower()}_"
+    state_code = sorted(
+        name for name in _traced_formulas(simulation) if name.startswith(prefix) and "snap" in name
+    )
+
+    snap = system.parameters(f"{MONTH}-01").gov.usda.snap
+    minimum = snap.min_allotment
+    oracle_minimum = simulation.calculate("snap_min_allotment", MONTH).tolist()
+    takes_up = simulation.calculate("snap_if_takes_up", MONTH).tolist()
+    normal = simulation.calculate("snap_normal_allotment", MONTH).tolist()
+    minimum_differs: list[str] = []
+    allotment_differs: list[str] = []
+    for index, (key, household) in enumerate(records):
+        region = AREAS[household.area][1]
+        relevant = float(
+            snap.max_allotment.main[region][str(minimum.relevant_max_allotment_household_size)]
+        )
+        federal = round(float(minimum.rate) * relevant) + float(
+            minimum.published_adjustment[region]
+        )
+        if household.unit_size > minimum.maximum_household_size:
+            federal = 0.0
+        if to_cents(float(oracle_minimum[index])) != to_cents(federal):
+            minimum_differs.append(key)
+        if to_cents(float(takes_up[index])) != to_cents(float(normal[index])):
+            allotment_differs.append(key)
+    return {
+        "state_snap_formulas_run": state_code,
+        "minimum_allotment_differs": minimum_differs,
+        "allotment_differs_from_normal": allotment_differs,
+        "state_formula": bool(state_code or minimum_differs or allotment_differs),
+    }
+
+
 def state_checks() -> dict[str, Any]:
-    """The oracle's State options for each simulated State, against Recount's federal defaults."""
+    """The oracle's State options for each simulated State, against Recount's federal defaults.
+
+    Every value is read from the oracle: the deduction options from its parameters, and
+    `state_formula` from running its formulas on probe households in that State.
+    """
     from policyengine_us.system import system  # eval-only: the oracle group
 
     deductions = system.parameters(f"{MONTH}-01").gov.usda.snap.income.deductions
@@ -308,7 +402,7 @@ def state_checks() -> dict[str, Any]:
             "homeless_deduction_available": bool(
                 deductions.excess_shelter_expense.homeless.available[state]
             ),
-            "state_formula": state in STATE_FORMULA_STATES,
+            "state_formula": state_formula(state)["state_formula"],
         }
         checks[state] = {"observed": observed, "matches_federal_defaults": observed == expected}
     return checks

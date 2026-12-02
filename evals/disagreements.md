@@ -146,7 +146,7 @@ The oracle's excess shelter deduction is $1,564.51 ($2,648.79 - half of $2,168.5
 
 - **Medicare Part B premiums.** In the first full run, the oracle's medical deduction exceeded Recount's medical costs for units with members aged 65 or over. Reading the oracle's formulas showed why: `medical_expense_health_insurance_premiums` adds a modelled Medicare Part B premium for every member taken to be enrolled in Medicare. Recount's `medical_expenses_cents` is the household's whole out-of-pocket medical cost, so the mapping now sets premiums to 0. `medicare_premium_sensitivity` measures the effect: with the imputation left on, the oracle's result would change on **180** of the 3,185 compared rows with an elderly or disabled member, with the medical deduction up to **$419.00** higher.
 - **Utility allowance.** The oracle granted a utility allowance on **0** rows (`rows_with_oracle_utility_allowance`), as intended: shelter costs map to rent, and Recount's "actual" utility costs are already inside them.
-- **State options.** `state_checks` confirms Florida, Alaska, Hawaii, Guam and the Virgin Islands all match the federal defaults listed above.
+- **State options.** `state_checks` confirms Florida, Alaska, Hawaii, Guam and the Virgin Islands all match the federal defaults listed above. Each value is read from the oracle: the deduction options from its parameters, and "no State formula" by running its formulas on probe households in that State (`state_formula`: no State SNAP variable of that State runs, the minimum allotment equals the federal one, and no State add-on or emergency allotment is paid).
 - **Unmappable households.** Every household the engine settles could be mapped (`unmappable` is empty).
 
 ## Engine bugs, oracle bugs and candidate tickets

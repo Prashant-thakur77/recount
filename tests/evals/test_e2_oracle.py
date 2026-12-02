@@ -382,3 +382,33 @@ def test_simulated_states_apply_the_federal_defaults() -> None:
 
     checks = state_checks()
     assert all(check["matches_federal_defaults"] for check in checks.values()), checks
+
+
+def test_state_formula_is_observed_in_the_oracle() -> None:
+    pytest.importorskip("policyengine_us")
+    from evals.e2_oracle import state_formula
+
+    # State SNAP code the oracle carries: a State variable that runs, or a State minimum.
+    assert state_formula("CA")["state_snap_formulas_run"]
+    assert state_formula("DC")["minimum_allotment_differs"]
+    assert state_formula("MD")["minimum_allotment_differs"]
+    assert state_formula("NJ")["minimum_allotment_differs"]
+    for state in ("CA", "DC", "IA", "MD", "NJ", "WI"):
+        assert state_formula(state)["state_formula"], state
+    assert not state_formula(CONTIGUOUS_STATE)["state_formula"]
+
+
+def test_a_state_formula_in_a_simulated_state_fails_the_state_check(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pytest.importorskip("policyengine_us")
+    import evals.e2_oracle as e2
+
+    def observed(state: str) -> dict[str, Any]:
+        return {"state_formula": state == CONTIGUOUS_STATE}
+
+    monkeypatch.setattr(e2, "state_formula", observed)
+    checks = e2.state_checks()
+    assert checks[CONTIGUOUS_STATE]["observed"]["state_formula"] is True
+    assert checks[CONTIGUOUS_STATE]["matches_federal_defaults"] is False
+    assert all(checks[s]["matches_federal_defaults"] for s in checks if s != CONTIGUOUS_STATE)

@@ -34,3 +34,12 @@ Low findings: none on this change.
 - Without the oracle installed (`uv sync --frozen`), mypy passes, the oracle tests skip and `python -m evals.e2_oracle` exits 2 with "policyengine-us is not installed".
 - `make e2` run twice gives byte-identical `evals/results/e2.json`.
 - The E2 targets were committed and pushed ("Declare the E2 targets and add the oracle dependency group") before the runner existed.
+
+## PR review round at `353ea18`
+
+| Finding | Severity | Outcome |
+|---|---|---|
+| State formula checks can pass unchecked: `state_checks()` took `state_formula` from a hand-written set of State codes, not from the oracle | remediation_recommended | Fixed. The set is gone. `state_formula(state)` runs probe households (1 and 2 people, with and without an elderly member, zero and $1,500 earned income) in that State through the oracle with tracing on, and reports a State formula if any State SNAP variable of that State runs, if the minimum allotment differs from the federal one computed from the oracle's own federal parameters, or if the allotment differs from the normal allotment (State add-on or emergency allotment). It flags CA, DC, IA, MD, NJ and WI and none of FL, AK, HI, GU, VI. Tests `test_state_formula_is_observed_in_the_oracle` and `test_a_state_formula_in_a_simulated_state_fails_the_state_check` (both fail on the previous code). `state_checks` output is unchanged, and a full `make e2`-equivalent rerun is byte-identical to the committed `evals/results/e2.json` |
+| E2 results file records the Python patch version | informational | Left as decided in loop 3: the version is provenance, and `disagreements.md` already says byte-identical regeneration needs the same Python and oracle versions, both recorded in the file. For the maintainer to decide |
+
+Local review on this round: 0 new findings; the open list is the same stale base-branch and stale-quote set described above.
