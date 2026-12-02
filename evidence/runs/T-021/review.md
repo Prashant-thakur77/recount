@@ -47,3 +47,13 @@ Local: 32 ledger and lookback tests pass; lint, mypy and verify clean.
 | A malformed head passes verification | The head's seq must be an integer and not a boolean, and its hash a string (tests) |
 
 Local: 40 ledger and state tests pass; lint, mypy and verify clean.
+
+## Qodo PR review of 9cb9b26
+
+| Finding | Outcome | Test | Red commit |
+|---|---|---|---|
+| First writes can appear to be missing (`lookback/ledger.py`, Medium, remediation recommended) | Fixed: the missing-ledger check moved from `audit()` into `_audit()`, so it runs under the shared lock. A verifier racing the first append now waits for the writer and audits the finished entry instead of reporting a missing ledger | `test_verification_waits_for_a_first_write_in_progress` | 7c97da3 |
+
+Local Qodo gate on the fix, two loops: loop 1 raised two test findings (the test could pass without the reader reaching the lock; a failed append could leave the reader blocked). Both fixed in the red commit before it was pushed: a `flock` shim signals when the audit reaches the shared lock, so the old early return fails the test every time; the reader is a daemon thread; the writer lock is released in a `finally`. Loop 2: 2 resolved, 1 informational left unchanged for the maintainer (the test reads `broken` and `head_hash` through `getattr`).
+
+Local: 447 passed, 2 skipped; lint, mypy and verify clean.
