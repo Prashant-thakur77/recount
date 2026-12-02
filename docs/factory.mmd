@@ -1,0 +1,72 @@
+%% Recount's software factory: from a ticket to main, deploy and lookback.
+%% Every node has a "ref" comment naming what implements it: a file in this repository, a job
+%% in .github/workflows/, or "planned" with its ticket (and the node's label then says planned).
+%% tests/docs/test_factory_diagram.py checks every ref, so the diagram cannot drift from the
+%% real gates. Render it with any Mermaid viewer (GitHub renders .mmd in Markdown fences).
+flowchart TD
+    ticket["Ticket: GitHub issue with numbered acceptance criteria<br/>label ready-for-agent"]
+    %% ref ticket: .github/ISSUE_TEMPLATE/feature.yml
+    runner["Factory runner claims it: agent-working,<br/>worktree and branch t/issue-slug, claude -p"]
+    %% ref runner: factory/runner.py
+    wisdom["Codebase Wisdom first<br/>saved as wisdom.md in the ticket's evidence folder"]
+    %% ref wisdom: factory/prompts/implement.md
+    red["Failing test first: Red Before Green<br/>own commit, red CI run (appeal and bug tickets)"]
+    %% ref red: factory/prompts/fix_appeal.md
+    implement["Implement<br/>skills: snap-rules, golden-household-check, qc-fidelity"]
+    %% ref implement: .claude/skills/snap-rules/SKILL.md
+    localqodo["Local Qodo review<br/>qodo review --base --ticket --context-file"]
+    %% ref localqodo: factory/prompts/implement.md
+    gate{"Quality gate<br/>every valid High and Medium finding fixed?"}
+    %% ref gate: AGENTS.md
+    stop["NOT DONE: label needs-human,<br/>blocker commented on the issue"]
+    %% ref stop: factory/prompts/implement.md
+    pr["Pull request: closes the issue, criteria with evidence,<br/>benefit delta, proof card, quality gate"]
+    %% ref pr: .github/pull_request_template.md
+    qodopr["Qodo PR review"]
+    %% ref qodopr: .pr_agent.toml
+    resolver["Review Resolver<br/>fix or dismiss each finding with evidence"]
+    %% ref resolver: factory/prompts/resolve_findings.md
+
+    subgraph ci["CI jobs on the pull request"]
+        %% ref ci: .github/workflows/ci.yml
+        lint["lint-types"]
+        %% ref lint: job lint-types
+        unit["unit"]
+        %% ref unit: job unit
+        invariants["invariants"]
+        %% ref invariants: job invariants
+        compare["engine-vs-reference"]
+        %% ref compare: job engine-vs-reference
+        e2e["e2e"]
+        %% ref e2e: job e2e
+        qcfidelity["qc-fidelity"]
+        %% ref qcfidelity: job qc-fidelity
+        delta["benefit-delta (planned, T-025)"]
+        %% ref delta: planned T-025 job benefit-delta
+        repro["repro-first (planned, T-026)"]
+        %% ref repro: planned T-026 job repro-first
+    end
+
+    qodoguard["Qodo approval guards on guarded paths (planned, SPEC 8.5)"]
+    %% ref qodoguard: planned SPEC-8.5
+    guard{"Approval guard / human<br/>branch protection: PR and lint-types, unit, invariants required"}
+    %% ref guard: evidence/runs/T-001/branch-protection.json
+    merge["Maintainer merges to main<br/>the runner and agents never merge"]
+    %% ref merge: AGENTS.md
+    deploy["Deploy: container image to AWS Lambda"]
+    %% ref deploy: job deploy
+    smoke["Live smoke test: /api/demo/allotment exact cents"]
+    %% ref smoke: tools/smoke.py
+    lookback["Lookback for appeal fixes: bisect, replay, remedies (planned, T-023)"]
+    %% ref lookback: planned T-023
+
+    ticket --> runner --> wisdom --> red --> implement --> localqodo --> gate
+    gate -- "two loops without progress" --> stop
+    gate -- "met" --> pr
+    pr --> qodopr --> resolver
+    resolver -. "fixes go back through the gate" .-> localqodo
+    resolver --> ci
+    ci --> guard
+    qodoguard -.-> guard
+    guard --> merge --> deploy --> smoke
+    merge -. "appeal fixes" .-> lookback

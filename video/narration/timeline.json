@@ -1,0 +1,372 @@
+{
+ "duration": 215.133,
+ "scenes": [
+  {
+   "id": "cold",
+   "start": 0.0,
+   "duration": 11.867,
+   "voice": true
+  },
+  {
+   "id": "calc",
+   "start": 11.867,
+   "duration": 10.233,
+   "voice": true
+  },
+  {
+   "id": "before",
+   "start": 22.1,
+   "duration": 14.2,
+   "voice": true
+  },
+  {
+   "id": "limit",
+   "start": 36.3,
+   "duration": 6.733,
+   "voice": true
+  },
+  {
+   "id": "turn",
+   "start": 43.033,
+   "duration": 6.767,
+   "voice": true
+  },
+  {
+   "id": "ticket",
+   "start": 49.8,
+   "duration": 4.3,
+   "voice": true
+  },
+  {
+   "id": "red",
+   "start": 54.1,
+   "duration": 6.533,
+   "voice": true
+  },
+  {
+   "id": "review",
+   "start": 60.633,
+   "duration": 5.4,
+   "voice": true
+  },
+  {
+   "id": "catch",
+   "start": 66.033,
+   "duration": 8.467,
+   "voice": true
+  },
+  {
+   "id": "engines",
+   "start": 74.5,
+   "duration": 8.2,
+   "voice": true
+  },
+  {
+   "id": "guard",
+   "start": 82.7,
+   "duration": 11.233,
+   "voice": true
+  },
+  {
+   "id": "who",
+   "start": 93.933,
+   "duration": 20.1,
+   "voice": true
+  },
+  {
+   "id": "whosite",
+   "start": 114.033,
+   "duration": 6.333,
+   "voice": true
+  },
+  {
+   "id": "safe",
+   "start": 120.367,
+   "duration": 8.133,
+   "voice": true
+  },
+  {
+   "id": "model",
+   "start": 128.5,
+   "duration": 15.133,
+   "voice": true
+  },
+  {
+   "id": "proof",
+   "start": 143.633,
+   "duration": 16.067,
+   "voice": true
+  },
+  {
+   "id": "planted",
+   "start": 159.7,
+   "duration": 9.667,
+   "voice": true
+  },
+  {
+   "id": "hood",
+   "start": 169.367,
+   "duration": 25.367,
+   "voice": true
+  },
+  {
+   "id": "diff",
+   "start": 194.733,
+   "duration": 14.4,
+   "voice": true
+  },
+  {
+   "id": "end",
+   "start": 209.133,
+   "duration": 6.0,
+   "voice": true
+  }
+ ],
+ "lines": [
+  {
+   "id": "n01",
+   "scene": "cold",
+   "start": 0.3,
+   "end": 7.258,
+   "caption": "A retiree wins a food benefit appeal. The agency had paid $216 a month, not $217."
+  },
+  {
+   "id": "n02",
+   "scene": "cold",
+   "start": 7.615,
+   "end": 11.468,
+   "caption": "The judge orders it to pay back $7. Case closed."
+  },
+  {
+   "id": "n03",
+   "scene": "calc",
+   "start": 12.167,
+   "end": 16.803,
+   "caption": "Recount works a benefit out to the cent, and every line quotes the regulation it applies."
+  },
+  {
+   "id": "n04",
+   "scene": "calc",
+   "start": 17.192,
+   "end": 21.676,
+   "caption": "The rule says round once. The old code rounded twice, and lost a dollar."
+  },
+  {
+   "id": "n05",
+   "scene": "before",
+   "start": 22.4,
+   "end": 28.583,
+   "caption": "Usually, that's where it ends. The same bug keeps under-paying everyone else, and almost nobody appeals."
+  },
+  {
+   "id": "n06",
+   "scene": "before",
+   "start": 29.004,
+   "end": 35.996,
+   "caption": "We measured it. Fixing only the 3 people who appealed reached 3 of 13,358 under-paid households."
+  },
+  {
+   "id": "n07",
+   "scene": "limit",
+   "start": 36.6,
+   "end": 42.639,
+   "caption": "And lost benefits can be restored for 12 months at most. Every month of waiting is money gone for good."
+  },
+  {
+   "id": "n08",
+   "scene": "turn",
+   "start": 43.333,
+   "end": 49.451,
+   "caption": "Recount turns a single appeal win into a fix for everyone. It is a software factory, and Qodo checks every step."
+  },
+  {
+   "id": "n09",
+   "scene": "ticket",
+   "start": 50.1,
+   "end": 53.67,
+   "caption": "The decision becomes a ticket, with numbered acceptance criteria."
+  },
+  {
+   "id": "n10",
+   "scene": "red",
+   "start": 54.4,
+   "end": 60.262,
+   "caption": "The factory's agent writes the failing test first, and pushes it alone. CI turns red: a dollar short."
+  },
+  {
+   "id": "n11",
+   "scene": "review",
+   "start": 60.933,
+   "end": 65.714,
+   "caption": "Then the fix. Qodo reviews it before the pull request exists, and again on the pull request."
+  },
+  {
+   "id": "n12",
+   "scene": "catch",
+   "start": 66.333,
+   "end": 74.08,
+   "caption": "Qodo catches real holes. Here, one merged pull request could unlock remedies while the other half of the fix was still open. Fixed, with a test."
+  },
+  {
+   "id": "n13",
+   "scene": "engines",
+   "start": 74.8,
+   "end": 82.321,
+   "caption": "A second engine, written separately in TypeScript, must agree to the cent. On 10,138 households, it does."
+  },
+  {
+   "id": "n14",
+   "scene": "guard",
+   "start": 83.0,
+   "end": 90.227,
+   "caption": "The agent cannot merge. When it tried to mark the appeal merged, the state machine refused, and wrote the refusal to a hash-chained ledger."
+  },
+  {
+   "id": "n15",
+   "scene": "guard",
+   "start": 90.589,
+   "end": 93.532,
+   "caption": "Only a person merges, and GitHub must confirm who."
+  },
+  {
+   "id": "n16",
+   "scene": "who",
+   "start": 94.233,
+   "end": 96.769,
+   "caption": "Then the question nobody asks: who else?"
+  },
+  {
+   "id": "n17",
+   "scene": "who",
+   "start": 97.271,
+   "end": 102.733,
+   "caption": "Recount replays over half a million past monthly payments, with the fixed engine and the second engine side by side."
+  },
+  {
+   "id": "n18",
+   "scene": "who",
+   "start": 103.21,
+   "end": 113.652,
+   "caption": "4,203 other households were under-paid by the same bug. $30,526, proposed back to them, each inside its 12-month window."
+  },
+  {
+   "id": "n19",
+   "scene": "whosite",
+   "start": 114.333,
+   "end": 120.055,
+   "caption": "This run is a preview on simulated payment history. Remedies are proposed only after a person merges the fix."
+  },
+  {
+   "id": "n20",
+   "scene": "safe",
+   "start": 120.667,
+   "end": 128.088,
+   "caption": "And it only pays out. Nothing in Recount can lower a benefit, create a debt or close a case. Unclear cases go to a caseworker, untouched."
+  },
+  {
+   "id": "n21",
+   "scene": "model",
+   "start": 128.8,
+   "end": 138.481,
+   "caption": "Why not just ask a chat model? On 200 real cases it matched USDA 87% of the time, and missed by up to $365."
+  },
+  {
+   "id": "n22",
+   "scene": "model",
+   "start": 138.887,
+   "end": 143.195,
+   "caption": "Recount matched 96%, and never missed by more than $3."
+  },
+  {
+   "id": "n23",
+   "scene": "proof",
+   "start": 143.933,
+   "end": 152.154,
+   "caption": "Against USDA's own calculations for 44,275 households, Recount matches to the cent 96.37% of the time."
+  },
+  {
+   "id": "n24",
+   "scene": "proof",
+   "start": 152.592,
+   "end": 159.38,
+   "caption": "Its first run missed the target, at 91.72%. That miss is published, and it is how this bug was found."
+  },
+  {
+   "id": "n25",
+   "scene": "planted",
+   "start": 160.0,
+   "end": 168.934,
+   "caption": "And on bugs we planted ourselves, the lookback found every under-paid household: 13,358 of 13,358."
+  },
+  {
+   "id": "n26",
+   "scene": "hood",
+   "start": 169.667,
+   "end": 176.53,
+   "caption": "Under the hood: the factory runner works one ticket at a time, with git, GitHub and Qodo behind a guard that refuses merges."
+  },
+  {
+   "id": "n27",
+   "scene": "hood",
+   "start": 176.948,
+   "end": 183.397,
+   "caption": "Then Qodo reviews, locally and on every pull request. CI checks benefit changes and red before green."
+  },
+  {
+   "id": "n28",
+   "scene": "hood",
+   "start": 183.763,
+   "end": 190.113,
+   "caption": "The lookback runs each tagged engine release on USDA's public quality-control records, and every step lands on the ledger."
+  },
+  {
+   "id": "n29",
+   "scene": "hood",
+   "start": 190.563,
+   "end": 194.377,
+   "caption": "The app is FastAPI and React, on AWS Lambda."
+  },
+  {
+   "id": "n30",
+   "scene": "diff",
+   "start": 195.033,
+   "end": 196.437,
+   "caption": "What makes it different?"
+  },
+  {
+   "id": "n31",
+   "scene": "diff",
+   "start": 197.022,
+   "end": 199.66,
+   "caption": "A winning appeal becomes a failing test."
+  },
+  {
+   "id": "n32",
+   "scene": "diff",
+   "start": 200.091,
+   "end": 202.163,
+   "caption": "Two engines agree to the cent."
+  },
+  {
+   "id": "n33",
+   "scene": "diff",
+   "start": 202.542,
+   "end": 205.708,
+   "caption": "The lookback finds everyone, and only ever pays out."
+  },
+  {
+   "id": "n34",
+   "scene": "diff",
+   "start": 206.17,
+   "end": 208.764,
+   "caption": "Every step is on a ledger, checked by Qodo."
+  },
+  {
+   "id": "n35",
+   "scene": "end",
+   "start": 209.433,
+   "end": 213.294,
+   "caption": "Recount. One win, and everyone is found. Try it live."
+  }
+ ]
+}

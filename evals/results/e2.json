@@ -1,0 +1,3765 @@
+{
+  "eval": "E2",
+  "question": "Do the engine, the TypeScript reference and an open-source oracle agree?",
+  "agreement_test": {
+    "engine_reference": "same status, allotment and net income (as tools.compare_engines and the CI engine-vs-reference job), so this pair is held to the stricter test",
+    "engine_oracle": "same status and the same monthly allotment, to the cent",
+    "reference_oracle": "same status and the same monthly allotment, to the cent"
+  },
+  "oracle": {
+    "package": "policyengine-us",
+    "version": "2.157.1",
+    "policyengine-core": "3.39.0",
+    "python": "3.13.12"
+  },
+  "month": "2027-01",
+  "fiscal_year": 2027,
+  "states": {
+    "contiguous": {
+      "state": "FL",
+      "snap_region": "CONTIGUOUS_US"
+    },
+    "guam": {
+      "state": "GU",
+      "snap_region": "GU"
+    },
+    "virgin_islands": {
+      "state": "VI",
+      "snap_region": "VI"
+    },
+    "alaska_urban": {
+      "state": "AK",
+      "snap_region": "AK_URBAN"
+    },
+    "alaska_rural_1": {
+      "state": "AK",
+      "snap_region": "AK_RURAL_1"
+    },
+    "alaska_rural_2": {
+      "state": "AK",
+      "snap_region": "AK_RURAL_2"
+    },
+    "hawaii": {
+      "state": "HI",
+      "snap_region": "HI"
+    }
+  },
+  "assumptions": [
+    "Month simulated: 2027-01 (FY2027). Monthly inputs are set for that month; annual oracle inputs are set for 2027 as 12 times the monthly amount, which the oracle divides by 12.",
+    "The 48 States and D.C. are simulated as FL; Alaska, Hawaii, Guam and the Virgin Islands as themselves. The SNAP region, including the Alaska tier, is set directly from Recount's area.",
+    "Earned and unearned income are set as the unit's monthly SNAP earned and unearned income (snap_earned_income, snap_unearned_income): Recount's inputs are already the countable totals, so no other programme (SSI, TANF) is computed into income.",
+    "Categorical eligibility is set directly (meets_snap_categorical_eligibility). Recount's 'unknown' maps to false: the engine settles such a household only when every test passes, where categorical eligibility cannot change the result.",
+    "Every member counted in Recount's unit size is an eligible household member: is_snap_excluded_member is set false (Recount does not model students, immigration status or work rules).",
+    "Elderly or disabled members are aged 70; the others are adults aged 30. Medical costs, shelter costs (as rent), child support paid and assets are put on the first member, who is elderly whenever the unit has an elderly or disabled member.",
+    "Health insurance premiums are set to 0 for every member: Recount's medical costs are the whole out-of-pocket amount, and the oracle would otherwise add an imputed Medicare Part B premium for each member aged 65 or over (measured in medicare_premium_sensitivity).",
+    "Shelter costs map to rent with no separate utility bill, so the oracle grants no utility allowance (checked: snap_utility_allowance is 0 on every row). Recount's 'actual' utility costs are already inside shelter costs.",
+    "Recount's homeless_shelter_deduction flag maps to is_homeless = true; the oracle decides the deduction from that and the shelter costs.",
+    "Unknown assets map to 0; the engine settles such a household only when it is categorically eligible, where the asset test does not apply.",
+    "Households the engine (or the reference) returns INCONCLUSIVE are not compared with the oracle: the oracle would have to guess the State option the engine refuses to guess."
+  ],
+  "inputs": {
+    "seed": 20270,
+    "corpus_count": 10000,
+    "boundary_count": 120,
+    "golden_count": 18,
+    "corpus_sha256": "3892d11b4134d794f064647cab44f6371da77f7b581065855749c789da242669",
+    "golden_sha256": "daca14372317c3e49f01fcf3ae81a28918656e0260a143a00f12c72c411266c5",
+    "params_sha256": "bf97b56bf8590a71b6d6bbdab1d1e93882f40ec57bee92cbb26a84e94815e4b6"
+  },
+  "unmappable": {},
+  "results": {
+    "golden": {
+      "engine_reference": {
+        "compared": 18,
+        "agree": 18,
+        "disagree": 0,
+        "agreement_rate": 1.0,
+        "not_compared_inconclusive": 0,
+        "not_compared_unmappable": 0,
+        "first_disagreements": []
+      },
+      "engine_oracle": {
+        "compared": 16,
+        "agree": 15,
+        "disagree": 1,
+        "agreement_rate": 0.9375,
+        "not_compared_inconclusive": 2,
+        "not_compared_unmappable": 0,
+        "first_disagreements": [
+          "G06-homeless-deduction"
+        ]
+      },
+      "reference_oracle": {
+        "compared": 16,
+        "agree": 15,
+        "disagree": 1,
+        "agreement_rate": 0.9375,
+        "not_compared_inconclusive": 2,
+        "not_compared_unmappable": 0,
+        "first_disagreements": [
+          "G06-homeless-deduction"
+        ]
+      },
+      "engine_inconclusive_reasons": {
+        "gross income is above the 130% limit and categorical eligibility (including the State's broad-based categorical eligibility) is unknown": 1,
+        "child support paid": 1
+      },
+      "reference_oracle_disagrees_on_the_same_rows": true
+    },
+    "corpus": {
+      "engine_reference": {
+        "compared": 10120,
+        "agree": 10120,
+        "disagree": 0,
+        "agreement_rate": 1.0,
+        "not_compared_inconclusive": 0,
+        "not_compared_unmappable": 0,
+        "first_disagreements": []
+      },
+      "engine_oracle": {
+        "compared": 7715,
+        "agree": 7350,
+        "disagree": 365,
+        "agreement_rate": 0.95269,
+        "not_compared_inconclusive": 2405,
+        "not_compared_unmappable": 0,
+        "first_disagreements": [
+          "H00048",
+          "H00064",
+          "H00078",
+          "H00086",
+          "H00196",
+          "H00207",
+          "H00268",
+          "H00276",
+          "H00280",
+          "H00309"
+        ]
+      },
+      "reference_oracle": {
+        "compared": 7715,
+        "agree": 7350,
+        "disagree": 365,
+        "agreement_rate": 0.95269,
+        "not_compared_inconclusive": 2405,
+        "not_compared_unmappable": 0,
+        "first_disagreements": [
+          "H00048",
+          "H00064",
+          "H00078",
+          "H00086",
+          "H00196",
+          "H00207",
+          "H00268",
+          "H00276",
+          "H00280",
+          "H00309"
+        ]
+      },
+      "engine_inconclusive_reasons": {
+        "assets unknown": 627,
+        "assets are above the limit and categorical eligibility, which removes the asset test (7 CFR 273.8(a)), is unknown": 547,
+        "child support paid": 255,
+        "the child support exclusion is not modelled": 242,
+        "gross income is above the 130% limit and categorical eligibility (including the State's broad-based categorical eligibility) is unknown": 189,
+        "net income is above the 100% limit and categorical eligibility is unknown": 143,
+        "income rounding follows the State's TANF procedure (7 CFR 273.10(e)(1)(ii)(B)), which differs by State": 117,
+        "the State standard utility allowance amount is not modelled": 92,
+        "initial months are prorated (7 CFR 273.10(a)(1)), which is not modelled": 86,
+        "SSI Combined Application Project units use State standard benefits": 55,
+        "Minnesota Family Investment Program units use a separate State formula": 52
+      },
+      "reference_oracle_disagrees_on_the_same_rows": true
+    }
+  },
+  "rederivation_check": {
+    "rows": 7731,
+    "engine_config_reproduces_engine": 7731,
+    "oracle_config_reproduces_oracle": 7731
+  },
+  "rows_with_oracle_utility_allowance": 0,
+  "engine_oracle_classes": {
+    "rounding granularity: engine rounds each step, oracle rounds once at net income": {
+      "rows": 224,
+      "by_population": {
+        "corpus": 224
+      },
+      "status_differs": 0,
+      "oracle_allotment_higher": 96,
+      "engine_allotment_higher": 128,
+      "net_difference_cents_oracle_minus_engine": -3200,
+      "largest_absolute_difference_cents": 100,
+      "rows_with_shelter_costs": 200,
+      "examples": [
+        {
+          "id": "H00048",
+          "household": {
+            "fiscal_year": 2027,
+            "area": "alaska_rural_1",
+            "unit_size": 7,
+            "elderly_or_disabled_members": 1,
+            "earned_income_cents": 396700,
+            "unearned_income_cents": 144303,
+            "dependent_care_cents": 0,
+            "medical_expenses_cents": 134309,
+            "shelter_costs_cents": 233900,
+            "homeless_shelter_deduction": false,
+            "assets_cents": 300000,
+            "categorically_eligible": true
+          },
+          "options": {},
+          "engine": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 201700,
+            "net_income_cents": 204700
+          },
+          "oracle": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 201800,
+            "net_income_cents": 204600
+          },
+          "engine_lines": [
+            {
+              "id": "SNAP.CATEGORICAL_ASSETS",
+              "excerpt_id": "REG-273.8-a",
+              "amount_cents": 0,
+              "note": null
+            },
+            {
+              "id": "SNAP.GROSS_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-A",
+              "amount_cents": 541000,
+              "note": "earned 396700 + unearned 144300 cents"
+            },
+            {
+              "id": "SNAP.CATEGORICAL_INCOME",
+              "excerpt_id": "REG-273.9-a",
+              "amount_cents": 0,
+              "note": null
+            },
+            {
+              "id": "SNAP.EARNED_DED",
+              "excerpt_id": "REG-273.9-d-2",
+              "amount_cents": -79300,
+              "note": null
+            },
+            {
+              "id": "SNAP.STD_DED",
+              "excerpt_id": "REG-273.9-d-1",
+              "amount_cents": -38500,
+              "note": null
+            },
+            {
+              "id": "SNAP.MEDICAL_DED",
+              "excerpt_id": "REG-273.9-d-3",
+              "amount_cents": -130800,
+              "note": null
+            },
+            {
+              "id": "SNAP.ADJUSTED_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-H",
+              "amount_cents": 292400,
+              "note": null
+            },
+            {
+              "id": "SNAP.SHELTER_COSTS",
+              "excerpt_id": "REG-273.10-e-1-i-H",
+              "amount_cents": 233900,
+              "note": null
+            },
+            {
+              "id": "SNAP.SHELTER_DED",
+              "excerpt_id": "REG-273.9-d-6-ii",
+              "amount_cents": -87700,
+              "note": "costs 233900 - half of income 146200 = 87700 cents; no cap (elderly or disabled member)"
+            },
+            {
+              "id": "SNAP.NET_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-I",
+              "amount_cents": 204700,
+              "note": null
+            },
+            {
+              "id": "SNAP.MAX_ALLOTMENT",
+              "excerpt_id": "REG-273.10-e-4-ii",
+              "amount_cents": 263200,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_30PCT",
+              "excerpt_id": "REG-273.10-e-2-ii-A",
+              "amount_cents": -61500,
+              "note": null
+            }
+          ],
+          "oracle_values": {
+            "snap_gross_income": 541003,
+            "snap_earned_income_deduction": 79340,
+            "snap_standard_deduction": 38500,
+            "snap_excess_medical_expense_deduction": 130809,
+            "snap_dependent_care_deduction": 0,
+            "snap_child_support_deduction": 0,
+            "snap_net_income_pre_shelter": 292354,
+            "snap_excess_shelter_expense_deduction": 87723,
+            "snap_utility_allowance": 0,
+            "snap_net_income": 204600,
+            "snap_max_allotment": 263200,
+            "snap_expected_contribution": 61400,
+            "snap_min_allotment": 0,
+            "snap_if_takes_up": 201800,
+            "meets_snap_asset_test": true,
+            "meets_snap_gross_income_test": true,
+            "meets_snap_net_income_test": true,
+            "is_snap_eligible": true
+          },
+          "rederived": {
+            "each_step/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 201700,
+              "net_income_cents": 204700
+            },
+            "cents_then_dollar/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 201800,
+              "net_income_cents": 204600
+            },
+            "each_step/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 201700,
+              "net_income_cents": 204700
+            },
+            "once/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 201800,
+              "net_income_cents": 204600
+            },
+            "cents_then_dollar/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 201800,
+              "net_income_cents": 204600
+            },
+            "once/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 201800,
+              "net_income_cents": 204600
+            }
+          }
+        },
+        {
+          "id": "H00064",
+          "household": {
+            "fiscal_year": 2027,
+            "area": "contiguous",
+            "unit_size": 15,
+            "elderly_or_disabled_members": 0,
+            "earned_income_cents": 668941,
+            "unearned_income_cents": 0,
+            "dependent_care_cents": 0,
+            "medical_expenses_cents": 75600,
+            "shelter_costs_cents": 0,
+            "homeless_shelter_deduction": false,
+            "assets_cents": 150000,
+            "categorically_eligible": null
+          },
+          "options": {
+            "net_30pct_rounding": "round_allotment_down"
+          },
+          "engine": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 190300,
+            "net_income_cents": 504300
+          },
+          "oracle": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 190200,
+            "net_income_cents": 504400
+          },
+          "engine_lines": [
+            {
+              "id": "SNAP.ASSET_TEST",
+              "excerpt_id": "REG-273.8-b",
+              "amount_cents": 300000,
+              "note": "assets 150000 <= limit 300000 cents"
+            },
+            {
+              "id": "SNAP.GROSS_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-A",
+              "amount_cents": 668900,
+              "note": "earned 668900 + unearned 0 cents"
+            },
+            {
+              "id": "SNAP.GROSS_TEST",
+              "excerpt_id": "REG-273.9-a-1-i",
+              "amount_cents": 1034900,
+              "note": "gross 668900 <= limit 1034900 cents"
+            },
+            {
+              "id": "SNAP.EARNED_DED",
+              "excerpt_id": "REG-273.9-d-2",
+              "amount_cents": -133800,
+              "note": null
+            },
+            {
+              "id": "SNAP.STD_DED",
+              "excerpt_id": "REG-273.9-d-1",
+              "amount_cents": -30800,
+              "note": null
+            },
+            {
+              "id": "SNAP.MEDICAL_DED",
+              "excerpt_id": "REG-273.9-d-3",
+              "amount_cents": 0,
+              "note": "no elderly or disabled member"
+            },
+            {
+              "id": "SNAP.ADJUSTED_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-H",
+              "amount_cents": 504300,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-I",
+              "amount_cents": 504300,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_TEST",
+              "excerpt_id": "REG-273.9-a-2-i",
+              "amount_cents": 796200,
+              "note": "net 504300 <= limit 796200 cents"
+            },
+            {
+              "id": "SNAP.MAX_ALLOTMENT",
+              "excerpt_id": "REG-273.10-e-4-ii",
+              "amount_cents": 341600,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_30PCT",
+              "excerpt_id": "REG-273.10-e-2-ii-A",
+              "amount_cents": -151300,
+              "note": "30% of net income is not rounded; the allotment is rounded down"
+            }
+          ],
+          "oracle_values": {
+            "snap_gross_income": 668941,
+            "snap_earned_income_deduction": 133788,
+            "snap_standard_deduction": 30800,
+            "snap_excess_medical_expense_deduction": 0,
+            "snap_dependent_care_deduction": 0,
+            "snap_child_support_deduction": 0,
+            "snap_net_income_pre_shelter": 504353,
+            "snap_excess_shelter_expense_deduction": 0,
+            "snap_utility_allowance": 0,
+            "snap_net_income": 504400,
+            "snap_max_allotment": 341600,
+            "snap_expected_contribution": 151400,
+            "snap_min_allotment": 0,
+            "snap_if_takes_up": 190200,
+            "meets_snap_asset_test": true,
+            "meets_snap_gross_income_test": true,
+            "meets_snap_net_income_test": true,
+            "is_snap_eligible": true
+          },
+          "rederived": {
+            "each_step/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 190300,
+              "net_income_cents": 504300
+            },
+            "cents_then_dollar/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 190200,
+              "net_income_cents": 504400
+            },
+            "each_step/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 190300,
+              "net_income_cents": 504300
+            },
+            "once/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 190200,
+              "net_income_cents": 504400
+            },
+            "cents_then_dollar/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 190200,
+              "net_income_cents": 504400
+            },
+            "once/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 190200,
+              "net_income_cents": 504400
+            }
+          }
+        },
+        {
+          "id": "H00078",
+          "household": {
+            "fiscal_year": 2027,
+            "area": "contiguous",
+            "unit_size": 3,
+            "elderly_or_disabled_members": 1,
+            "earned_income_cents": 154100,
+            "unearned_income_cents": 116259,
+            "dependent_care_cents": 92419,
+            "medical_expenses_cents": 0,
+            "shelter_costs_cents": 77898,
+            "homeless_shelter_deduction": false,
+            "assets_cents": 0,
+            "categorically_eligible": false
+          },
+          "options": {},
+          "engine": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 47600,
+            "net_income_cents": 110400
+          },
+          "oracle": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 47700,
+            "net_income_cents": 110200
+          },
+          "engine_lines": [
+            {
+              "id": "SNAP.ASSET_TEST",
+              "excerpt_id": "REG-273.8-b",
+              "amount_cents": 475000,
+              "note": "assets 0 <= limit 475000 cents"
+            },
+            {
+              "id": "SNAP.GROSS_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-A",
+              "amount_cents": 270400,
+              "note": "earned 154100 + unearned 116300 cents"
+            },
+            {
+              "id": "SNAP.GROSS_TEST_EXEMPT",
+              "excerpt_id": "REG-273.9-a",
+              "amount_cents": 0,
+              "note": null
+            },
+            {
+              "id": "SNAP.EARNED_DED",
+              "excerpt_id": "REG-273.9-d-2",
+              "amount_cents": -30800,
+              "note": null
+            },
+            {
+              "id": "SNAP.STD_DED",
+              "excerpt_id": "REG-273.9-d-1",
+              "amount_cents": -21700,
+              "note": null
+            },
+            {
+              "id": "SNAP.DEPENDENT_CARE_DED",
+              "excerpt_id": "REG-273.9-d-4",
+              "amount_cents": -92400,
+              "note": null
+            },
+            {
+              "id": "SNAP.ADJUSTED_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-H",
+              "amount_cents": 125500,
+              "note": null
+            },
+            {
+              "id": "SNAP.SHELTER_COSTS",
+              "excerpt_id": "REG-273.10-e-1-i-H",
+              "amount_cents": 77898,
+              "note": null
+            },
+            {
+              "id": "SNAP.SHELTER_DED",
+              "excerpt_id": "REG-273.9-d-6-ii",
+              "amount_cents": -15100,
+              "note": "costs 77898 - half of income 62750 = 15100 cents; no cap (elderly or disabled member)"
+            },
+            {
+              "id": "SNAP.NET_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-I",
+              "amount_cents": 110400,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_TEST",
+              "excerpt_id": "REG-273.9-a-2-i",
+              "amount_cents": 227700,
+              "note": "net 110400 <= limit 227700 cents"
+            },
+            {
+              "id": "SNAP.MAX_ALLOTMENT",
+              "excerpt_id": "REG-273.10-e-4-ii",
+              "amount_cents": 80800,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_30PCT",
+              "excerpt_id": "REG-273.10-e-2-ii-A",
+              "amount_cents": -33200,
+              "note": null
+            }
+          ],
+          "oracle_values": {
+            "snap_gross_income": 270359,
+            "snap_earned_income_deduction": 30820,
+            "snap_standard_deduction": 21700,
+            "snap_excess_medical_expense_deduction": 0,
+            "snap_dependent_care_deduction": 92419,
+            "snap_child_support_deduction": 0,
+            "snap_net_income_pre_shelter": 125420,
+            "snap_excess_shelter_expense_deduction": 15188,
+            "snap_utility_allowance": 0,
+            "snap_net_income": 110200,
+            "snap_max_allotment": 80800,
+            "snap_expected_contribution": 33100,
+            "snap_min_allotment": 0,
+            "snap_if_takes_up": 47700,
+            "meets_snap_asset_test": true,
+            "meets_snap_gross_income_test": true,
+            "meets_snap_net_income_test": true,
+            "is_snap_eligible": true
+          },
+          "rederived": {
+            "each_step/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 47600,
+              "net_income_cents": 110400
+            },
+            "cents_then_dollar/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 47700,
+              "net_income_cents": 110200
+            },
+            "each_step/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 47600,
+              "net_income_cents": 110400
+            },
+            "once/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 47700,
+              "net_income_cents": 110200
+            },
+            "cents_then_dollar/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 47700,
+              "net_income_cents": 110200
+            },
+            "once/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 47700,
+              "net_income_cents": 110200
+            }
+          }
+        }
+      ]
+    },
+    "homeless deduction: oracle takes the higher excess shelter deduction": {
+      "rows": 77,
+      "by_population": {
+        "corpus": 77
+      },
+      "status_differs": 3,
+      "oracle_allotment_higher": 77,
+      "engine_allotment_higher": 0,
+      "net_difference_cents_oracle_minus_engine": 1586200,
+      "largest_absolute_difference_cents": 70100,
+      "rows_with_shelter_costs": 77,
+      "examples": [
+        {
+          "id": "H00086",
+          "household": {
+            "fiscal_year": 2027,
+            "area": "hawaii",
+            "unit_size": 20,
+            "elderly_or_disabled_members": 1,
+            "earned_income_cents": 383500,
+            "unearned_income_cents": 0,
+            "dependent_care_cents": 6000,
+            "medical_expenses_cents": 0,
+            "shelter_costs_cents": 353038,
+            "homeless_shelter_deduction": true,
+            "assets_cents": 150000,
+            "categorically_eligible": true
+          },
+          "options": {},
+          "engine": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 555400,
+            "net_income_cents": 244800
+          },
+          "oracle": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 615300,
+            "net_income_cents": 45100
+          },
+          "engine_lines": [
+            {
+              "id": "SNAP.CATEGORICAL_ASSETS",
+              "excerpt_id": "REG-273.8-a",
+              "amount_cents": 0,
+              "note": null
+            },
+            {
+              "id": "SNAP.GROSS_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-A",
+              "amount_cents": 383500,
+              "note": "earned 383500 + unearned 0 cents"
+            },
+            {
+              "id": "SNAP.CATEGORICAL_INCOME",
+              "excerpt_id": "REG-273.9-a",
+              "amount_cents": 0,
+              "note": null
+            },
+            {
+              "id": "SNAP.EARNED_DED",
+              "excerpt_id": "REG-273.9-d-2",
+              "amount_cents": -76700,
+              "note": null
+            },
+            {
+              "id": "SNAP.STD_DED",
+              "excerpt_id": "REG-273.9-d-1",
+              "amount_cents": -35400,
+              "note": null
+            },
+            {
+              "id": "SNAP.DEPENDENT_CARE_DED",
+              "excerpt_id": "REG-273.9-d-4",
+              "amount_cents": -6000,
+              "note": null
+            },
+            {
+              "id": "SNAP.HOMELESS_DED",
+              "excerpt_id": "REG-273.9-d-6-i",
+              "amount_cents": -20566,
+              "note": null
+            },
+            {
+              "id": "SNAP.ADJUSTED_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-H",
+              "amount_cents": 244800,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-I",
+              "amount_cents": 244800,
+              "note": null
+            },
+            {
+              "id": "SNAP.MAX_ALLOTMENT",
+              "excerpt_id": "REG-273.10-e-4-ii",
+              "amount_cents": 628900,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_30PCT",
+              "excerpt_id": "REG-273.10-e-2-ii-A",
+              "amount_cents": -73500,
+              "note": null
+            }
+          ],
+          "oracle_values": {
+            "snap_gross_income": 383500,
+            "snap_earned_income_deduction": 76700,
+            "snap_standard_deduction": 35400,
+            "snap_excess_medical_expense_deduction": 0,
+            "snap_dependent_care_deduction": 6000,
+            "snap_child_support_deduction": 0,
+            "snap_net_income_pre_shelter": 265400,
+            "snap_excess_shelter_expense_deduction": 220338,
+            "snap_utility_allowance": 0,
+            "snap_net_income": 45100,
+            "snap_max_allotment": 628900,
+            "snap_expected_contribution": 13600,
+            "snap_min_allotment": 0,
+            "snap_if_takes_up": 615300,
+            "meets_snap_asset_test": true,
+            "meets_snap_gross_income_test": true,
+            "meets_snap_net_income_test": true,
+            "is_snap_eligible": true
+          },
+          "rederived": {
+            "each_step/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 555400,
+              "net_income_cents": 244800
+            },
+            "cents_then_dollar/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 615300,
+              "net_income_cents": 45100
+            },
+            "each_step/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 615300,
+              "net_income_cents": 45100
+            },
+            "once/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 555400,
+              "net_income_cents": 244800
+            },
+            "cents_then_dollar/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 555400,
+              "net_income_cents": 244800
+            },
+            "once/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 615300,
+              "net_income_cents": 45100
+            }
+          }
+        },
+        {
+          "id": "H00309",
+          "household": {
+            "fiscal_year": 2027,
+            "area": "contiguous",
+            "unit_size": 8,
+            "elderly_or_disabled_members": 0,
+            "earned_income_cents": 416100,
+            "unearned_income_cents": 0,
+            "dependent_care_cents": 43265,
+            "medical_expenses_cents": 101000,
+            "shelter_costs_cents": 297509,
+            "homeless_shelter_deduction": true,
+            "assets_cents": 299999,
+            "categorically_eligible": null
+          },
+          "options": {
+            "net_30pct_rounding": "round_allotment_down"
+          },
+          "engine": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 112600,
+            "net_income_cents": 238200
+          },
+          "oracle": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 129500,
+            "net_income_cents": 181900
+          },
+          "engine_lines": [
+            {
+              "id": "SNAP.ASSET_TEST",
+              "excerpt_id": "REG-273.8-b",
+              "amount_cents": 300000,
+              "note": "assets 299999 <= limit 300000 cents"
+            },
+            {
+              "id": "SNAP.GROSS_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-A",
+              "amount_cents": 416100,
+              "note": "earned 416100 + unearned 0 cents"
+            },
+            {
+              "id": "SNAP.GROSS_TEST",
+              "excerpt_id": "REG-273.9-a-1-i",
+              "amount_cents": 603700,
+              "note": "gross 416100 <= limit 603700 cents"
+            },
+            {
+              "id": "SNAP.EARNED_DED",
+              "excerpt_id": "REG-273.9-d-2",
+              "amount_cents": -83200,
+              "note": null
+            },
+            {
+              "id": "SNAP.STD_DED",
+              "excerpt_id": "REG-273.9-d-1",
+              "amount_cents": -30800,
+              "note": null
+            },
+            {
+              "id": "SNAP.MEDICAL_DED",
+              "excerpt_id": "REG-273.9-d-3",
+              "amount_cents": 0,
+              "note": "no elderly or disabled member"
+            },
+            {
+              "id": "SNAP.DEPENDENT_CARE_DED",
+              "excerpt_id": "REG-273.9-d-4",
+              "amount_cents": -43300,
+              "note": null
+            },
+            {
+              "id": "SNAP.HOMELESS_DED",
+              "excerpt_id": "REG-273.9-d-6-i",
+              "amount_cents": -20566,
+              "note": null
+            },
+            {
+              "id": "SNAP.ADJUSTED_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-H",
+              "amount_cents": 238200,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-I",
+              "amount_cents": 238200,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_TEST",
+              "excerpt_id": "REG-273.9-a-2-i",
+              "amount_cents": 464400,
+              "note": "net 238200 <= limit 464400 cents"
+            },
+            {
+              "id": "SNAP.MAX_ALLOTMENT",
+              "excerpt_id": "REG-273.10-e-4-ii",
+              "amount_cents": 184100,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_30PCT",
+              "excerpt_id": "REG-273.10-e-2-ii-A",
+              "amount_cents": -71500,
+              "note": "30% of net income is not rounded; the allotment is rounded down"
+            }
+          ],
+          "oracle_values": {
+            "snap_gross_income": 416100,
+            "snap_earned_income_deduction": 83220,
+            "snap_standard_deduction": 30800,
+            "snap_excess_medical_expense_deduction": 0,
+            "snap_dependent_care_deduction": 43265,
+            "snap_child_support_deduction": 0,
+            "snap_net_income_pre_shelter": 258815,
+            "snap_excess_shelter_expense_deduction": 76900,
+            "snap_utility_allowance": 0,
+            "snap_net_income": 181900,
+            "snap_max_allotment": 184100,
+            "snap_expected_contribution": 54600,
+            "snap_min_allotment": 0,
+            "snap_if_takes_up": 129500,
+            "meets_snap_asset_test": true,
+            "meets_snap_gross_income_test": true,
+            "meets_snap_net_income_test": true,
+            "is_snap_eligible": true
+          },
+          "rederived": {
+            "each_step/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 112600,
+              "net_income_cents": 238200
+            },
+            "cents_then_dollar/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 129500,
+              "net_income_cents": 181900
+            },
+            "each_step/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 129500,
+              "net_income_cents": 181900
+            },
+            "once/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 112600,
+              "net_income_cents": 238200
+            },
+            "cents_then_dollar/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 112600,
+              "net_income_cents": 238200
+            },
+            "once/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 129500,
+              "net_income_cents": 181900
+            }
+          }
+        },
+        {
+          "id": "H00414",
+          "household": {
+            "fiscal_year": 2027,
+            "area": "contiguous",
+            "unit_size": 17,
+            "elderly_or_disabled_members": 0,
+            "earned_income_cents": 403110,
+            "unearned_income_cents": 0,
+            "dependent_care_cents": 19200,
+            "medical_expenses_cents": 0,
+            "shelter_costs_cents": 167500,
+            "homeless_shelter_deduction": true,
+            "assets_cents": 300000,
+            "categorically_eligible": true
+          },
+          "options": {
+            "net_30pct_rounding": "round_allotment_down"
+          },
+          "engine": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 311000,
+            "net_income_cents": 251900
+          },
+          "oracle": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 314200,
+            "net_income_cents": 241200
+          },
+          "engine_lines": [
+            {
+              "id": "SNAP.CATEGORICAL_ASSETS",
+              "excerpt_id": "REG-273.8-a",
+              "amount_cents": 0,
+              "note": null
+            },
+            {
+              "id": "SNAP.GROSS_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-A",
+              "amount_cents": 403100,
+              "note": "earned 403100 + unearned 0 cents"
+            },
+            {
+              "id": "SNAP.CATEGORICAL_INCOME",
+              "excerpt_id": "REG-273.9-a",
+              "amount_cents": 0,
+              "note": null
+            },
+            {
+              "id": "SNAP.EARNED_DED",
+              "excerpt_id": "REG-273.9-d-2",
+              "amount_cents": -80600,
+              "note": null
+            },
+            {
+              "id": "SNAP.STD_DED",
+              "excerpt_id": "REG-273.9-d-1",
+              "amount_cents": -30800,
+              "note": null
+            },
+            {
+              "id": "SNAP.DEPENDENT_CARE_DED",
+              "excerpt_id": "REG-273.9-d-4",
+              "amount_cents": -19200,
+              "note": null
+            },
+            {
+              "id": "SNAP.HOMELESS_DED",
+              "excerpt_id": "REG-273.9-d-6-i",
+              "amount_cents": -20566,
+              "note": null
+            },
+            {
+              "id": "SNAP.ADJUSTED_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-H",
+              "amount_cents": 251900,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-I",
+              "amount_cents": 251900,
+              "note": null
+            },
+            {
+              "id": "SNAP.MAX_ALLOTMENT",
+              "excerpt_id": "REG-273.10-e-4-ii",
+              "amount_cents": 386600,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_30PCT",
+              "excerpt_id": "REG-273.10-e-2-ii-A",
+              "amount_cents": -75600,
+              "note": "30% of net income is not rounded; the allotment is rounded down"
+            }
+          ],
+          "oracle_values": {
+            "snap_gross_income": 403110,
+            "snap_earned_income_deduction": 80622,
+            "snap_standard_deduction": 30800,
+            "snap_excess_medical_expense_deduction": 0,
+            "snap_dependent_care_deduction": 19200,
+            "snap_child_support_deduction": 0,
+            "snap_net_income_pre_shelter": 272488,
+            "snap_excess_shelter_expense_deduction": 31256,
+            "snap_utility_allowance": 0,
+            "snap_net_income": 241200,
+            "snap_max_allotment": 386600,
+            "snap_expected_contribution": 72400,
+            "snap_min_allotment": 0,
+            "snap_if_takes_up": 314200,
+            "meets_snap_asset_test": true,
+            "meets_snap_gross_income_test": true,
+            "meets_snap_net_income_test": true,
+            "is_snap_eligible": true
+          },
+          "rederived": {
+            "each_step/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 311000,
+              "net_income_cents": 251900
+            },
+            "cents_then_dollar/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 314200,
+              "net_income_cents": 241200
+            },
+            "each_step/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 314200,
+              "net_income_cents": 241200
+            },
+            "once/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 311000,
+              "net_income_cents": 251900
+            },
+            "cents_then_dollar/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 311000,
+              "net_income_cents": 251900
+            },
+            "once/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 314200,
+              "net_income_cents": 241200
+            }
+          }
+        },
+        {
+          "id": "H06040",
+          "household": {
+            "fiscal_year": 2027,
+            "area": "hawaii",
+            "unit_size": 2,
+            "elderly_or_disabled_members": 0,
+            "earned_income_cents": 0,
+            "unearned_income_cents": 264711,
+            "dependent_care_cents": 0,
+            "medical_expenses_cents": 0,
+            "shelter_costs_cents": 218443,
+            "homeless_shelter_deduction": true,
+            "assets_cents": 300000,
+            "categorically_eligible": false
+          },
+          "options": {},
+          "engine": {
+            "status": "INELIGIBLE",
+            "allotment_cents": 0,
+            "net_income_cents": null
+          },
+          "oracle": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 51100,
+            "net_income_cents": 132700
+          },
+          "engine_lines": [
+            {
+              "id": "SNAP.ASSET_TEST",
+              "excerpt_id": "REG-273.8-b",
+              "amount_cents": 300000,
+              "note": "assets 300000 <= limit 300000 cents"
+            },
+            {
+              "id": "SNAP.GROSS_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-A",
+              "amount_cents": 264700,
+              "note": "earned 0 + unearned 264700 cents"
+            },
+            {
+              "id": "SNAP.GROSS_TEST",
+              "excerpt_id": "REG-273.9-a-1-i",
+              "amount_cents": 269700,
+              "note": "gross 264700 <= limit 269700 cents"
+            },
+            {
+              "id": "SNAP.EARNED_DED",
+              "excerpt_id": "REG-273.9-d-2",
+              "amount_cents": 0,
+              "note": null
+            },
+            {
+              "id": "SNAP.STD_DED",
+              "excerpt_id": "REG-273.9-d-1",
+              "amount_cents": -30600,
+              "note": null
+            },
+            {
+              "id": "SNAP.HOMELESS_DED",
+              "excerpt_id": "REG-273.9-d-6-i",
+              "amount_cents": -20566,
+              "note": null
+            },
+            {
+              "id": "SNAP.ADJUSTED_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-H",
+              "amount_cents": 213500,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-I",
+              "amount_cents": 213500,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_TEST",
+              "excerpt_id": "REG-273.9-a-2-i",
+              "amount_cents": 207500,
+              "note": "net 213500 > limit 207500 cents"
+            }
+          ],
+          "oracle_values": {
+            "snap_gross_income": 264711,
+            "snap_earned_income_deduction": 0,
+            "snap_standard_deduction": 30600,
+            "snap_excess_medical_expense_deduction": 0,
+            "snap_dependent_care_deduction": 0,
+            "snap_child_support_deduction": 0,
+            "snap_net_income_pre_shelter": 234111,
+            "snap_excess_shelter_expense_deduction": 101387,
+            "snap_utility_allowance": 0,
+            "snap_net_income": 132700,
+            "snap_max_allotment": 91000,
+            "snap_expected_contribution": 39900,
+            "snap_min_allotment": 4000,
+            "snap_if_takes_up": 51100,
+            "meets_snap_asset_test": true,
+            "meets_snap_gross_income_test": true,
+            "meets_snap_net_income_test": true,
+            "is_snap_eligible": true
+          },
+          "rederived": {
+            "each_step/flag": {
+              "status": "INELIGIBLE",
+              "allotment_cents": 0,
+              "net_income_cents": 213500
+            },
+            "cents_then_dollar/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 51100,
+              "net_income_cents": 132700
+            },
+            "each_step/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 51100,
+              "net_income_cents": 132700
+            },
+            "once/flag": {
+              "status": "INELIGIBLE",
+              "allotment_cents": 0,
+              "net_income_cents": 213500
+            },
+            "cents_then_dollar/flag": {
+              "status": "INELIGIBLE",
+              "allotment_cents": 0,
+              "net_income_cents": 213500
+            },
+            "once/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 51100,
+              "net_income_cents": 132700
+            }
+          }
+        }
+      ]
+    },
+    "homeless deduction: oracle requires shelter costs (none entered)": {
+      "rows": 38,
+      "by_population": {
+        "golden": 1,
+        "corpus": 37
+      },
+      "status_differs": 0,
+      "oracle_allotment_higher": 0,
+      "engine_allotment_higher": 38,
+      "net_difference_cents_oracle_minus_engine": -233900,
+      "largest_absolute_difference_cents": 6200,
+      "rows_with_shelter_costs": 0,
+      "examples": [
+        {
+          "id": "G06-homeless-deduction",
+          "household": {
+            "fiscal_year": 2027,
+            "unit_size": 1,
+            "earned_income_cents": 80000,
+            "homeless_shelter_deduction": true,
+            "assets_cents": 0
+          },
+          "options": {},
+          "engine": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 24000,
+            "net_income_cents": 21700
+          },
+          "oracle": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 17900,
+            "net_income_cents": 42300
+          },
+          "engine_lines": [
+            {
+              "id": "SNAP.ASSET_TEST",
+              "excerpt_id": "REG-273.8-b",
+              "amount_cents": 300000,
+              "note": "assets 0 <= limit 300000 cents"
+            },
+            {
+              "id": "SNAP.GROSS_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-A",
+              "amount_cents": 80000,
+              "note": "earned 80000 + unearned 0 cents"
+            },
+            {
+              "id": "SNAP.GROSS_TEST",
+              "excerpt_id": "REG-273.9-a-1-i",
+              "amount_cents": 172900,
+              "note": "gross 80000 <= limit 172900 cents"
+            },
+            {
+              "id": "SNAP.EARNED_DED",
+              "excerpt_id": "REG-273.9-d-2",
+              "amount_cents": -16000,
+              "note": null
+            },
+            {
+              "id": "SNAP.STD_DED",
+              "excerpt_id": "REG-273.9-d-1",
+              "amount_cents": -21700,
+              "note": null
+            },
+            {
+              "id": "SNAP.HOMELESS_DED",
+              "excerpt_id": "REG-273.9-d-6-i",
+              "amount_cents": -20566,
+              "note": null
+            },
+            {
+              "id": "SNAP.ADJUSTED_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-H",
+              "amount_cents": 21700,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-I",
+              "amount_cents": 21700,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_TEST",
+              "excerpt_id": "REG-273.9-a-2-i",
+              "amount_cents": 133000,
+              "note": "net 21700 <= limit 133000 cents"
+            },
+            {
+              "id": "SNAP.MAX_ALLOTMENT",
+              "excerpt_id": "REG-273.10-e-4-ii",
+              "amount_cents": 30600,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_30PCT",
+              "excerpt_id": "REG-273.10-e-2-ii-A",
+              "amount_cents": -6600,
+              "note": null
+            }
+          ],
+          "oracle_values": {
+            "snap_gross_income": 80000,
+            "snap_earned_income_deduction": 16000,
+            "snap_standard_deduction": 21700,
+            "snap_excess_medical_expense_deduction": 0,
+            "snap_dependent_care_deduction": 0,
+            "snap_child_support_deduction": 0,
+            "snap_net_income_pre_shelter": 42300,
+            "snap_excess_shelter_expense_deduction": 0,
+            "snap_utility_allowance": 0,
+            "snap_net_income": 42300,
+            "snap_max_allotment": 30600,
+            "snap_expected_contribution": 12700,
+            "snap_min_allotment": 2500,
+            "snap_if_takes_up": 17900,
+            "meets_snap_asset_test": true,
+            "meets_snap_gross_income_test": true,
+            "meets_snap_net_income_test": true,
+            "is_snap_eligible": true
+          },
+          "rederived": {
+            "each_step/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 24000,
+              "net_income_cents": 21700
+            },
+            "cents_then_dollar/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 17900,
+              "net_income_cents": 42300
+            },
+            "each_step/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 17900,
+              "net_income_cents": 42300
+            },
+            "once/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 24000,
+              "net_income_cents": 21700
+            },
+            "cents_then_dollar/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 24000,
+              "net_income_cents": 21700
+            },
+            "once/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 17900,
+              "net_income_cents": 42300
+            }
+          }
+        },
+        {
+          "id": "H00352",
+          "household": {
+            "fiscal_year": 2027,
+            "area": "contiguous",
+            "unit_size": 3,
+            "elderly_or_disabled_members": 0,
+            "earned_income_cents": 246400,
+            "unearned_income_cents": 0,
+            "dependent_care_cents": 0,
+            "medical_expenses_cents": 0,
+            "shelter_costs_cents": 0,
+            "homeless_shelter_deduction": true,
+            "assets_cents": 0,
+            "categorically_eligible": false
+          },
+          "options": {
+            "net_30pct_rounding": "round_allotment_down"
+          },
+          "engine": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 34300,
+            "net_income_cents": 154800
+          },
+          "oracle": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 28100,
+            "net_income_cents": 175400
+          },
+          "engine_lines": [
+            {
+              "id": "SNAP.ASSET_TEST",
+              "excerpt_id": "REG-273.8-b",
+              "amount_cents": 300000,
+              "note": "assets 0 <= limit 300000 cents"
+            },
+            {
+              "id": "SNAP.GROSS_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-A",
+              "amount_cents": 246400,
+              "note": "earned 246400 + unearned 0 cents"
+            },
+            {
+              "id": "SNAP.GROSS_TEST",
+              "excerpt_id": "REG-273.9-a-1-i",
+              "amount_cents": 296000,
+              "note": "gross 246400 <= limit 296000 cents"
+            },
+            {
+              "id": "SNAP.EARNED_DED",
+              "excerpt_id": "REG-273.9-d-2",
+              "amount_cents": -49300,
+              "note": null
+            },
+            {
+              "id": "SNAP.STD_DED",
+              "excerpt_id": "REG-273.9-d-1",
+              "amount_cents": -21700,
+              "note": null
+            },
+            {
+              "id": "SNAP.HOMELESS_DED",
+              "excerpt_id": "REG-273.9-d-6-i",
+              "amount_cents": -20566,
+              "note": null
+            },
+            {
+              "id": "SNAP.ADJUSTED_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-H",
+              "amount_cents": 154800,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-I",
+              "amount_cents": 154800,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_TEST",
+              "excerpt_id": "REG-273.9-a-2-i",
+              "amount_cents": 227700,
+              "note": "net 154800 <= limit 227700 cents"
+            },
+            {
+              "id": "SNAP.MAX_ALLOTMENT",
+              "excerpt_id": "REG-273.10-e-4-ii",
+              "amount_cents": 80800,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_30PCT",
+              "excerpt_id": "REG-273.10-e-2-ii-A",
+              "amount_cents": -46500,
+              "note": "30% of net income is not rounded; the allotment is rounded down"
+            }
+          ],
+          "oracle_values": {
+            "snap_gross_income": 246400,
+            "snap_earned_income_deduction": 49280,
+            "snap_standard_deduction": 21700,
+            "snap_excess_medical_expense_deduction": 0,
+            "snap_dependent_care_deduction": 0,
+            "snap_child_support_deduction": 0,
+            "snap_net_income_pre_shelter": 175420,
+            "snap_excess_shelter_expense_deduction": 0,
+            "snap_utility_allowance": 0,
+            "snap_net_income": 175400,
+            "snap_max_allotment": 80800,
+            "snap_expected_contribution": 52700,
+            "snap_min_allotment": 0,
+            "snap_if_takes_up": 28100,
+            "meets_snap_asset_test": true,
+            "meets_snap_gross_income_test": true,
+            "meets_snap_net_income_test": true,
+            "is_snap_eligible": true
+          },
+          "rederived": {
+            "each_step/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 34300,
+              "net_income_cents": 154800
+            },
+            "cents_then_dollar/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 28100,
+              "net_income_cents": 175400
+            },
+            "each_step/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 28100,
+              "net_income_cents": 175400
+            },
+            "once/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 34300,
+              "net_income_cents": 154900
+            },
+            "cents_then_dollar/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 34300,
+              "net_income_cents": 154900
+            },
+            "once/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 28100,
+              "net_income_cents": 175400
+            }
+          }
+        },
+        {
+          "id": "H00387",
+          "household": {
+            "fiscal_year": 2027,
+            "area": "contiguous",
+            "unit_size": 8,
+            "elderly_or_disabled_members": 0,
+            "earned_income_cents": 497598,
+            "unearned_income_cents": 0,
+            "dependent_care_cents": 0,
+            "medical_expenses_cents": 0,
+            "shelter_costs_cents": 0,
+            "homeless_shelter_deduction": true,
+            "assets_cents": 0,
+            "categorically_eligible": true
+          },
+          "options": {},
+          "engine": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 80000,
+            "net_income_cents": 346700
+          },
+          "oracle": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 73900,
+            "net_income_cents": 367300
+          },
+          "engine_lines": [
+            {
+              "id": "SNAP.CATEGORICAL_ASSETS",
+              "excerpt_id": "REG-273.8-a",
+              "amount_cents": 0,
+              "note": null
+            },
+            {
+              "id": "SNAP.GROSS_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-A",
+              "amount_cents": 497600,
+              "note": "earned 497600 + unearned 0 cents"
+            },
+            {
+              "id": "SNAP.CATEGORICAL_INCOME",
+              "excerpt_id": "REG-273.9-a",
+              "amount_cents": 0,
+              "note": null
+            },
+            {
+              "id": "SNAP.EARNED_DED",
+              "excerpt_id": "REG-273.9-d-2",
+              "amount_cents": -99500,
+              "note": null
+            },
+            {
+              "id": "SNAP.STD_DED",
+              "excerpt_id": "REG-273.9-d-1",
+              "amount_cents": -30800,
+              "note": null
+            },
+            {
+              "id": "SNAP.HOMELESS_DED",
+              "excerpt_id": "REG-273.9-d-6-i",
+              "amount_cents": -20566,
+              "note": null
+            },
+            {
+              "id": "SNAP.ADJUSTED_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-H",
+              "amount_cents": 346700,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-I",
+              "amount_cents": 346700,
+              "note": null
+            },
+            {
+              "id": "SNAP.MAX_ALLOTMENT",
+              "excerpt_id": "REG-273.10-e-4-ii",
+              "amount_cents": 184100,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_30PCT",
+              "excerpt_id": "REG-273.10-e-2-ii-A",
+              "amount_cents": -104100,
+              "note": null
+            }
+          ],
+          "oracle_values": {
+            "snap_gross_income": 497598,
+            "snap_earned_income_deduction": 99520,
+            "snap_standard_deduction": 30800,
+            "snap_excess_medical_expense_deduction": 0,
+            "snap_dependent_care_deduction": 0,
+            "snap_child_support_deduction": 0,
+            "snap_net_income_pre_shelter": 367278,
+            "snap_excess_shelter_expense_deduction": 0,
+            "snap_utility_allowance": 0,
+            "snap_net_income": 367300,
+            "snap_max_allotment": 184100,
+            "snap_expected_contribution": 110200,
+            "snap_min_allotment": 0,
+            "snap_if_takes_up": 73900,
+            "meets_snap_asset_test": true,
+            "meets_snap_gross_income_test": true,
+            "meets_snap_net_income_test": true,
+            "is_snap_eligible": true
+          },
+          "rederived": {
+            "each_step/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 80000,
+              "net_income_cents": 346700
+            },
+            "cents_then_dollar/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 73900,
+              "net_income_cents": 367300
+            },
+            "each_step/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 73900,
+              "net_income_cents": 367300
+            },
+            "once/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 80000,
+              "net_income_cents": 346700
+            },
+            "cents_then_dollar/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 80000,
+              "net_income_cents": 346700
+            },
+            "once/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 73900,
+              "net_income_cents": 367300
+            }
+          }
+        }
+      ]
+    },
+    "homeless deduction and rounding granularity together": {
+      "rows": 23,
+      "by_population": {
+        "corpus": 23
+      },
+      "status_differs": 0,
+      "oracle_allotment_higher": 21,
+      "engine_allotment_higher": 2,
+      "net_difference_cents_oracle_minus_engine": 568900,
+      "largest_absolute_difference_cents": 63700,
+      "rows_with_shelter_costs": 21,
+      "examples": [
+        {
+          "id": "H00817",
+          "household": {
+            "fiscal_year": 2027,
+            "area": "guam",
+            "unit_size": 7,
+            "elderly_or_disabled_members": 0,
+            "earned_income_cents": 0,
+            "unearned_income_cents": 221345,
+            "dependent_care_cents": 94700,
+            "medical_expenses_cents": 0,
+            "shelter_costs_cents": 86290,
+            "homeless_shelter_deduction": true,
+            "assets_cents": 300001,
+            "categorically_eligible": true
+          },
+          "options": {},
+          "engine": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 224800,
+            "net_income_cents": 44600
+          },
+          "oracle": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 234700,
+            "net_income_cents": 11600
+          },
+          "engine_lines": [
+            {
+              "id": "SNAP.CATEGORICAL_ASSETS",
+              "excerpt_id": "REG-273.8-a",
+              "amount_cents": 0,
+              "note": null
+            },
+            {
+              "id": "SNAP.GROSS_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-A",
+              "amount_cents": 221300,
+              "note": "earned 0 + unearned 221300 cents"
+            },
+            {
+              "id": "SNAP.CATEGORICAL_INCOME",
+              "excerpt_id": "REG-273.9-a",
+              "amount_cents": 0,
+              "note": null
+            },
+            {
+              "id": "SNAP.EARNED_DED",
+              "excerpt_id": "REG-273.9-d-2",
+              "amount_cents": 0,
+              "note": null
+            },
+            {
+              "id": "SNAP.STD_DED",
+              "excerpt_id": "REG-273.9-d-1",
+              "amount_cents": -61400,
+              "note": null
+            },
+            {
+              "id": "SNAP.DEPENDENT_CARE_DED",
+              "excerpt_id": "REG-273.9-d-4",
+              "amount_cents": -94700,
+              "note": null
+            },
+            {
+              "id": "SNAP.HOMELESS_DED",
+              "excerpt_id": "REG-273.9-d-6-i",
+              "amount_cents": -20566,
+              "note": null
+            },
+            {
+              "id": "SNAP.ADJUSTED_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-H",
+              "amount_cents": 44600,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-I",
+              "amount_cents": 44600,
+              "note": null
+            },
+            {
+              "id": "SNAP.MAX_ALLOTMENT",
+              "excerpt_id": "REG-273.10-e-4-ii",
+              "amount_cents": 238200,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_30PCT",
+              "excerpt_id": "REG-273.10-e-2-ii-A",
+              "amount_cents": -13400,
+              "note": null
+            }
+          ],
+          "oracle_values": {
+            "snap_gross_income": 221345,
+            "snap_earned_income_deduction": 0,
+            "snap_standard_deduction": 61400,
+            "snap_excess_medical_expense_deduction": 0,
+            "snap_dependent_care_deduction": 94700,
+            "snap_child_support_deduction": 0,
+            "snap_net_income_pre_shelter": 65245,
+            "snap_excess_shelter_expense_deduction": 53667,
+            "snap_utility_allowance": 0,
+            "snap_net_income": 11600,
+            "snap_max_allotment": 238200,
+            "snap_expected_contribution": 3500,
+            "snap_min_allotment": 0,
+            "snap_if_takes_up": 234700,
+            "meets_snap_asset_test": false,
+            "meets_snap_gross_income_test": true,
+            "meets_snap_net_income_test": true,
+            "is_snap_eligible": true
+          },
+          "rederived": {
+            "each_step/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 224800,
+              "net_income_cents": 44600
+            },
+            "cents_then_dollar/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 234700,
+              "net_income_cents": 11600
+            },
+            "each_step/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 234700,
+              "net_income_cents": 11500
+            },
+            "once/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 224700,
+              "net_income_cents": 44700
+            },
+            "cents_then_dollar/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 224700,
+              "net_income_cents": 44700
+            },
+            "once/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 234700,
+              "net_income_cents": 11600
+            }
+          }
+        },
+        {
+          "id": "H01031",
+          "household": {
+            "fiscal_year": 2027,
+            "area": "contiguous",
+            "unit_size": 22,
+            "elderly_or_disabled_members": 1,
+            "earned_income_cents": 95400,
+            "unearned_income_cents": 171337,
+            "dependent_care_cents": 0,
+            "medical_expenses_cents": 0,
+            "shelter_costs_cents": 264879,
+            "homeless_shelter_deduction": true,
+            "assets_cents": 0,
+            "categorically_eligible": null
+          },
+          "options": {
+            "net_30pct_rounding": "round_allotment_down"
+          },
+          "engine": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 329800,
+            "net_income_cents": 196200
+          },
+          "oracle": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 370500,
+            "net_income_cents": 60400
+          },
+          "engine_lines": [
+            {
+              "id": "SNAP.ASSET_TEST",
+              "excerpt_id": "REG-273.8-b",
+              "amount_cents": 475000,
+              "note": "assets 0 <= limit 475000 cents"
+            },
+            {
+              "id": "SNAP.GROSS_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-A",
+              "amount_cents": 266700,
+              "note": "earned 95400 + unearned 171300 cents"
+            },
+            {
+              "id": "SNAP.GROSS_TEST_EXEMPT",
+              "excerpt_id": "REG-273.9-a",
+              "amount_cents": 0,
+              "note": null
+            },
+            {
+              "id": "SNAP.EARNED_DED",
+              "excerpt_id": "REG-273.9-d-2",
+              "amount_cents": -19100,
+              "note": null
+            },
+            {
+              "id": "SNAP.STD_DED",
+              "excerpt_id": "REG-273.9-d-1",
+              "amount_cents": -30800,
+              "note": null
+            },
+            {
+              "id": "SNAP.HOMELESS_DED",
+              "excerpt_id": "REG-273.9-d-6-i",
+              "amount_cents": -20566,
+              "note": null
+            },
+            {
+              "id": "SNAP.ADJUSTED_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-H",
+              "amount_cents": 196200,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-I",
+              "amount_cents": 196200,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_TEST",
+              "excerpt_id": "REG-273.9-a-2-i",
+              "amount_cents": 1128000,
+              "note": "net 196200 <= limit 1128000 cents"
+            },
+            {
+              "id": "SNAP.MAX_ALLOTMENT",
+              "excerpt_id": "REG-273.10-e-4-ii",
+              "amount_cents": 388700,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_30PCT",
+              "excerpt_id": "REG-273.10-e-2-ii-A",
+              "amount_cents": -58900,
+              "note": "30% of net income is not rounded; the allotment is rounded down"
+            }
+          ],
+          "oracle_values": {
+            "snap_gross_income": 266737,
+            "snap_earned_income_deduction": 19080,
+            "snap_standard_deduction": 30800,
+            "snap_excess_medical_expense_deduction": 0,
+            "snap_dependent_care_deduction": 0,
+            "snap_child_support_deduction": 0,
+            "snap_net_income_pre_shelter": 216857,
+            "snap_excess_shelter_expense_deduction": 156451,
+            "snap_utility_allowance": 0,
+            "snap_net_income": 60400,
+            "snap_max_allotment": 388700,
+            "snap_expected_contribution": 18200,
+            "snap_min_allotment": 0,
+            "snap_if_takes_up": 370500,
+            "meets_snap_asset_test": true,
+            "meets_snap_gross_income_test": true,
+            "meets_snap_net_income_test": true,
+            "is_snap_eligible": true
+          },
+          "rederived": {
+            "each_step/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 329800,
+              "net_income_cents": 196200
+            },
+            "cents_then_dollar/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 370500,
+              "net_income_cents": 60400
+            },
+            "each_step/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 370600,
+              "net_income_cents": 60300
+            },
+            "once/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 329800,
+              "net_income_cents": 196300
+            },
+            "cents_then_dollar/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 329800,
+              "net_income_cents": 196300
+            },
+            "once/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 370500,
+              "net_income_cents": 60400
+            }
+          }
+        },
+        {
+          "id": "H01066",
+          "household": {
+            "fiscal_year": 2027,
+            "area": "contiguous",
+            "unit_size": 5,
+            "elderly_or_disabled_members": 0,
+            "earned_income_cents": 448161,
+            "unearned_income_cents": 144400,
+            "dependent_care_cents": 52600,
+            "medical_expenses_cents": 0,
+            "shelter_costs_cents": 362319,
+            "homeless_shelter_deduction": true,
+            "assets_cents": 0,
+            "categorically_eligible": true
+          },
+          "options": {},
+          "engine": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 800,
+            "net_income_cents": 403000
+          },
+          "oracle": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 17700,
+            "net_income_cents": 346600
+          },
+          "engine_lines": [
+            {
+              "id": "SNAP.CATEGORICAL_ASSETS",
+              "excerpt_id": "REG-273.8-a",
+              "amount_cents": 0,
+              "note": null
+            },
+            {
+              "id": "SNAP.GROSS_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-A",
+              "amount_cents": 592600,
+              "note": "earned 448200 + unearned 144400 cents"
+            },
+            {
+              "id": "SNAP.CATEGORICAL_INCOME",
+              "excerpt_id": "REG-273.9-a",
+              "amount_cents": 0,
+              "note": null
+            },
+            {
+              "id": "SNAP.EARNED_DED",
+              "excerpt_id": "REG-273.9-d-2",
+              "amount_cents": -89600,
+              "note": null
+            },
+            {
+              "id": "SNAP.STD_DED",
+              "excerpt_id": "REG-273.9-d-1",
+              "amount_cents": -26800,
+              "note": null
+            },
+            {
+              "id": "SNAP.DEPENDENT_CARE_DED",
+              "excerpt_id": "REG-273.9-d-4",
+              "amount_cents": -52600,
+              "note": null
+            },
+            {
+              "id": "SNAP.HOMELESS_DED",
+              "excerpt_id": "REG-273.9-d-6-i",
+              "amount_cents": -20566,
+              "note": null
+            },
+            {
+              "id": "SNAP.ADJUSTED_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-H",
+              "amount_cents": 403000,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-I",
+              "amount_cents": 403000,
+              "note": null
+            },
+            {
+              "id": "SNAP.MAX_ALLOTMENT",
+              "excerpt_id": "REG-273.10-e-4-ii",
+              "amount_cents": 121700,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_30PCT",
+              "excerpt_id": "REG-273.10-e-2-ii-A",
+              "amount_cents": -120900,
+              "note": null
+            }
+          ],
+          "oracle_values": {
+            "snap_gross_income": 592561,
+            "snap_earned_income_deduction": 89632,
+            "snap_standard_deduction": 26800,
+            "snap_excess_medical_expense_deduction": 0,
+            "snap_dependent_care_deduction": 52600,
+            "snap_child_support_deduction": 0,
+            "snap_net_income_pre_shelter": 423529,
+            "snap_excess_shelter_expense_deduction": 76900,
+            "snap_utility_allowance": 0,
+            "snap_net_income": 346600,
+            "snap_max_allotment": 121700,
+            "snap_expected_contribution": 104000,
+            "snap_min_allotment": 0,
+            "snap_if_takes_up": 17700,
+            "meets_snap_asset_test": true,
+            "meets_snap_gross_income_test": false,
+            "meets_snap_net_income_test": false,
+            "is_snap_eligible": true
+          },
+          "rederived": {
+            "each_step/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 800,
+              "net_income_cents": 403000
+            },
+            "cents_then_dollar/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 17700,
+              "net_income_cents": 346600
+            },
+            "each_step/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 17600,
+              "net_income_cents": 346700
+            },
+            "once/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 800,
+              "net_income_cents": 403000
+            },
+            "cents_then_dollar/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 800,
+              "net_income_cents": 403000
+            },
+            "once/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 17700,
+              "net_income_cents": 346600
+            }
+          }
+        }
+      ]
+    },
+    "oracle rounds sub-cent net income to the cent before the dollar": {
+      "rows": 4,
+      "by_population": {
+        "corpus": 4
+      },
+      "status_differs": 0,
+      "oracle_allotment_higher": 0,
+      "engine_allotment_higher": 4,
+      "net_difference_cents_oracle_minus_engine": -400,
+      "largest_absolute_difference_cents": 100,
+      "rows_with_shelter_costs": 3,
+      "examples": [
+        {
+          "id": "H01041",
+          "household": {
+            "fiscal_year": 2027,
+            "area": "alaska_urban",
+            "unit_size": 20,
+            "elderly_or_disabled_members": 0,
+            "earned_income_cents": 230937,
+            "unearned_income_cents": 0,
+            "dependent_care_cents": 0,
+            "medical_expenses_cents": 0,
+            "shelter_costs_cents": 231700,
+            "homeless_shelter_deduction": false,
+            "assets_cents": 300000,
+            "categorically_eligible": null
+          },
+          "options": {
+            "net_30pct_rounding": "round_allotment_down"
+          },
+          "engine": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 489500,
+            "net_income_cents": 23300
+          },
+          "oracle": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 489400,
+            "net_income_cents": 23400
+          },
+          "engine_lines": [
+            {
+              "id": "SNAP.ASSET_TEST",
+              "excerpt_id": "REG-273.8-b",
+              "amount_cents": 300000,
+              "note": "assets 300000 <= limit 300000 cents"
+            },
+            {
+              "id": "SNAP.GROSS_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-A",
+              "amount_cents": 230900,
+              "note": "earned 230900 + unearned 0 cents"
+            },
+            {
+              "id": "SNAP.GROSS_TEST",
+              "excerpt_id": "REG-273.9-a-1-i",
+              "amount_cents": 1678600,
+              "note": "gross 230900 <= limit 1678600 cents"
+            },
+            {
+              "id": "SNAP.EARNED_DED",
+              "excerpt_id": "REG-273.9-d-2",
+              "amount_cents": -46200,
+              "note": null
+            },
+            {
+              "id": "SNAP.STD_DED",
+              "excerpt_id": "REG-273.9-d-1",
+              "amount_cents": -38500,
+              "note": null
+            },
+            {
+              "id": "SNAP.ADJUSTED_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-H",
+              "amount_cents": 146200,
+              "note": null
+            },
+            {
+              "id": "SNAP.SHELTER_COSTS",
+              "excerpt_id": "REG-273.10-e-1-i-H",
+              "amount_cents": 231700,
+              "note": null
+            },
+            {
+              "id": "SNAP.SHELTER_DED",
+              "excerpt_id": "REG-273.9-d-6-ii",
+              "amount_cents": -122900,
+              "note": "costs 231700 - half of income 73100 = 158600 cents; capped"
+            },
+            {
+              "id": "SNAP.NET_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-I",
+              "amount_cents": 23300,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_TEST",
+              "excerpt_id": "REG-273.9-a-2-i",
+              "amount_cents": 1290900,
+              "note": "net 23300 <= limit 1290900 cents"
+            },
+            {
+              "id": "SNAP.MAX_ALLOTMENT",
+              "excerpt_id": "REG-273.10-e-4-ii",
+              "amount_cents": 496500,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_30PCT",
+              "excerpt_id": "REG-273.10-e-2-ii-A",
+              "amount_cents": -7000,
+              "note": "30% of net income is not rounded; the allotment is rounded down"
+            }
+          ],
+          "oracle_values": {
+            "snap_gross_income": 230937,
+            "snap_earned_income_deduction": 46187,
+            "snap_standard_deduction": 38500,
+            "snap_excess_medical_expense_deduction": 0,
+            "snap_dependent_care_deduction": 0,
+            "snap_child_support_deduction": 0,
+            "snap_net_income_pre_shelter": 146250,
+            "snap_excess_shelter_expense_deduction": 122900,
+            "snap_utility_allowance": 0,
+            "snap_net_income": 23400,
+            "snap_max_allotment": 496500,
+            "snap_expected_contribution": 7100,
+            "snap_min_allotment": 0,
+            "snap_if_takes_up": 489400,
+            "meets_snap_asset_test": true,
+            "meets_snap_gross_income_test": true,
+            "meets_snap_net_income_test": true,
+            "is_snap_eligible": true
+          },
+          "rederived": {
+            "each_step/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 489500,
+              "net_income_cents": 23300
+            },
+            "cents_then_dollar/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 489400,
+              "net_income_cents": 23400
+            },
+            "each_step/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 489500,
+              "net_income_cents": 23300
+            },
+            "once/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 489500,
+              "net_income_cents": 23300
+            },
+            "cents_then_dollar/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 489400,
+              "net_income_cents": 23400
+            },
+            "once/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 489500,
+              "net_income_cents": 23300
+            }
+          }
+        },
+        {
+          "id": "H01953",
+          "household": {
+            "fiscal_year": 2027,
+            "area": "contiguous",
+            "unit_size": 8,
+            "elderly_or_disabled_members": 0,
+            "earned_income_cents": 0,
+            "unearned_income_cents": 184633,
+            "dependent_care_cents": 105800,
+            "medical_expenses_cents": 0,
+            "shelter_costs_cents": 31700,
+            "homeless_shelter_deduction": false,
+            "assets_cents": 300000,
+            "categorically_eligible": null
+          },
+          "options": {},
+          "engine": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 172000,
+            "net_income_cents": 40300
+          },
+          "oracle": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 171900,
+            "net_income_cents": 40400
+          },
+          "engine_lines": [
+            {
+              "id": "SNAP.ASSET_TEST",
+              "excerpt_id": "REG-273.8-b",
+              "amount_cents": 300000,
+              "note": "assets 300000 <= limit 300000 cents"
+            },
+            {
+              "id": "SNAP.GROSS_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-A",
+              "amount_cents": 184600,
+              "note": "earned 0 + unearned 184600 cents"
+            },
+            {
+              "id": "SNAP.GROSS_TEST",
+              "excerpt_id": "REG-273.9-a-1-i",
+              "amount_cents": 603700,
+              "note": "gross 184600 <= limit 603700 cents"
+            },
+            {
+              "id": "SNAP.EARNED_DED",
+              "excerpt_id": "REG-273.9-d-2",
+              "amount_cents": 0,
+              "note": null
+            },
+            {
+              "id": "SNAP.STD_DED",
+              "excerpt_id": "REG-273.9-d-1",
+              "amount_cents": -30800,
+              "note": null
+            },
+            {
+              "id": "SNAP.DEPENDENT_CARE_DED",
+              "excerpt_id": "REG-273.9-d-4",
+              "amount_cents": -105800,
+              "note": null
+            },
+            {
+              "id": "SNAP.ADJUSTED_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-H",
+              "amount_cents": 48000,
+              "note": null
+            },
+            {
+              "id": "SNAP.SHELTER_COSTS",
+              "excerpt_id": "REG-273.10-e-1-i-H",
+              "amount_cents": 31700,
+              "note": null
+            },
+            {
+              "id": "SNAP.SHELTER_DED",
+              "excerpt_id": "REG-273.9-d-6-ii",
+              "amount_cents": -7700,
+              "note": "costs 31700 - half of income 24000 = 7700 cents; under the cap"
+            },
+            {
+              "id": "SNAP.NET_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-I",
+              "amount_cents": 40300,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_TEST",
+              "excerpt_id": "REG-273.9-a-2-i",
+              "amount_cents": 464400,
+              "note": "net 40300 <= limit 464400 cents"
+            },
+            {
+              "id": "SNAP.MAX_ALLOTMENT",
+              "excerpt_id": "REG-273.10-e-4-ii",
+              "amount_cents": 184100,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_30PCT",
+              "excerpt_id": "REG-273.10-e-2-ii-A",
+              "amount_cents": -12100,
+              "note": null
+            }
+          ],
+          "oracle_values": {
+            "snap_gross_income": 184633,
+            "snap_earned_income_deduction": 0,
+            "snap_standard_deduction": 30800,
+            "snap_excess_medical_expense_deduction": 0,
+            "snap_dependent_care_deduction": 105800,
+            "snap_child_support_deduction": 0,
+            "snap_net_income_pre_shelter": 48033,
+            "snap_excess_shelter_expense_deduction": 7684,
+            "snap_utility_allowance": 0,
+            "snap_net_income": 40400,
+            "snap_max_allotment": 184100,
+            "snap_expected_contribution": 12200,
+            "snap_min_allotment": 0,
+            "snap_if_takes_up": 171900,
+            "meets_snap_asset_test": true,
+            "meets_snap_gross_income_test": true,
+            "meets_snap_net_income_test": true,
+            "is_snap_eligible": true
+          },
+          "rederived": {
+            "each_step/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 172000,
+              "net_income_cents": 40300
+            },
+            "cents_then_dollar/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 171900,
+              "net_income_cents": 40400
+            },
+            "each_step/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 172000,
+              "net_income_cents": 40300
+            },
+            "once/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 172000,
+              "net_income_cents": 40300
+            },
+            "cents_then_dollar/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 171900,
+              "net_income_cents": 40400
+            },
+            "once/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 172000,
+              "net_income_cents": 40300
+            }
+          }
+        },
+        {
+          "id": "H05103",
+          "household": {
+            "fiscal_year": 2027,
+            "area": "contiguous",
+            "unit_size": 14,
+            "elderly_or_disabled_members": 0,
+            "earned_income_cents": 650437,
+            "unearned_income_cents": 0,
+            "dependent_care_cents": 67200,
+            "medical_expenses_cents": 0,
+            "shelter_costs_cents": 0,
+            "homeless_shelter_deduction": false,
+            "assets_cents": 300000,
+            "categorically_eligible": false
+          },
+          "options": {
+            "net_30pct_rounding": "round_allotment_down"
+          },
+          "engine": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 192400,
+            "net_income_cents": 422300
+          },
+          "oracle": {
+            "status": "ELIGIBLE",
+            "allotment_cents": 192300,
+            "net_income_cents": 422400
+          },
+          "engine_lines": [
+            {
+              "id": "SNAP.ASSET_TEST",
+              "excerpt_id": "REG-273.8-b",
+              "amount_cents": 300000,
+              "note": "assets 300000 <= limit 300000 cents"
+            },
+            {
+              "id": "SNAP.GROSS_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-A",
+              "amount_cents": 650400,
+              "note": "earned 650400 + unearned 0 cents"
+            },
+            {
+              "id": "SNAP.GROSS_TEST",
+              "excerpt_id": "REG-273.9-a-1-i",
+              "amount_cents": 973300,
+              "note": "gross 650400 <= limit 973300 cents"
+            },
+            {
+              "id": "SNAP.EARNED_DED",
+              "excerpt_id": "REG-273.9-d-2",
+              "amount_cents": -130100,
+              "note": null
+            },
+            {
+              "id": "SNAP.STD_DED",
+              "excerpt_id": "REG-273.9-d-1",
+              "amount_cents": -30800,
+              "note": null
+            },
+            {
+              "id": "SNAP.DEPENDENT_CARE_DED",
+              "excerpt_id": "REG-273.9-d-4",
+              "amount_cents": -67200,
+              "note": null
+            },
+            {
+              "id": "SNAP.ADJUSTED_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-H",
+              "amount_cents": 422300,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_INCOME",
+              "excerpt_id": "REG-273.10-e-1-i-I",
+              "amount_cents": 422300,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_TEST",
+              "excerpt_id": "REG-273.9-a-2-i",
+              "amount_cents": 748800,
+              "note": "net 422300 <= limit 748800 cents"
+            },
+            {
+              "id": "SNAP.MAX_ALLOTMENT",
+              "excerpt_id": "REG-273.10-e-4-ii",
+              "amount_cents": 319100,
+              "note": null
+            },
+            {
+              "id": "SNAP.NET_30PCT",
+              "excerpt_id": "REG-273.10-e-2-ii-A",
+              "amount_cents": -126700,
+              "note": "30% of net income is not rounded; the allotment is rounded down"
+            }
+          ],
+          "oracle_values": {
+            "snap_gross_income": 650437,
+            "snap_earned_income_deduction": 130087,
+            "snap_standard_deduction": 30800,
+            "snap_excess_medical_expense_deduction": 0,
+            "snap_dependent_care_deduction": 67200,
+            "snap_child_support_deduction": 0,
+            "snap_net_income_pre_shelter": 422350,
+            "snap_excess_shelter_expense_deduction": 0,
+            "snap_utility_allowance": 0,
+            "snap_net_income": 422400,
+            "snap_max_allotment": 319100,
+            "snap_expected_contribution": 126800,
+            "snap_min_allotment": 0,
+            "snap_if_takes_up": 192300,
+            "meets_snap_asset_test": true,
+            "meets_snap_gross_income_test": true,
+            "meets_snap_net_income_test": true,
+            "is_snap_eligible": true
+          },
+          "rederived": {
+            "each_step/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 192400,
+              "net_income_cents": 422300
+            },
+            "cents_then_dollar/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 192300,
+              "net_income_cents": 422400
+            },
+            "each_step/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 192400,
+              "net_income_cents": 422300
+            },
+            "once/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 192400,
+              "net_income_cents": 422300
+            },
+            "cents_then_dollar/flag": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 192300,
+              "net_income_cents": 422400
+            },
+            "once/oracle": {
+              "status": "ELIGIBLE",
+              "allotment_cents": 192400,
+              "net_income_cents": 422300
+            }
+          }
+        }
+      ]
+    }
+  },
+  "medicare_premium_sensitivity": {
+    "rows_with_elderly_or_disabled_member": 3185,
+    "rows_whose_oracle_result_would_change": 180,
+    "largest_medical_deduction_increase_cents": 41900,
+    "first_changed": [
+      "H00272",
+      "H00332",
+      "H00337",
+      "H00357",
+      "H00425",
+      "H00530",
+      "H00818",
+      "H00876",
+      "H00878",
+      "H00917"
+    ]
+  },
+  "state_checks": {
+    "AK": {
+      "observed": {
+        "standard_medical_deduction_cents": 0,
+        "child_support_excluded_from_gross": false,
+        "always_standard_utility_allowance": false,
+        "homeless_deduction_available": true,
+        "state_formula": false
+      },
+      "matches_federal_defaults": true
+    },
+    "FL": {
+      "observed": {
+        "standard_medical_deduction_cents": 0,
+        "child_support_excluded_from_gross": false,
+        "always_standard_utility_allowance": false,
+        "homeless_deduction_available": true,
+        "state_formula": false
+      },
+      "matches_federal_defaults": true
+    },
+    "GU": {
+      "observed": {
+        "standard_medical_deduction_cents": 0,
+        "child_support_excluded_from_gross": false,
+        "always_standard_utility_allowance": false,
+        "homeless_deduction_available": true,
+        "state_formula": false
+      },
+      "matches_federal_defaults": true
+    },
+    "HI": {
+      "observed": {
+        "standard_medical_deduction_cents": 0,
+        "child_support_excluded_from_gross": false,
+        "always_standard_utility_allowance": false,
+        "homeless_deduction_available": true,
+        "state_formula": false
+      },
+      "matches_federal_defaults": true
+    },
+    "VI": {
+      "observed": {
+        "standard_medical_deduction_cents": 0,
+        "child_support_excluded_from_gross": false,
+        "always_standard_utility_allowance": false,
+        "homeless_deduction_available": true,
+        "state_formula": false
+      },
+      "matches_federal_defaults": true
+    }
+  },
+  "parameters": {
+    "instant": "2027-01-01",
+    "unit": "cents, except the three *_percent rows (percent)",
+    "compared": 193,
+    "differing": 0,
+    "differences": [],
+    "values": [
+      {
+        "parameter": "max_allotment.contiguous.size_1",
+        "recount": 30600,
+        "oracle": 30600
+      },
+      {
+        "parameter": "max_allotment.contiguous.size_2",
+        "recount": 56200,
+        "oracle": 56200
+      },
+      {
+        "parameter": "max_allotment.contiguous.size_3",
+        "recount": 80800,
+        "oracle": 80800
+      },
+      {
+        "parameter": "max_allotment.contiguous.size_4",
+        "recount": 102300,
+        "oracle": 102300
+      },
+      {
+        "parameter": "max_allotment.contiguous.size_5",
+        "recount": 121700,
+        "oracle": 121700
+      },
+      {
+        "parameter": "max_allotment.contiguous.size_6",
+        "recount": 146300,
+        "oracle": 146300
+      },
+      {
+        "parameter": "max_allotment.contiguous.size_7",
+        "recount": 161600,
+        "oracle": 161600
+      },
+      {
+        "parameter": "max_allotment.contiguous.size_8",
+        "recount": 184100,
+        "oracle": 184100
+      },
+      {
+        "parameter": "max_allotment.contiguous.size_9",
+        "recount": 206600,
+        "oracle": 206600
+      },
+      {
+        "parameter": "max_allotment.contiguous.size_17",
+        "recount": 386600,
+        "oracle": 386600
+      },
+      {
+        "parameter": "max_allotment.contiguous.size_18",
+        "recount": 388700,
+        "oracle": 388700
+      },
+      {
+        "parameter": "max_allotment.contiguous.size_22",
+        "recount": 388700,
+        "oracle": 388700
+      },
+      {
+        "parameter": "minimum_benefit.contiguous",
+        "recount": 2500,
+        "oracle": 2500
+      },
+      {
+        "parameter": "max_allotment.guam.size_1",
+        "recount": 45200,
+        "oracle": 45200
+      },
+      {
+        "parameter": "max_allotment.guam.size_2",
+        "recount": 82900,
+        "oracle": 82900
+      },
+      {
+        "parameter": "max_allotment.guam.size_3",
+        "recount": 119100,
+        "oracle": 119100
+      },
+      {
+        "parameter": "max_allotment.guam.size_4",
+        "recount": 150700,
+        "oracle": 150700
+      },
+      {
+        "parameter": "max_allotment.guam.size_5",
+        "recount": 179400,
+        "oracle": 179400
+      },
+      {
+        "parameter": "max_allotment.guam.size_6",
+        "recount": 215600,
+        "oracle": 215600
+      },
+      {
+        "parameter": "max_allotment.guam.size_7",
+        "recount": 238200,
+        "oracle": 238200
+      },
+      {
+        "parameter": "max_allotment.guam.size_8",
+        "recount": 271400,
+        "oracle": 271400
+      },
+      {
+        "parameter": "max_allotment.guam.size_9",
+        "recount": 304500,
+        "oracle": 304500
+      },
+      {
+        "parameter": "max_allotment.guam.size_17",
+        "recount": 569300,
+        "oracle": 569300
+      },
+      {
+        "parameter": "max_allotment.guam.size_18",
+        "recount": 572900,
+        "oracle": 572900
+      },
+      {
+        "parameter": "max_allotment.guam.size_22",
+        "recount": 572900,
+        "oracle": 572900
+      },
+      {
+        "parameter": "minimum_benefit.guam",
+        "recount": 3600,
+        "oracle": 3600
+      },
+      {
+        "parameter": "max_allotment.virgin_islands.size_1",
+        "recount": 39400,
+        "oracle": 39400
+      },
+      {
+        "parameter": "max_allotment.virgin_islands.size_2",
+        "recount": 72300,
+        "oracle": 72300
+      },
+      {
+        "parameter": "max_allotment.virgin_islands.size_3",
+        "recount": 103900,
+        "oracle": 103900
+      },
+      {
+        "parameter": "max_allotment.virgin_islands.size_4",
+        "recount": 131500,
+        "oracle": 131500
+      },
+      {
+        "parameter": "max_allotment.virgin_islands.size_5",
+        "recount": 156500,
+        "oracle": 156500
+      },
+      {
+        "parameter": "max_allotment.virgin_islands.size_6",
+        "recount": 188000,
+        "oracle": 188000
+      },
+      {
+        "parameter": "max_allotment.virgin_islands.size_7",
+        "recount": 207800,
+        "oracle": 207800
+      },
+      {
+        "parameter": "max_allotment.virgin_islands.size_8",
+        "recount": 236700,
+        "oracle": 236700
+      },
+      {
+        "parameter": "max_allotment.virgin_islands.size_9",
+        "recount": 265600,
+        "oracle": 265600
+      },
+      {
+        "parameter": "max_allotment.virgin_islands.size_17",
+        "recount": 496800,
+        "oracle": 496800
+      },
+      {
+        "parameter": "max_allotment.virgin_islands.size_18",
+        "recount": 499700,
+        "oracle": 499700
+      },
+      {
+        "parameter": "max_allotment.virgin_islands.size_22",
+        "recount": 499700,
+        "oracle": 499700
+      },
+      {
+        "parameter": "minimum_benefit.virgin_islands",
+        "recount": 3200,
+        "oracle": 3200
+      },
+      {
+        "parameter": "max_allotment.alaska_urban.size_1",
+        "recount": 39200,
+        "oracle": 39200
+      },
+      {
+        "parameter": "max_allotment.alaska_urban.size_2",
+        "recount": 71800,
+        "oracle": 71800
+      },
+      {
+        "parameter": "max_allotment.alaska_urban.size_3",
+        "recount": 103200,
+        "oracle": 103200
+      },
+      {
+        "parameter": "max_allotment.alaska_urban.size_4",
+        "recount": 130600,
+        "oracle": 130600
+      },
+      {
+        "parameter": "max_allotment.alaska_urban.size_5",
+        "recount": 155500,
+        "oracle": 155500
+      },
+      {
+        "parameter": "max_allotment.alaska_urban.size_6",
+        "recount": 186800,
+        "oracle": 186800
+      },
+      {
+        "parameter": "max_allotment.alaska_urban.size_7",
+        "recount": 206400,
+        "oracle": 206400
+      },
+      {
+        "parameter": "max_allotment.alaska_urban.size_8",
+        "recount": 235200,
+        "oracle": 235200
+      },
+      {
+        "parameter": "max_allotment.alaska_urban.size_9",
+        "recount": 263900,
+        "oracle": 263900
+      },
+      {
+        "parameter": "max_allotment.alaska_urban.size_17",
+        "recount": 493500,
+        "oracle": 493500
+      },
+      {
+        "parameter": "max_allotment.alaska_urban.size_18",
+        "recount": 496500,
+        "oracle": 496500
+      },
+      {
+        "parameter": "max_allotment.alaska_urban.size_22",
+        "recount": 496500,
+        "oracle": 496500
+      },
+      {
+        "parameter": "minimum_benefit.alaska_urban",
+        "recount": 3100,
+        "oracle": 3100
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_1.size_1",
+        "recount": 49900,
+        "oracle": 49900
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_1.size_2",
+        "recount": 91600,
+        "oracle": 91600
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_1.size_3",
+        "recount": 131600,
+        "oracle": 131600
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_1.size_4",
+        "recount": 166600,
+        "oracle": 166600
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_1.size_5",
+        "recount": 198200,
+        "oracle": 198200
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_1.size_6",
+        "recount": 238200,
+        "oracle": 238200
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_1.size_7",
+        "recount": 263200,
+        "oracle": 263200
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_1.size_8",
+        "recount": 299900,
+        "oracle": 299900
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_1.size_9",
+        "recount": 336500,
+        "oracle": 336500
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_1.size_17",
+        "recount": 629300,
+        "oracle": 629300
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_1.size_18",
+        "recount": 633100,
+        "oracle": 633100
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_1.size_22",
+        "recount": 633100,
+        "oracle": 633100
+      },
+      {
+        "parameter": "minimum_benefit.alaska_rural_1",
+        "recount": 4000,
+        "oracle": 4000
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_2.size_1",
+        "recount": 60800,
+        "oracle": 60800
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_2.size_2",
+        "recount": 111500,
+        "oracle": 111500
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_2.size_3",
+        "recount": 160200,
+        "oracle": 160200
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_2.size_4",
+        "recount": 202700,
+        "oracle": 202700
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_2.size_5",
+        "recount": 241300,
+        "oracle": 241300
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_2.size_6",
+        "recount": 290000,
+        "oracle": 290000
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_2.size_7",
+        "recount": 320400,
+        "oracle": 320400
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_2.size_8",
+        "recount": 365000,
+        "oracle": 365000
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_2.size_9",
+        "recount": 409600,
+        "oracle": 409600
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_2.size_17",
+        "recount": 766400,
+        "oracle": 766400
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_2.size_18",
+        "recount": 770500,
+        "oracle": 770500
+      },
+      {
+        "parameter": "max_allotment.alaska_rural_2.size_22",
+        "recount": 770500,
+        "oracle": 770500
+      },
+      {
+        "parameter": "minimum_benefit.alaska_rural_2",
+        "recount": 4900,
+        "oracle": 4900
+      },
+      {
+        "parameter": "max_allotment.hawaii.size_1",
+        "recount": 49600,
+        "oracle": 49600
+      },
+      {
+        "parameter": "max_allotment.hawaii.size_2",
+        "recount": 91000,
+        "oracle": 91000
+      },
+      {
+        "parameter": "max_allotment.hawaii.size_3",
+        "recount": 130700,
+        "oracle": 130700
+      },
+      {
+        "parameter": "max_allotment.hawaii.size_4",
+        "recount": 165500,
+        "oracle": 165500
+      },
+      {
+        "parameter": "max_allotment.hawaii.size_5",
+        "recount": 196900,
+        "oracle": 196900
+      },
+      {
+        "parameter": "max_allotment.hawaii.size_6",
+        "recount": 236700,
+        "oracle": 236700
+      },
+      {
+        "parameter": "max_allotment.hawaii.size_7",
+        "recount": 261500,
+        "oracle": 261500
+      },
+      {
+        "parameter": "max_allotment.hawaii.size_8",
+        "recount": 297900,
+        "oracle": 297900
+      },
+      {
+        "parameter": "max_allotment.hawaii.size_9",
+        "recount": 334300,
+        "oracle": 334300
+      },
+      {
+        "parameter": "max_allotment.hawaii.size_17",
+        "recount": 625500,
+        "oracle": 625500
+      },
+      {
+        "parameter": "max_allotment.hawaii.size_18",
+        "recount": 628900,
+        "oracle": 628900
+      },
+      {
+        "parameter": "max_allotment.hawaii.size_22",
+        "recount": 628900,
+        "oracle": 628900
+      },
+      {
+        "parameter": "minimum_benefit.hawaii",
+        "recount": 4000,
+        "oracle": 4000
+      },
+      {
+        "parameter": "standard_deduction.contiguous.size_1",
+        "recount": 21700,
+        "oracle": 21700
+      },
+      {
+        "parameter": "standard_deduction.contiguous.size_2",
+        "recount": 21700,
+        "oracle": 21700
+      },
+      {
+        "parameter": "standard_deduction.contiguous.size_3",
+        "recount": 21700,
+        "oracle": 21700
+      },
+      {
+        "parameter": "standard_deduction.contiguous.size_4",
+        "recount": 22900,
+        "oracle": 22900
+      },
+      {
+        "parameter": "standard_deduction.contiguous.size_5",
+        "recount": 26800,
+        "oracle": 26800
+      },
+      {
+        "parameter": "standard_deduction.contiguous.size_6",
+        "recount": 30800,
+        "oracle": 30800
+      },
+      {
+        "parameter": "excess_shelter_cap.contiguous",
+        "recount": 76900,
+        "oracle": 76900
+      },
+      {
+        "parameter": "standard_deduction.alaska.size_1",
+        "recount": 37100,
+        "oracle": 37100
+      },
+      {
+        "parameter": "standard_deduction.alaska.size_2",
+        "recount": 37100,
+        "oracle": 37100
+      },
+      {
+        "parameter": "standard_deduction.alaska.size_3",
+        "recount": 37100,
+        "oracle": 37100
+      },
+      {
+        "parameter": "standard_deduction.alaska.size_4",
+        "recount": 37100,
+        "oracle": 37100
+      },
+      {
+        "parameter": "standard_deduction.alaska.size_5",
+        "recount": 37100,
+        "oracle": 37100
+      },
+      {
+        "parameter": "standard_deduction.alaska.size_6",
+        "recount": 38500,
+        "oracle": 38500
+      },
+      {
+        "parameter": "excess_shelter_cap.alaska",
+        "recount": 122900,
+        "oracle": 122900
+      },
+      {
+        "parameter": "standard_deduction.hawaii.size_1",
+        "recount": 30600,
+        "oracle": 30600
+      },
+      {
+        "parameter": "standard_deduction.hawaii.size_2",
+        "recount": 30600,
+        "oracle": 30600
+      },
+      {
+        "parameter": "standard_deduction.hawaii.size_3",
+        "recount": 30600,
+        "oracle": 30600
+      },
+      {
+        "parameter": "standard_deduction.hawaii.size_4",
+        "recount": 30600,
+        "oracle": 30600
+      },
+      {
+        "parameter": "standard_deduction.hawaii.size_5",
+        "recount": 30900,
+        "oracle": 30900
+      },
+      {
+        "parameter": "standard_deduction.hawaii.size_6",
+        "recount": 35400,
+        "oracle": 35400
+      },
+      {
+        "parameter": "excess_shelter_cap.hawaii",
+        "recount": 103600,
+        "oracle": 103600
+      },
+      {
+        "parameter": "standard_deduction.guam.size_1",
+        "recount": 43500,
+        "oracle": 43500
+      },
+      {
+        "parameter": "standard_deduction.guam.size_2",
+        "recount": 43500,
+        "oracle": 43500
+      },
+      {
+        "parameter": "standard_deduction.guam.size_3",
+        "recount": 43500,
+        "oracle": 43500
+      },
+      {
+        "parameter": "standard_deduction.guam.size_4",
+        "recount": 45700,
+        "oracle": 45700
+      },
+      {
+        "parameter": "standard_deduction.guam.size_5",
+        "recount": 53600,
+        "oracle": 53600
+      },
+      {
+        "parameter": "standard_deduction.guam.size_6",
+        "recount": 61400,
+        "oracle": 61400
+      },
+      {
+        "parameter": "excess_shelter_cap.guam",
+        "recount": 90300,
+        "oracle": 90300
+      },
+      {
+        "parameter": "standard_deduction.virgin_islands.size_1",
+        "recount": 19100,
+        "oracle": 19100
+      },
+      {
+        "parameter": "standard_deduction.virgin_islands.size_2",
+        "recount": 19100,
+        "oracle": 19100
+      },
+      {
+        "parameter": "standard_deduction.virgin_islands.size_3",
+        "recount": 19100,
+        "oracle": 19100
+      },
+      {
+        "parameter": "standard_deduction.virgin_islands.size_4",
+        "recount": 22900,
+        "oracle": 22900
+      },
+      {
+        "parameter": "standard_deduction.virgin_islands.size_5",
+        "recount": 26800,
+        "oracle": 26800
+      },
+      {
+        "parameter": "standard_deduction.virgin_islands.size_6",
+        "recount": 30800,
+        "oracle": 30800
+      },
+      {
+        "parameter": "excess_shelter_cap.virgin_islands",
+        "recount": 60600,
+        "oracle": 60600
+      },
+      {
+        "parameter": "homeless_shelter_deduction",
+        "recount": 20566,
+        "oracle": 20566
+      },
+      {
+        "parameter": "asset_limit.general",
+        "recount": 300000,
+        "oracle": 300000
+      },
+      {
+        "parameter": "asset_limit.elderly_or_disabled",
+        "recount": 475000,
+        "oracle": 475000
+      },
+      {
+        "parameter": "medical_deduction_threshold",
+        "recount": 3500,
+        "oracle": 3500
+      },
+      {
+        "parameter": "earned_income_deduction_percent",
+        "recount": 20,
+        "oracle": 20.0
+      },
+      {
+        "parameter": "shelter_income_share_percent",
+        "recount": 50,
+        "oracle": 50.0
+      },
+      {
+        "parameter": "net_income_contribution_percent",
+        "recount": 30,
+        "oracle": 30.0
+      },
+      {
+        "parameter": "income_limit.gross_130.contiguous.size_1",
+        "recount": 172900,
+        "oracle": 172900
+      },
+      {
+        "parameter": "income_limit.net_100.contiguous.size_1",
+        "recount": 133000,
+        "oracle": 133000
+      },
+      {
+        "parameter": "income_limit.gross_130.contiguous.size_2",
+        "recount": 234500,
+        "oracle": 234500
+      },
+      {
+        "parameter": "income_limit.net_100.contiguous.size_2",
+        "recount": 180400,
+        "oracle": 180400
+      },
+      {
+        "parameter": "income_limit.gross_130.contiguous.size_3",
+        "recount": 296000,
+        "oracle": 296000
+      },
+      {
+        "parameter": "income_limit.net_100.contiguous.size_3",
+        "recount": 227700,
+        "oracle": 227700
+      },
+      {
+        "parameter": "income_limit.gross_130.contiguous.size_4",
+        "recount": 357500,
+        "oracle": 357500
+      },
+      {
+        "parameter": "income_limit.net_100.contiguous.size_4",
+        "recount": 275000,
+        "oracle": 275000
+      },
+      {
+        "parameter": "income_limit.gross_130.contiguous.size_5",
+        "recount": 419100,
+        "oracle": 419100
+      },
+      {
+        "parameter": "income_limit.net_100.contiguous.size_5",
+        "recount": 322400,
+        "oracle": 322400
+      },
+      {
+        "parameter": "income_limit.gross_130.contiguous.size_6",
+        "recount": 480600,
+        "oracle": 480600
+      },
+      {
+        "parameter": "income_limit.net_100.contiguous.size_6",
+        "recount": 369700,
+        "oracle": 369700
+      },
+      {
+        "parameter": "income_limit.gross_130.contiguous.size_7",
+        "recount": 542100,
+        "oracle": 542100
+      },
+      {
+        "parameter": "income_limit.net_100.contiguous.size_7",
+        "recount": 417000,
+        "oracle": 417000
+      },
+      {
+        "parameter": "income_limit.gross_130.contiguous.size_8",
+        "recount": 603700,
+        "oracle": 603700
+      },
+      {
+        "parameter": "income_limit.net_100.contiguous.size_8",
+        "recount": 464400,
+        "oracle": 464400
+      },
+      {
+        "parameter": "income_limit.gross_130.contiguous.size_9",
+        "recount": 665300,
+        "oracle": 665300
+      },
+      {
+        "parameter": "income_limit.net_100.contiguous.size_9",
+        "recount": 511800,
+        "oracle": 511800
+      },
+      {
+        "parameter": "income_limit.gross_130.contiguous.size_10",
+        "recount": 726900,
+        "oracle": 726900
+      },
+      {
+        "parameter": "income_limit.net_100.contiguous.size_10",
+        "recount": 559200,
+        "oracle": 559200
+      },
+      {
+        "parameter": "income_limit.gross_130.alaska.size_1",
+        "recount": 216200,
+        "oracle": 216200
+      },
+      {
+        "parameter": "income_limit.net_100.alaska.size_1",
+        "recount": 166300,
+        "oracle": 166300
+      },
+      {
+        "parameter": "income_limit.gross_130.alaska.size_2",
+        "recount": 293100,
+        "oracle": 293100
+      },
+      {
+        "parameter": "income_limit.net_100.alaska.size_2",
+        "recount": 225500,
+        "oracle": 225500
+      },
+      {
+        "parameter": "income_limit.gross_130.alaska.size_3",
+        "recount": 370000,
+        "oracle": 370000
+      },
+      {
+        "parameter": "income_limit.net_100.alaska.size_3",
+        "recount": 284600,
+        "oracle": 284600
+      },
+      {
+        "parameter": "income_limit.gross_130.alaska.size_4",
+        "recount": 446900,
+        "oracle": 446900
+      },
+      {
+        "parameter": "income_limit.net_100.alaska.size_4",
+        "recount": 343800,
+        "oracle": 343800
+      },
+      {
+        "parameter": "income_limit.gross_130.alaska.size_5",
+        "recount": 523800,
+        "oracle": 523800
+      },
+      {
+        "parameter": "income_limit.net_100.alaska.size_5",
+        "recount": 403000,
+        "oracle": 403000
+      },
+      {
+        "parameter": "income_limit.gross_130.alaska.size_6",
+        "recount": 600800,
+        "oracle": 600800
+      },
+      {
+        "parameter": "income_limit.net_100.alaska.size_6",
+        "recount": 462100,
+        "oracle": 462100
+      },
+      {
+        "parameter": "income_limit.gross_130.alaska.size_7",
+        "recount": 677700,
+        "oracle": 677700
+      },
+      {
+        "parameter": "income_limit.net_100.alaska.size_7",
+        "recount": 521300,
+        "oracle": 521300
+      },
+      {
+        "parameter": "income_limit.gross_130.alaska.size_8",
+        "recount": 754600,
+        "oracle": 754600
+      },
+      {
+        "parameter": "income_limit.net_100.alaska.size_8",
+        "recount": 580500,
+        "oracle": 580500
+      },
+      {
+        "parameter": "income_limit.gross_130.alaska.size_9",
+        "recount": 831600,
+        "oracle": 831600
+      },
+      {
+        "parameter": "income_limit.net_100.alaska.size_9",
+        "recount": 639700,
+        "oracle": 639700
+      },
+      {
+        "parameter": "income_limit.gross_130.alaska.size_10",
+        "recount": 908600,
+        "oracle": 908600
+      },
+      {
+        "parameter": "income_limit.net_100.alaska.size_10",
+        "recount": 698900,
+        "oracle": 698900
+      },
+      {
+        "parameter": "income_limit.gross_130.hawaii.size_1",
+        "recount": 198900,
+        "oracle": 198900
+      },
+      {
+        "parameter": "income_limit.net_100.hawaii.size_1",
+        "recount": 153000,
+        "oracle": 153000
+      },
+      {
+        "parameter": "income_limit.gross_130.hawaii.size_2",
+        "recount": 269700,
+        "oracle": 269700
+      },
+      {
+        "parameter": "income_limit.net_100.hawaii.size_2",
+        "recount": 207500,
+        "oracle": 207500
+      },
+      {
+        "parameter": "income_limit.gross_130.hawaii.size_3",
+        "recount": 340400,
+        "oracle": 340400
+      },
+      {
+        "parameter": "income_limit.net_100.hawaii.size_3",
+        "recount": 261900,
+        "oracle": 261900
+      },
+      {
+        "parameter": "income_limit.gross_130.hawaii.size_4",
+        "recount": 411200,
+        "oracle": 411200
+      },
+      {
+        "parameter": "income_limit.net_100.hawaii.size_4",
+        "recount": 316300,
+        "oracle": 316300
+      },
+      {
+        "parameter": "income_limit.gross_130.hawaii.size_5",
+        "recount": 481900,
+        "oracle": 481900
+      },
+      {
+        "parameter": "income_limit.net_100.hawaii.size_5",
+        "recount": 370700,
+        "oracle": 370700
+      },
+      {
+        "parameter": "income_limit.gross_130.hawaii.size_6",
+        "recount": 552700,
+        "oracle": 552700
+      },
+      {
+        "parameter": "income_limit.net_100.hawaii.size_6",
+        "recount": 425100,
+        "oracle": 425100
+      },
+      {
+        "parameter": "income_limit.gross_130.hawaii.size_7",
+        "recount": 623400,
+        "oracle": 623400
+      },
+      {
+        "parameter": "income_limit.net_100.hawaii.size_7",
+        "recount": 479500,
+        "oracle": 479500
+      },
+      {
+        "parameter": "income_limit.gross_130.hawaii.size_8",
+        "recount": 694100,
+        "oracle": 694100
+      },
+      {
+        "parameter": "income_limit.net_100.hawaii.size_8",
+        "recount": 534000,
+        "oracle": 534000
+      },
+      {
+        "parameter": "income_limit.gross_130.hawaii.size_9",
+        "recount": 764900,
+        "oracle": 764900
+      },
+      {
+        "parameter": "income_limit.net_100.hawaii.size_9",
+        "recount": 588500,
+        "oracle": 588500
+      },
+      {
+        "parameter": "income_limit.gross_130.hawaii.size_10",
+        "recount": 835700,
+        "oracle": 835700
+      },
+      {
+        "parameter": "income_limit.net_100.hawaii.size_10",
+        "recount": 643000,
+        "oracle": 643000
+      }
+    ]
+  },
+  "headline": [
+    {
+      "label": "Engine = reference agreement, seeded corpus",
+      "value": 1.0,
+      "unit": "rate",
+      "target": 1.0,
+      "met": true
+    },
+    {
+      "label": "Engine = reference agreement, golden households",
+      "value": 1.0,
+      "unit": "rate",
+      "target": 1.0,
+      "met": true
+    },
+    {
+      "label": "Engine vs oracle agreement, seeded corpus (no target set)",
+      "value": 0.95269,
+      "unit": "rate"
+    },
+    {
+      "label": "Engine vs oracle agreement, golden households (no target set)",
+      "value": 0.9375,
+      "unit": "rate"
+    },
+    {
+      "label": "Engine/oracle disagreements, seeded corpus",
+      "value": 365,
+      "unit": "count"
+    },
+    {
+      "label": "Corpus households compared with the oracle",
+      "value": 7715,
+      "unit": "count"
+    },
+    {
+      "label": "Corpus households not compared (engine INCONCLUSIVE)",
+      "value": 2405,
+      "unit": "count"
+    },
+    {
+      "label": "Disagreement classes",
+      "value": 5,
+      "unit": "count"
+    },
+    {
+      "label": "Disagreements with no checked mechanism",
+      "value": 0,
+      "unit": "count",
+      "target": 0,
+      "met": true
+    },
+    {
+      "label": "FY2027 parameter values that differ from the oracle's",
+      "value": 0,
+      "unit": "count"
+    },
+    {
+      "label": "Oracle",
+      "value": "policyengine-us 2.157.1",
+      "unit": "text"
+    }
+  ]
+}

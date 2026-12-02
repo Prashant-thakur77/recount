@@ -1,0 +1,35 @@
+$ uv run --frozen python -m tools.cola_watch --repo Prashant-thakur77/recount --fixture tests/fixtures/cola_watch/page-new-memo.html --memo tests/fixtures/cola_watch/fna.snap-cola2028.pdf --memo data/sources/usda/fna.snap-cola2027.pdf --title-prefix "cola-watch dry run (fixture): "   # second run while #50 is open
+4 COLA memo link(s) found:
+  FY2028 new     https://www.fns.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2028.pdf sha256=341878992813a745846ddcdf893dc27977253c9fbab94e89545e01e4eae6a65e (no parameter file for FY2028)
+  FY2027 known   https://www.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2027.pdf sha256=67039672203fb2b706fcb6bb560e5026a3ae4570b52c2e6687abcefbd0d2bc8f (SHA-256 matches the memo engine/params/fy2027.json cites)
+  FY2026 skipped https://www.fns.usda.gov/sites/default/files/resource-files/snap-cola-fy26memo.pdf (older than the newest parameter file (FY2027))
+  FY2025 skipped https://www.fns.usda.gov/sites/default/files/resource-files/snap-fy25-cola-memo.pdf (older than the newest parameter file (FY2027))
+
+Already open as https://github.com/Prashant-thakur77/recount/issues/50; not opening: cola-watch dry run (fixture): COLA FY2028: add engine/params/fy2028.json from the USDA memo
+labels: cola
+------------------------------------------------------------------------
+**Ticket:** COLA FY2028 (new memo, opened by cola-watch)
+
+USDA has published a cost-of-living adjustment memo for fiscal year 2028 and Recount has no `engine/params/fy2028.json`. Add the parameter file from the memo, citing every value.
+
+- Memo: https://www.fns.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2028.pdf
+- Link text: SNAP – Fiscal Year 2028 Cost-of-Living Adjustments
+- SHA-256: `341878992813a745846ddcdf893dc27977253c9fbab94e89545e01e4eae6a65e`
+- Found on: tests/fixtures/cola_watch/page-new-memo.html (local fixture)
+- Found: 2026-12-01
+
+### Acceptance criteria
+
+1. Save the memo as `data/sources/usda/fna.snap-cola2028.pdf` with its extracted text beside it, and record it in `data/sources/usda/SOURCES.json` as `USDA-COLA-FY2028` with the document title, issuer, date, URL, retrieved date and SHA-256 `341878992813a745846ddcdf893dc27977253c9fbab94e89545e01e4eae6a65e`.
+2. `engine/params/fy2028.json` is built from the memo by `tools/params/cola_memo.py` (extended for FY2028 if the layout changed), never typed by hand, and every value cites its source: memo, table, page, URL and retrieved date (AGENTS.md rule 3).
+3. Schema validation passes (`python -m tools.params.validate engine/params/fy2028.json`) and `make verify` passes.
+4. The golden checks pass: `pytest engine/tests/test_engine_golden.py`, the reference engine tests and `make compare` (engine vs reference) agree on every case.
+5. E1 passes against its baseline: `python -m evals.e1_qc_fidelity --baseline evals/baseline.json` reports no drop in the exact or within-$5 rate.
+6. No household's benefit drops in the benefit-delta corpus unless the pull request links a ticket labelled `reduces-benefit` and a human approves it (AGENTS.md rule 1).
+7. The engine uses the FY2028 table for determinations on or after 2027-10-01 and keeps the earlier table for earlier months.
+
+cola-watch only opens this ticket. It does not edit `engine/params/` or open a pull request.
+
+<!-- cola-watch fy=2028 sha256=341878992813a745846ddcdf893dc27977253c9fbab94e89545e01e4eae6a65e -->
+------------------------------------------------------------------------
+(exit 0)

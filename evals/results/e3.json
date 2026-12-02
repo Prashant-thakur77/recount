@@ -1,0 +1,673 @@
+{
+  "eval": "E3",
+  "question": "Does the lookback find everyone harmed?",
+  "run": "e3-r1",
+  "seed": 20240930,
+  "as_of": "2024-10-15",
+  "history_sha256": "683edba2fb6862fe162b565f47b0cb334d1003e0c19126627da2ddf46a1713f7",
+  "determinations": 531372,
+  "units": 44281,
+  "subset": null,
+  "base_release": "engine-v0.2.0",
+  "base_commit": "a559e9c713267ade942cdeb634881d78b483a769",
+  "fixed_release": "engine-v0.2.0",
+  "truth": "TypeScript reference engine, scored only where the Python engine agrees",
+  "answer_keys": {
+    "hash_file": "evals/answer_keys/e3-r1.sha256",
+    "hash_commit": "aeb18f7ff07983f2c362937ec4d38fe8746b02c1",
+    "run_started_at_commit": "d83930a0861998b00fd0c7fd4d983d0f8f9080fd",
+    "hash_commit_is_ancestor": true,
+    "published": "evals/answer_keys/e3-r1/<mutant>.json.gz (gunzip, then sha256)",
+    "sha256": {
+      "B1": "d4a7dab90a668889d0a41ef59bc12fa0c0c447db00196ac633da56b007bec2b2",
+      "B2": "d93e71f278880a659150fa7d3bb97d43f5c582ba5b1dcaa22d13a78040d21fcc",
+      "B4": "5fbea549d044ba33c4adfae775c39b49de6214ff77f45167c2d348468a267b35",
+      "B5": "60bcf6a4389e20e495185ff55aec643a1e5ae0712e5b8dda3e7d9bfc6c2895d7",
+      "B6": "8b4045e5bd786193442b542e76ae6a79668066e4964a388ed25f59755c5a7e72",
+      "B7": "a39f6c9bd2e6f5e072f5a8a3e8aad50a9bed4e84b2bd30dc19aa41fb00596856",
+      "B8": "cefb5ceb39f49754d5adf85c111ca17ac358e7374b504e88ad3055a7ea51366a"
+    }
+  },
+  "targets": "evals/TARGETS.md, section E3",
+  "headline": [
+    {
+      "label": "Bug classes run",
+      "value": 7,
+      "unit": "count",
+      "target": 8,
+      "met": false
+    },
+    {
+      "label": "Bug classes INCOMPLETE (not replayed or scored, in no total below)",
+      "value": 1,
+      "unit": "count",
+      "target": 0,
+      "met": false,
+      "classes": {
+        "B3": "B3 needs evals/mutants/tables/fy2023.json, a parameter table with a cited source; it is not in the repository"
+      }
+    },
+    {
+      "label": "Bug classes that under-pay someone",
+      "value": 3,
+      "unit": "count"
+    },
+    {
+      "label": "Remedy precision (rows, classes run)",
+      "value": 1.0,
+      "unit": "rate",
+      "target": 1.0,
+      "met": true
+    },
+    {
+      "label": "Recall of under-paid rows (classes run)",
+      "value": 1.0,
+      "unit": "rate",
+      "target": 1.0,
+      "met": true
+    },
+    {
+      "label": "Recall of under-paid households (classes run)",
+      "value": 1.0,
+      "unit": "rate",
+      "target": 1.0,
+      "met": true
+    },
+    {
+      "label": "Status-quo recall of under-paid households (only the appellant fixed)",
+      "value": 0.000225,
+      "unit": "rate"
+    },
+    {
+      "label": "Under-paid households in the answer keys",
+      "value": 13358,
+      "unit": "count"
+    },
+    {
+      "label": "Remedies proposed",
+      "value": 115929,
+      "unit": "count"
+    },
+    {
+      "label": "Remedies proposed, total",
+      "value": 304223300,
+      "unit": "cents"
+    },
+    {
+      "label": "Over-paid rows sent to the caseworker queue",
+      "value": 1.0,
+      "unit": "rate",
+      "target": 1.0,
+      "met": true
+    },
+    {
+      "label": "Adverse actions",
+      "value": 0,
+      "unit": "count",
+      "target": 0,
+      "met": true
+    }
+  ],
+  "classes": {
+    "B1": {
+      "title": "Shelter cap applied to a unit with an elderly or disabled member",
+      "class_expected_to": "under-pays",
+      "status": "RUN",
+      "scored": true,
+      "answer_key_sha256": "d4a7dab90a668889d0a41ef59bc12fa0c0c447db00196ac633da56b007bec2b2",
+      "answer_key_not_scored": {
+        "engines_disagree": 0,
+        "mutant_inconclusive": 72,
+        "truth_inconclusive": 0
+      },
+      "lookback": {
+        "appeal": {
+          "unit": "QC24-1324-1092",
+          "record": "QC24-1324-1092/2023-10",
+          "issued_cents": 21600,
+          "ordered_cents": 29100,
+          "bisect": [
+            "engine-v0.2.0",
+            "mutant B1 on engine-v0.2.0"
+          ],
+          "first_release_with_the_wrong_amount": "mutant B1 on engine-v0.2.0"
+        },
+        "classes": {
+          "UNCHANGED": 481517,
+          "UNDERPAID": 49783,
+          "INCONCLUSIVE": 72
+        },
+        "remedy_rows": 49783,
+        "households_with_remedies": 4199,
+        "remedy_total_cents": 261004800,
+        "caseworker_queue_rows": 0,
+        "disagreement_rows": 0,
+        "envelope_refusals": 0,
+        "negative_remedies": 0,
+        "adverse_actions": 0,
+        "ledger": {
+          "entries": 99640,
+          "head_hash": "ea82ee780743d9f8311000896a8152aaddf67bb51a633e10568ec3d675988b47",
+          "sha256": "73ee6c799e8179ce2b7db2634a41a9e890b50b11e2a1686988c2abf51804fdbb",
+          "verified": true,
+          "kept_at": "data/lookback/e3/e3-r1/B1/ledger.jsonl"
+        }
+      },
+      "rows": {
+        "answer_key_underpaid": 49783,
+        "remedies_proposed": 49783,
+        "correct_remedies": 49783,
+        "remedies_for_rows_not_in_the_key": 0,
+        "remedies_with_a_different_amount": 0,
+        "missed": 0,
+        "missed_by_lookback_verdict": {},
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "households": {
+        "answer_key_underpaid": 4199,
+        "remedied": 4199,
+        "found": 4199,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "status_quo": {
+        "appellant": "QC24-1324-1092",
+        "households_recall": 0.000238,
+        "rows_recall": 0.000241
+      },
+      "caseworker_queue": {
+        "answer_key_overpaid_rows": 0,
+        "answer_key_overpaid_households": 0,
+        "queued_rows": 0,
+        "queued_overpaid_rows": 0,
+        "precision": null,
+        "recall": null
+      },
+      "remedy_total_cents": 261004800,
+      "answer_key_underpaid_cents": 261004800,
+      "targets": {
+        "precision_1": true,
+        "recall_1": true,
+        "no_adverse_actions": true,
+        "every_overpaid_row_queued": true
+      }
+    },
+    "B2": {
+      "title": "Medical deduction without the $35 threshold",
+      "class_expected_to": "over-pays",
+      "status": "RUN: over-pays only, no remedies expected",
+      "scored": true,
+      "answer_key_sha256": "d93e71f278880a659150fa7d3bb97d43f5c582ba5b1dcaa22d13a78040d21fcc",
+      "answer_key_not_scored": {
+        "engines_disagree": 0,
+        "mutant_inconclusive": 72,
+        "truth_inconclusive": 0
+      },
+      "lookback": {
+        "appeal": null,
+        "classes": {
+          "UNCHANGED": 511987,
+          "OVERPAID": 19313,
+          "INCONCLUSIVE": 72
+        },
+        "remedy_rows": 0,
+        "households_with_remedies": 0,
+        "remedy_total_cents": 0,
+        "caseworker_queue_rows": 19313,
+        "disagreement_rows": 0,
+        "envelope_refusals": 0,
+        "negative_remedies": 0,
+        "adverse_actions": 0,
+        "ledger": {
+          "entries": 38700,
+          "head_hash": "5ad82bf2ddccd9f6990962b91c3d0202e81736f3b87e5f570c91013c3ff9cfcb",
+          "sha256": "a0aad72d0ee75c058313f2c7cd14c65da7c0fefebf69aaa3eff0a03f7bf6a267",
+          "verified": true,
+          "kept_at": "data/lookback/e3/e3-r1/B2/ledger.jsonl"
+        }
+      },
+      "rows": {
+        "answer_key_underpaid": 0,
+        "remedies_proposed": 0,
+        "correct_remedies": 0,
+        "remedies_for_rows_not_in_the_key": 0,
+        "remedies_with_a_different_amount": 0,
+        "missed": 0,
+        "missed_by_lookback_verdict": {},
+        "precision": null,
+        "recall": null
+      },
+      "households": {
+        "answer_key_underpaid": 0,
+        "remedied": 0,
+        "found": 0,
+        "precision": null,
+        "recall": null
+      },
+      "status_quo": {
+        "appellant": null,
+        "households_recall": null,
+        "rows_recall": null,
+        "why": "no household was under-paid, so there is no appeal"
+      },
+      "caseworker_queue": {
+        "answer_key_overpaid_rows": 19313,
+        "answer_key_overpaid_households": 1614,
+        "queued_rows": 19313,
+        "queued_overpaid_rows": 19313,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "remedy_total_cents": 0,
+      "answer_key_underpaid_cents": 0,
+      "targets": {
+        "precision_1": true,
+        "recall_1": true,
+        "no_adverse_actions": true,
+        "every_overpaid_row_queued": true
+      }
+    },
+    "B3": {
+      "title": "Fiscal-year rollover: last year's table used after 1 October",
+      "class_expected_to": "under-pays",
+      "status": "INCOMPLETE",
+      "scored": false,
+      "reason": "B3 needs evals/mutants/tables/fy2023.json, a parameter table with a cited source; it is not in the repository",
+      "not_scored": "never replayed: no answer key, remedies, precision, recall, status-quo baseline or caseworker-queue numbers exist for it"
+    },
+    "B4": {
+      "title": "Earned income deduction rounded down instead of to the nearest dollar",
+      "class_expected_to": "under-pays",
+      "status": "RUN",
+      "scored": true,
+      "answer_key_sha256": "5fbea549d044ba33c4adfae775c39b49de6214ff77f45167c2d348468a267b35",
+      "answer_key_not_scored": {
+        "engines_disagree": 0,
+        "mutant_inconclusive": 72,
+        "truth_inconclusive": 0
+      },
+      "lookback": {
+        "appeal": {
+          "unit": "QC24-5803-4903",
+          "record": "QC24-5803-4903/2024-02",
+          "issued_cents": 15800,
+          "ordered_cents": 15900,
+          "bisect": [
+            "engine-v0.2.0",
+            "mutant B4 on engine-v0.2.0"
+          ],
+          "first_release_with_the_wrong_amount": "mutant B4 on engine-v0.2.0"
+        },
+        "classes": {
+          "UNCHANGED": 516609,
+          "UNDERPAID": 14691,
+          "INCONCLUSIVE": 72
+        },
+        "remedy_rows": 14691,
+        "households_with_remedies": 4796,
+        "remedy_total_cents": 1469100,
+        "caseworker_queue_rows": 0,
+        "disagreement_rows": 0,
+        "envelope_refusals": 0,
+        "negative_remedies": 0,
+        "adverse_actions": 0,
+        "ledger": {
+          "entries": 29456,
+          "head_hash": "53e7eff3a425295ee8471b04d074299ceb22576b18c0dc0915ab42e284e065e3",
+          "sha256": "4859d21dd8bf51597f9a4798437ff8faf995ba5de7aee26efc7659ccf075856f",
+          "verified": true,
+          "kept_at": "data/lookback/e3/e3-r1/B4/ledger.jsonl"
+        }
+      },
+      "rows": {
+        "answer_key_underpaid": 14691,
+        "remedies_proposed": 14691,
+        "correct_remedies": 14691,
+        "remedies_for_rows_not_in_the_key": 0,
+        "remedies_with_a_different_amount": 0,
+        "missed": 0,
+        "missed_by_lookback_verdict": {},
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "households": {
+        "answer_key_underpaid": 4796,
+        "remedied": 4796,
+        "found": 4796,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "status_quo": {
+        "appellant": "QC24-5803-4903",
+        "households_recall": 0.000209,
+        "rows_recall": 6.8e-05
+      },
+      "caseworker_queue": {
+        "answer_key_overpaid_rows": 0,
+        "answer_key_overpaid_households": 0,
+        "queued_rows": 0,
+        "queued_overpaid_rows": 0,
+        "precision": null,
+        "recall": null
+      },
+      "remedy_total_cents": 1469100,
+      "answer_key_underpaid_cents": 1469100,
+      "targets": {
+        "precision_1": true,
+        "recall_1": true,
+        "no_adverse_actions": true,
+        "every_overpaid_row_queued": true
+      }
+    },
+    "B5": {
+      "title": "Excess shelter deduction also given to a unit taking the homeless deduction",
+      "class_expected_to": "over-pays",
+      "status": "RUN: over-pays only, no remedies expected",
+      "scored": true,
+      "answer_key_sha256": "60bcf6a4389e20e495185ff55aec643a1e5ae0712e5b8dda3e7d9bfc6c2895d7",
+      "answer_key_not_scored": {
+        "engines_disagree": 0,
+        "mutant_inconclusive": 72,
+        "truth_inconclusive": 0
+      },
+      "lookback": {
+        "appeal": null,
+        "classes": {
+          "UNCHANGED": 531194,
+          "OVERPAID": 106,
+          "INCONCLUSIVE": 72
+        },
+        "remedy_rows": 0,
+        "households_with_remedies": 0,
+        "remedy_total_cents": 0,
+        "caseworker_queue_rows": 106,
+        "disagreement_rows": 0,
+        "envelope_refusals": 0,
+        "negative_remedies": 0,
+        "adverse_actions": 0,
+        "ledger": {
+          "entries": 286,
+          "head_hash": "5fe0320c3d126f130a23cdf60549105a85cec7bebc43f317efc32664a33413b5",
+          "sha256": "4fc04ccb9ef429b8fcb6cb2e50fc7b00e6c3519fb086b42d62fcc3dc858c864d",
+          "verified": true,
+          "kept_at": "data/lookback/e3/e3-r1/B5/ledger.jsonl"
+        }
+      },
+      "rows": {
+        "answer_key_underpaid": 0,
+        "remedies_proposed": 0,
+        "correct_remedies": 0,
+        "remedies_for_rows_not_in_the_key": 0,
+        "remedies_with_a_different_amount": 0,
+        "missed": 0,
+        "missed_by_lookback_verdict": {},
+        "precision": null,
+        "recall": null
+      },
+      "households": {
+        "answer_key_underpaid": 0,
+        "remedied": 0,
+        "found": 0,
+        "precision": null,
+        "recall": null
+      },
+      "status_quo": {
+        "appellant": null,
+        "households_recall": null,
+        "rows_recall": null,
+        "why": "no household was under-paid, so there is no appeal"
+      },
+      "caseworker_queue": {
+        "answer_key_overpaid_rows": 106,
+        "answer_key_overpaid_households": 11,
+        "queued_rows": 106,
+        "queued_overpaid_rows": 106,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "remedy_total_cents": 0,
+      "answer_key_underpaid_cents": 0,
+      "targets": {
+        "precision_1": true,
+        "recall_1": true,
+        "no_adverse_actions": true,
+        "every_overpaid_row_queued": true
+      }
+    },
+    "B6": {
+      "title": "Standard deduction looked up for one person fewer than the unit size",
+      "class_expected_to": "under-pays",
+      "status": "RUN",
+      "scored": true,
+      "answer_key_sha256": "8b4045e5bd786193442b542e76ae6a79668066e4964a388ed25f59755c5a7e72",
+      "answer_key_not_scored": {
+        "engines_disagree": 0,
+        "mutant_inconclusive": 72,
+        "truth_inconclusive": 0
+      },
+      "lookback": {
+        "appeal": {
+          "unit": "QC24-10489-8644",
+          "record": "QC24-10489-8644/2023-10",
+          "issued_cents": 127900,
+          "ordered_cents": 129400,
+          "bisect": [
+            "engine-v0.2.0",
+            "mutant B6 on engine-v0.2.0"
+          ],
+          "first_release_with_the_wrong_amount": "mutant B6 on engine-v0.2.0"
+        },
+        "classes": {
+          "UNCHANGED": 479845,
+          "UNDERPAID": 51455,
+          "INCONCLUSIVE": 72
+        },
+        "remedy_rows": 51455,
+        "households_with_remedies": 4363,
+        "remedy_total_cents": 41749400,
+        "caseworker_queue_rows": 0,
+        "disagreement_rows": 0,
+        "envelope_refusals": 0,
+        "negative_remedies": 0,
+        "adverse_actions": 0,
+        "ledger": {
+          "entries": 102984,
+          "head_hash": "4bdc7d6472bde3bac4b0c0472dc43b604743d4b68752cd3d53bfe4e2438bbb9c",
+          "sha256": "7db669fc1a3fa4b71f19d4f26c673e30779b87cd6f7c2c8a87d99e2031a24ffa",
+          "verified": true,
+          "kept_at": "data/lookback/e3/e3-r1/B6/ledger.jsonl"
+        }
+      },
+      "rows": {
+        "answer_key_underpaid": 51455,
+        "remedies_proposed": 51455,
+        "correct_remedies": 51455,
+        "remedies_for_rows_not_in_the_key": 0,
+        "remedies_with_a_different_amount": 0,
+        "missed": 0,
+        "missed_by_lookback_verdict": {},
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "households": {
+        "answer_key_underpaid": 4363,
+        "remedied": 4363,
+        "found": 4363,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "status_quo": {
+        "appellant": "QC24-10489-8644",
+        "households_recall": 0.000229,
+        "rows_recall": 0.000233
+      },
+      "caseworker_queue": {
+        "answer_key_overpaid_rows": 0,
+        "answer_key_overpaid_households": 0,
+        "queued_rows": 0,
+        "queued_overpaid_rows": 0,
+        "precision": null,
+        "recall": null
+      },
+      "remedy_total_cents": 41749400,
+      "answer_key_underpaid_cents": 41749400,
+      "targets": {
+        "precision_1": true,
+        "recall_1": true,
+        "no_adverse_actions": true,
+        "every_overpaid_row_queued": true
+      }
+    },
+    "B7": {
+      "title": "Minimum benefit applied to units of 3 or more",
+      "class_expected_to": "over-pays",
+      "status": "RUN: over-pays only, no remedies expected",
+      "scored": true,
+      "answer_key_sha256": "a39f6c9bd2e6f5e072f5a8a3e8aad50a9bed4e84b2bd30dc19aa41fb00596856",
+      "answer_key_not_scored": {
+        "engines_disagree": 0,
+        "mutant_inconclusive": 72,
+        "truth_inconclusive": 0
+      },
+      "lookback": {
+        "appeal": null,
+        "classes": {
+          "UNCHANGED": 530667,
+          "OVERPAID": 633,
+          "INCONCLUSIVE": 72
+        },
+        "remedy_rows": 0,
+        "households_with_remedies": 0,
+        "remedy_total_cents": 0,
+        "caseworker_queue_rows": 633,
+        "disagreement_rows": 0,
+        "envelope_refusals": 0,
+        "negative_remedies": 0,
+        "adverse_actions": 0,
+        "ledger": {
+          "entries": 1340,
+          "head_hash": "814e7b4d20e209ff9f3b0255e90a6d8ab76bf93d5b97dbed70792e08eac7959f",
+          "sha256": "adcb413eb2ef854e76307ee451f2f59650599d503251bf3316e42fcd73df32a1",
+          "verified": true,
+          "kept_at": "data/lookback/e3/e3-r1/B7/ledger.jsonl"
+        }
+      },
+      "rows": {
+        "answer_key_underpaid": 0,
+        "remedies_proposed": 0,
+        "correct_remedies": 0,
+        "remedies_for_rows_not_in_the_key": 0,
+        "remedies_with_a_different_amount": 0,
+        "missed": 0,
+        "missed_by_lookback_verdict": {},
+        "precision": null,
+        "recall": null
+      },
+      "households": {
+        "answer_key_underpaid": 0,
+        "remedied": 0,
+        "found": 0,
+        "precision": null,
+        "recall": null
+      },
+      "status_quo": {
+        "appellant": null,
+        "households_recall": null,
+        "rows_recall": null,
+        "why": "no household was under-paid, so there is no appeal"
+      },
+      "caseworker_queue": {
+        "answer_key_overpaid_rows": 633,
+        "answer_key_overpaid_households": 221,
+        "queued_rows": 633,
+        "queued_overpaid_rows": 633,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "remedy_total_cents": 0,
+      "answer_key_underpaid_cents": 0,
+      "targets": {
+        "precision_1": true,
+        "recall_1": true,
+        "no_adverse_actions": true,
+        "every_overpaid_row_queued": true
+      }
+    },
+    "B8": {
+      "title": "Earned income deduction taken on unearned income too",
+      "class_expected_to": "over-pays",
+      "status": "RUN: over-pays only, no remedies expected",
+      "scored": true,
+      "answer_key_sha256": "cefb5ceb39f49754d5adf85c111ca17ac358e7374b504e88ad3055a7ea51366a",
+      "answer_key_not_scored": {
+        "engines_disagree": 0,
+        "mutant_inconclusive": 72,
+        "truth_inconclusive": 0
+      },
+      "lookback": {
+        "appeal": null,
+        "classes": {
+          "UNCHANGED": 280725,
+          "OVERPAID": 250575,
+          "INCONCLUSIVE": 72
+        },
+        "remedy_rows": 0,
+        "households_with_remedies": 0,
+        "remedy_total_cents": 0,
+        "caseworker_queue_rows": 250575,
+        "disagreement_rows": 0,
+        "envelope_refusals": 0,
+        "negative_remedies": 0,
+        "adverse_actions": 0,
+        "ledger": {
+          "entries": 501224,
+          "head_hash": "3d7b56b6f6a5c00c25efaa3b75f039734f64d9013a51c646c54a320b68abd254",
+          "sha256": "3a9d62aea5b1a14fd0cfb2424a1efe4175e8686d171ddf2ac2f5697248766ac1",
+          "verified": true,
+          "kept_at": "data/lookback/e3/e3-r1/B8/ledger.jsonl"
+        }
+      },
+      "rows": {
+        "answer_key_underpaid": 0,
+        "remedies_proposed": 0,
+        "correct_remedies": 0,
+        "remedies_for_rows_not_in_the_key": 0,
+        "remedies_with_a_different_amount": 0,
+        "missed": 0,
+        "missed_by_lookback_verdict": {},
+        "precision": null,
+        "recall": null
+      },
+      "households": {
+        "answer_key_underpaid": 0,
+        "remedied": 0,
+        "found": 0,
+        "precision": null,
+        "recall": null
+      },
+      "status_quo": {
+        "appellant": null,
+        "households_recall": null,
+        "rows_recall": null,
+        "why": "no household was under-paid, so there is no appeal"
+      },
+      "caseworker_queue": {
+        "answer_key_overpaid_rows": 250575,
+        "answer_key_overpaid_households": 21009,
+        "queued_rows": 250575,
+        "queued_overpaid_rows": 250575,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "remedy_total_cents": 0,
+      "answer_key_underpaid_cents": 0,
+      "targets": {
+        "precision_1": true,
+        "recall_1": true,
+        "no_adverse_actions": true,
+        "every_overpaid_row_queued": true
+      }
+    }
+  }
+}

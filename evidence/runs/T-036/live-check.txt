@@ -1,0 +1,11 @@
+$ date -u; uv run --frozen python -m tools.cola_watch --dry-run   # live page, default --page
+Tuesday 01 December 2026 10:21:06 PM UTC
+cola-watch failed: GET https://www.fns.usda.gov/snap/allotment/cola: HTTP 403 Forbidden (the site refused this client; it may block automated requests)
+(exit 2)
+
+$ curl -sS -o /dev/null -w "%{http_code} %{size_download}\n" -A recount-cola-watch https://www.fns.usda.gov/snap/allotment/cola
+403 399
+$ curl -sS -I -A recount-cola-watch https://www.usda.gov/sites/default/files/guidance-documents/fna.snap-cola2027.pdf | head -3
+HTTP/2 403 
+server: AkamaiGHost
+mime-version: 1.0
