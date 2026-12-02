@@ -276,3 +276,69 @@ cases:
     working: |
       no net income: the case stops before any arithmetic
       273.9(d)(5) lets the State deduct or exclude child support; unknown -> INCONCLUSIVE
+
+  # T-013: 7 CFR 273.9(d)(6)(i) (REG-273.9-d-6-i): "a homeless household may choose to claim
+  # actual costs under paragraph (d)(6)(ii) of this section instead of the homeless shelter
+  # deduction if actual costs are higher and verified." G19 to G21 are G06's household with
+  # shelter costs added. The excess shelter deduction is one calculation, rounded once
+  # (273.10(e)(1)(ii)(A)), capped at $769 without an elderly or disabled member (273.9(d)(6)(ii)).
+  - id: G19-homeless-higher-verified-costs
+    title: Homeless person whose verified actual shelter costs give a higher benefit
+    source: {kind: worked_from_rules, <<: *cola}
+    household:
+      fiscal_year: 2027
+      unit_size: 1
+      earned_income_cents: 80000
+      shelter_costs_cents: 60000
+      homeless_shelter_deduction: true
+      shelter_costs_verified: true
+      assets_cents: 0
+    expected: {status: ELIGIBLE, allotment_cents: 29500, net_income_cents: 3400}
+    working: |
+      gross $800 <= $1,729; earned deduction 20% x $800 = $160
+      homeless deduction (as G06): $800 - $160 - $217 - $205.66 = $217.34 -> $217 net
+        30% x $217 = $65.10 -> $66; $306 - $66 = $240
+      actual costs (273.9(d)(6)(ii)): $800 - $160 - $217 = $423 before shelter
+        half of $423 = $211.50; $600 - $211.50 = $388.50 -> $389 (under the $769 cap)
+        net $423 - $389 = $34 <= $1,330; 30% x $34 = $10.20 -> $11; $306 - $11 = $295
+      costs are verified and $295 > $240, so the household claims actual costs (273.9(d)(6)(i))
+      -> $295, net income $34
+
+  - id: G20-homeless-higher-unverified-costs
+    title: Same as G19 when the shelter costs are not verified
+    source: {kind: worked_from_rules, <<: *cola}
+    household:
+      fiscal_year: 2027
+      unit_size: 1
+      earned_income_cents: 80000
+      shelter_costs_cents: 60000
+      homeless_shelter_deduction: true
+      assets_cents: 0
+    expected:
+      status: ELIGIBLE
+      allotment_cents: 24000
+      net_income_cents: 21700
+      if_costs_verified_allotment_cents: 29500
+    working: |
+      the same two options as G19: homeless deduction $240 (net $217), actual costs $295
+      actual costs may be claimed only "if actual costs are higher and verified"
+      (273.9(d)(6)(i)); verification is not given, so the homeless deduction stays: $240
+      the result notes that verified costs would give $295, for a person to follow up
+
+  - id: G21-homeless-lower-verified-costs
+    title: Homeless person whose verified actual shelter costs give a lower benefit
+    source: {kind: worked_from_rules, <<: *cola}
+    household:
+      fiscal_year: 2027
+      unit_size: 1
+      earned_income_cents: 80000
+      shelter_costs_cents: 30000
+      homeless_shelter_deduction: true
+      shelter_costs_verified: true
+      assets_cents: 0
+    expected: {status: ELIGIBLE, allotment_cents: 24000, net_income_cents: 21700}
+    working: |
+      homeless deduction (as G06): net $217, $240
+      actual costs: $423 before shelter; $300 - $211.50 = $88.50 -> $89
+        net $423 - $89 = $334; 30% x $334 = $100.20 -> $101; $306 - $101 = $205
+      $205 < $240: actual costs are not higher, so the homeless deduction is kept -> $240

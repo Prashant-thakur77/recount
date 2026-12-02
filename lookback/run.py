@@ -183,6 +183,16 @@ def appellant_records(appeal: dict[str, Any]) -> list[Determination]:
     ]
 
 
+def _ignored(issued: dict[str, Any], fixed: dict[str, Any]) -> dict[str, list[str]]:
+    """The household facts each release was given but predates; empty when there are none, so
+    records of households that state no such fact are unchanged."""
+    found = {
+        "issuing_release_ignored": issued.get("ignored_fields") or [],
+        "fixed_release_ignored": fixed.get("ignored_fields") or [],
+    }
+    return {key: value for key, value in found.items() if value}
+
+
 def _run(args: argparse.Namespace, appeal: dict[str, Any], out: Path) -> int:
     ledger_path = out / "ledger.jsonl"
     ledger = Ledger(ledger_path)
@@ -237,10 +247,14 @@ def _run(args: argparse.Namespace, appeal: dict[str, Any], out: Path) -> int:
     for record_id, issued_result in issued.items():
         d = by_id[record_id]
         issued_cents = issued_result["allotment_cents"] or 0
+        # Facts in the inputs that a release predates and did not evaluate (engine_at), named
+        # beside the inputs hash so no record claims more than the release saw.
+        unseen = _ignored(issued_result, fixed[record_id])
         history_rows.append(json.dumps({
             "unit_id": d.unit_id, "month": d.month, "issuance_date": d.issuance_date,
             "inputs_hash": d.inputs_hash, "engine_version": buggy,
             "status": issued_result["status"], "issued_cents": issued_result["allotment_cents"],
+            **unseen,
         }, sort_keys=True))  # fmt: skip
         row_window = own_window if d.unit_id == appeal["appeal_id"] else others_window
         if row_window is not None and not row_window.admits(d.month, d.issuance_date):
@@ -269,6 +283,7 @@ def _run(args: argparse.Namespace, appeal: dict[str, Any], out: Path) -> int:
             "record": record_id, "month": d.month, "issuance_date": d.issuance_date,
             "inputs_hash": d.inputs_hash, "engine_release": buggy, "issued_cents": issued_cents,
             "verdict": verdict, "admitted_by": row_window.rule if row_window else None,
+            **unseen,
         })  # fmt: skip
         if verdict == "UNDERPAID":
             correct = fixed[record_id]["allotment_cents"] or 0

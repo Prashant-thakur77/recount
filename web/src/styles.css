@@ -286,6 +286,13 @@ input[inputmode="decimal"] {
   padding-left: 1.2rem;
 }
 
+.if-verified {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--amber);
+  background: var(--amber-bg);
+}
+
 .lines {
   list-style: none;
   margin: 0;
