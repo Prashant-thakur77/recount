@@ -1,6 +1,6 @@
 # Final: Finalise
 
-Status: **INCOMPLETE**. Done: the fresh appeal (T-038, constructed appeal A-022) has run from intake to a lookback preview ([issue #67](https://github.com/Prashant-thakur77/recount/issues/67), [PR #71](https://github.com/Prashant-thakur77/recount/pull/71)). It stops at `guard` by design until you merge its two fix PRs. Missing: your merges to `main`, the non-preview A-022 lookback after them, a clean-checkout run of the README by a fresh agent session or another person (transcript saved), and the demo video. Brackets mark those parts.
+Status: **INCOMPLETE**. Done: the fresh appeal (T-038, constructed appeal A-022) has run from intake to a lookback preview ([issue #67](https://github.com/Prashant-thakur77/recount/issues/67), [PR #71](https://github.com/Prashant-thakur77/recount/pull/71)). It stops at `guard` by design until you merge its two fix PRs. Also done: three clean-checkout runs of the README by fresh agent sessions (T-041, [issue #72](https://github.com/Prashant-thakur77/recount/issues/72), [PR #73](https://github.com/Prashant-thakur77/recount/pull/73)). Missing: your merges to `main`, the non-preview A-022 lookback after them, and the demo video. Brackets mark those parts.
 
 ---
 
@@ -24,7 +24,7 @@ The numbers (each from a committed file):
 
 The reviewed PRs: [PR #60](https://github.com/Prashant-thakur77/recount/pull/60) and [PR #63](https://github.com/Prashant-thakur77/recount/pull/63), the A-022 fix: red test first, Qodo review, the engine-vs-reference gate red on #60 until the separate reference fix in #63. The appeal itself is [PR #71](https://github.com/Prashant-thakur77/recount/pull/71): its state machine records `merged` only when GitHub confirms that a person merged every fix PR, and the lookback checks that again before proposing anything.
 
-Setup guide: the README's "Run it" section (`make setup`, `make test`, `make verify`, `make compare`, `make serve`). Clean-checkout run: [transcript link].
+Setup guide: the README's "Prerequisites" and "Run it" sections. Clean-checkout runs by fresh agent sessions that were told only to clone and follow the README: the [first](https://github.com/Prashant-thakur77/recount/blob/1853320/evidence/runs/T-041/clean-checkout-1.md) passed every step but found six gaps, which T-041 fixed; the [second](https://github.com/Prashant-thakur77/recount/blob/1853320/evidence/runs/T-041/clean-checkout-2.md) and [third](https://github.com/Prashant-thakur77/recount/blob/1853320/evidence/runs/T-041/clean-checkout-3.md) passed every step after the fix, including the README's example request (ELIGIBLE, $673).
 
 Rules and evidence: [AGENTS.md](https://github.com/Prashant-thakur77/recount/blob/60f65bb9ff10290cd7c5ff57bf3d712d8950f6fb/AGENTS.md), [`docs/principles.md`](https://github.com/Prashant-thakur77/recount/blob/t/55-evidence-posts/docs/principles.md), and one evidence post per day in [`docs/evidence/`](https://github.com/Prashant-thakur77/recount/tree/t/55-evidence-posts/docs/evidence).
 
@@ -36,7 +36,7 @@ What it doesn't do: it isn't an eligibility determination system or legal advice
 
 1. Merge the stacks to `main` in order (PR #3 first, as a merge commit), after resolving or listing each PR's open Qodo findings, and add `benefit-delta` and `repro-first` as required checks on `main`.
 2. After #60 and #63 are merged: record the merge on the A-022 appeal (`Appeal.move("<your login>", "merged", evidence={"prs": [60, 63], "merged_by": "<your login>"})`), then run `make lookback-proposed APPEAL=A-022 RELEASES="engine-v0.2.0 engine-v0.3.0" FIXED=engine-v0.3.0`, and fill the bracket in the A-022 line.
-3. Have a fresh agent session, or another person, follow the README from a clean checkout. Save the transcript and link it.
+3. Optional: have another person follow the README from a clean checkout too; the three runs so far were fresh agent sessions on one machine where uv's Python and Playwright's Chromium were already cached.
 4. Record the demo video and add its link. The README, this post, the Day 15 post and the video must state the same numbers.
 5. Change the `t/55-evidence-posts` links to `main` once this docs PR is merged, and the commit links to `main` where the files have landed.
 6. Post the final submission before midnight Pacific at the end of 2 Dec 2026 (13:30 IST on 3 Dec), and keep the repository public and reachable afterwards.
