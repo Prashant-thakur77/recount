@@ -172,6 +172,27 @@ def _tree(tmp_path: Path, files: dict[str, str | bytes]) -> Path:
             "    return [a / n for a in map(abs, amounts_cents)]\n",
             "division",
         ),
+        (
+            "lookback/x.py",
+            "def f(amounts_cents: list[int], n: int) -> float:\n"
+            "    by_key = {amount: 'x' for amount in amounts_cents}\n"
+            "    return next(iter(by_key)) / n\n",
+            "division",
+        ),
+        (
+            "api/x.py",
+            "def f(base_cents: int, n: int) -> float:\n"
+            "    by_key = {base_cents: 'x'}\n"
+            "    return next(iter(by_key)) / n\n",
+            "division",
+        ),
+        (
+            "lookback/x.py",
+            "def f(amounts_cents: list[int], n: int) -> float:\n"
+            "    [(last := c) for c in amounts_cents]\n"
+            "    return last / n\n",
+            "division",
+        ),
     ],
 )
 def test_float_money_is_reported(tmp_path: Path, where: str, code: str, what: str) -> None:
@@ -222,6 +243,11 @@ def test_integer_money_and_path_joins_pass(tmp_path: Path) -> None:
         "    for index, amount in enumerate(amounts_cents):\n"
         "        print(index / n, amount // n)\n"
         "    return sum(len(key) / n for key, _ in by_cents.items())\n",
+        # A comprehension's target is its own; it does not change the function's name.
+        "def f(amounts_cents: list[int], n: int) -> float:\n"
+        "    count = 12\n"
+        "    print([count for count in amounts_cents])\n"
+        "    return count / n\n",
         # Assigning cents to an element marks the container, not the index.
         "def f(rows: list[int], a_cents: int, i: int, n: int) -> float:\n"
         "    rows[i] = a_cents\n"
