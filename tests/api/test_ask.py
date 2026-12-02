@@ -6,6 +6,7 @@ Every test uses a scripted fake client; nothing here reaches the network.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -197,6 +198,25 @@ MAXIMUM = "[SNAP.MAX_ALLOTMENT | REG-273.10-e-4-ii]"
         (f"The allotment is -$673.00 {NET_30}.", "-$673.00"),
         (f"The deduction is seven hundred six dollars {SHELTER}.", "not in dollars and cents"),
         (f"The deduction is \u20ac706.00 {SHELTER}.", "not in dollars and cents"),
+        # Amounts written without a "$" are amounts all the same.
+        (f"The shelter deduction is 760.00 a month {SHELTER}.", "760.00"),
+        (f"The shelter deduction is 760.00/month {SHELTER}.", "760.00"),
+        (f"The shelter deduction is USD 760 {SHELTER}.", "USD 760"),
+        (f"The shelter deduction is US$760.00 {SHELTER}.", "US$760.00"),
+        (f"The shelter deduction is 760 {SHELTER}.", "760"),
+        (f"The shelter deduction is 1,283.00 {NET_30}.", "1,283.00"),
+        (f"The maximum is 808.00 a month.\nSee {SHELTER}.", "has no citation"),
+        (f"The deduction is $706k {SHELTER}.", "not a dollars-and-cents amount"),
+        (f"The deduction is 70600 cents {SHELTER}.", "not a dollars-and-cents amount"),
+        (f"The deduction is fourteen dollars {SHELTER}.", "not in dollars and cents"),
+        (f"The allotment is six hundred seventy-three a month {NET_30}.", "not in dollars"),
+        (f"The deduction is 706\u00a2 {SHELTER}.", "not in dollars and cents"),
+        (f"The deduction is INR 706 {SHELTER}.", "not in dollars and cents"),
+        (f"The allotment is A$673.00 {NET_30}.", "not in dollars and cents"),
+        (f"The allotment is C$ 673.00 {NET_30}.", "not in dollars and cents"),
+        (f"The allotment is NZD 673.00 {NET_30}.", "not in dollars and cents"),
+        (f"The allotment is 673.00 SGD {NET_30}.", "not in dollars and cents"),
+        (f"The allotment is 673 Canadian dollars {NET_30}.", "not in dollars and cents"),
         ("", "empty"),
     ],
 )  # fmt: skip
@@ -220,6 +240,24 @@ def test_amounts_of_the_cited_lines_and_their_notes_are_allowed() -> None:
     )
     client = FakeClient(_message(_tool()), _message(_text(answer)))
     assert ask("Why?", HOUSEHOLD, OPTIONS, client).status == "answered"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        f"The shelter deduction is 706 dollars {SHELTER}.",
+        f"The shelter deduction is USD 706.00 {SHELTER}.",
+        f"The shelter deduction is 706.00 a month {SHELTER}.",
+        # Figures that are not money: percentages, regulations, years, sizes, ages, dates.
+        f"For 3 people in FY2027, 7 CFR 273.9(d)(6)(ii) and section 273.9 count costs above "
+        f"50% of income, for a household of 3 with members aged 60 or older, from "
+        f"October 1, 2026: $706.00 {SHELTER}.",
+    ],
+)
+def test_amounts_without_a_dollar_sign_are_checked_and_pass_when_cited(answer: str) -> None:
+    client = FakeClient(_message(_tool()), _message(_text(answer)))
+    out = ask("Why?", HOUSEHOLD, OPTIONS, client)
+    assert out.status == "answered", out.answer
 
 
 # (d) the tool fails: decline ----------------------------------------------------------------
@@ -391,6 +429,59 @@ def test_a_question_without_a_household_is_declined_without_the_model(
     assert response.status_code == 200
     assert response.json()["reason"] == "no_household"
     assert all(not client.requests for client in fake)
+
+
+@pytest.mark.usefixtures("fake")
+def test_on_lambda_without_an_instance_cap_it_fails_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AWS_LAMBDA_FUNCTION_NAME", "recount")
+    monkeypatch.delenv(ask_route.INSTANCES_ENV, raising=False)
+    response = http.post("/api/ask", json=BODY)
+    assert response.status_code == 503
+    assert response.json()["status"] == "not_configured"
+    assert ask_route.INSTANCES_ENV in response.json()["message"]
+
+
+@pytest.mark.parametrize("value", ["0", "31", "five", "-1", "2.5", "\u00b2"])
+def test_an_invalid_instance_cap_fails_closed(
+    fake: list[FakeClient], monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv(ask_route.INSTANCES_ENV, value)
+    assert http.post("/api/ask", json=BODY).status_code == 503
+    assert all(not client.requests for client in fake)  # the model is never called
+
+
+def test_each_environment_takes_its_share_of_the_limits(
+    fake: list[FakeClient], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AWS_LAMBDA_FUNCTION_NAME", "recount")
+    monkeypatch.setenv(ask_route.INSTANCES_ENV, "5")
+    caller = {"X-Forwarded-For": "198.51.100.7"}
+    assert [http.post("/api/ask", json=BODY, headers=caller).status_code for _ in range(2)] == [
+        200,
+        429,
+    ]
+    codes = [
+        http.post("/api/ask", json=BODY, headers={"X-Forwarded-For": f"192.0.2.{n}"}).status_code
+        for n in range(6)
+    ]
+    assert codes == [200] * 5 + [429]  # 30 a minute across 5 environments: 6 in each
+
+
+@pytest.mark.parametrize("instances", range(1, ask_route.ASKS_PER_MINUTE + 1))
+def test_the_shares_never_add_up_to_more_than_the_ceiling(instances: int) -> None:
+    total, per_caller = ask_route.process_limits(instances)
+    assert total >= 1 and instances * total <= ask_route.ASKS_PER_MINUTE
+    assert per_caller >= 1
+    if instances <= ask_route.ASKS_PER_CALLER_PER_MINUTE:
+        assert instances * per_caller <= ask_route.ASKS_PER_CALLER_PER_MINUTE
+
+
+def test_the_infra_script_sets_the_variable_the_route_reads() -> None:
+    script = (Path(__file__).resolve().parents[2] / "infra" / "ask-limits.sh").read_text()
+    assert ask_route.INSTANCES_ENV in script
+    assert "put-function-concurrency" in script
 
 
 def test_rejected_callers_are_not_tracked() -> None:

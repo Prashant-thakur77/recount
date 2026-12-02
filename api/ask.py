@@ -10,8 +10,10 @@ After the model answers, the answer is checked in code before anyone sees it:
   the request (the tool takes no input, so the model never supplies a number);
 - every line id (SNAP.*, ROUND.*) and registry excerpt id (REG-*) in the answer must appear in
   this conversation's tool results, and each [line | excerpt] citation must be a real pair;
-- every dollar amount in a paragraph must be an amount of a line cited in that same paragraph
-  (its own amount, an amount in its note, or the allotment for a benefit line);
+- every amount in a paragraph, written with a "$" or not, must be an amount of a line cited in
+  that same paragraph (its own amount, an amount in its note, or the allotment for a benefit
+  line); every figure counts as an amount except percentages, regulation references, years and
+  dates, household sizes and ages;
 - the answer must not speak of eligibility or suggest lowering a benefit.
 
 Anything else is replaced by a decline that says why. Nothing is stored.
@@ -79,7 +81,8 @@ Rules:
 not run or it returned an error, say that you can't answer without running the calculator.
 2. Never do arithmetic. Do not add, subtract, multiply, divide, estimate or round any amount. \
 State a dollar amount only exactly as the tool output shows it, in figures with dollars and \
-cents (for example $706.00). Never state a difference or total that the tool output does not show.
+cents (for example $706.00). Never state a difference or total that the tool output does not show. \
+Write no other figures except percentages, years, ages and household sizes (as "3 people").
 3. Cite every statement that rests on the calculation with the line id and the excerpt id from \
 the tool output, in exactly this form: [SNAP.SHELTER_DED | REG-273.9-d-6-ii]. Every paragraph \
 that states an amount needs at least one citation. Use only ids that appear in the tool output.
@@ -97,19 +100,70 @@ EXCERPT_ID = re.compile(r"\bREG-[A-Za-z0-9.\-]*[A-Za-z0-9]")
 CITATION = re.compile(
     r"\[\s*((?:SNAP|ROUND)\.[A-Z0-9_]+)\s*\|\s*(REG-[A-Za-z0-9.\-]*[A-Za-z0-9])\s*\]"
 )
-_NUMBER = r"(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?!\d|,\d)"
-# "$706.00", "$ 706" and "706 dollars" / "706 USD" are all amounts the check must see.
-# A minus sign (or the typographic one) before an amount is kept, so "-$673.00" is not $673.00.
-AMOUNTS = (
-    re.compile(r"([-\u2212]?)\$\s?" + _NUMBER),
-    re.compile(r"([-\u2212]?)\b" + _NUMBER + r"\s*(?:dollars?|USD|usd|bucks)\b"),
+# Every figure in an answer is read as a dollar amount, with or without a "$" ("$212.00",
+# "212 dollars", "USD 212", "212.00" and a bare "212" alike), and must be an amount of a line
+# cited beside it. The only figures exempt are the few an explanation needs that are not money,
+# masked first: line and excerpt ids, percentages, regulation references, years and dates,
+# household sizes and ages. Anything else that looks like a number is checked, so an amount in a
+# form this list does not foresee is declined rather than let through.
+_MONTH = (
+    r"(?:January|February|March|April|May|June|July|August|September|October|November|December)"
 )
-# Amounts the check cannot compare are never let through: other currencies and spelled-out sums.
-UNCHECKABLE_AMOUNT = re.compile(
-    r"[\u20ac\u00a3\u00a5]|\b(?:EUR|GBP)\b|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|"
-    r"eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|"
-    r"thousand)\b[\w\s-]{0,40}\b(?:dollars?|cents?|bucks)\b",
+_YEAR = r"(?:19|20)\d{2}"
+_CURRENCY_WORD = r"(?:dollars?|USD|bucks|cents?)"
+_IDS = re.compile("|".join((CITATION.pattern, LINE_ID.pattern, EXCERPT_ID.pattern)))
+_SECTION = r"\d+(?:\.\d+)*(?:\([0-9A-Za-z]+\))*"
+NOT_MONEY = re.compile(
+    "|".join(
+        (
+            r"\b\d+(?:\.\d+)?\s*(?:%|percent\b|per\s*cent\b)",
+            rf"\b\d+\s*(?:CFR|C\.F\.R\.|U\.?S\.?C\.?)\s*(?:\u00a7+\s*)?{_SECTION}",
+            rf"\u00a7+\s*{_SECTION}",
+            rf"\b(?:sections?|parts?|paragraphs?)\s+{_SECTION}",
+            rf"\b(?:FY|fiscal\s+year)\s*{_YEAR}\b",
+            rf"\b{_MONTH}\s+\d{{1,2}}(?:st|nd|rd|th)?(?:,?\s+{_YEAR})?\b",
+            rf"\b\d{{1,2}}(?:st|nd|rd|th)?\s+{_MONTH}(?:,?\s+{_YEAR})?\b",
+            rf"\b(?:in|of|since|until|before|after|{_MONTH})\s+{_YEAR}\b(?!\s*{_CURRENCY_WORD})",
+            r"\b\d+\s*-?\s*(?:person|people|persons|members?|adults?|child(?:ren)?|kids?)\b",
+            rf"\b(?:household|unit|family)\s+(?:size\s+)?(?:of\s+)?\d+\b"
+            rf"(?![.,]\d|\s*{_CURRENCY_WORD})",
+            r"\bsize\s+(?:of\s+)?\d+\b(?![.,]\d)",
+            r"\b(?:age|aged)\s+\d+\b",
+            r"\b\d+\s+(?:or|and)\s+(?:older|over)\b",
+            r"\b\d+(?:st|nd|rd|th)\b",
+        )
+    ),
     re.IGNORECASE,
+)
+# A figure, with an optional sign and currency marker before it and a currency word after it.
+# A minus sign (or the typographic one) before an amount is kept, so "-$673.00" is not $673.00.
+# A scale word after it ("$212k", "212 thousand") or a unit of cents makes it not dollars and
+# cents, and so a decline.
+AMOUNT = re.compile(
+    r"(?<![\w.,])([-\u2212]?)(?:(?:US\s?)?\$\s?|USD\s?)?"
+    r"(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?!\d|,\d)"
+    r"(\s*(?:k|m|bn|thousand|million|billion|cents?)\b)?"
+    r"(?:\s*(?:dollars?|USD|bucks)\b)?",
+    re.IGNORECASE,
+)
+# Amounts the check cannot compare are never let through: other currencies (any currency sign
+# but "$"; a "$" with letters before it other than "US", as in "A$" or "C$"; a three-letter
+# code other than USD beside a figure; another country's dollars) and sums spelled out in words.
+UNCHECKABLE_AMOUNT = re.compile(
+    r"[\u00a2\u00a3\u00a5\u20a0-\u20cf]|\b(?!US\$)[A-Za-z]{1,3}\$|"
+    r"\b(?:EUR|GBP|CAD|AUD|NZD|HKD|SGD|INR|JPY|MXN)\b|"
+    r"\b(?:Australian|Canadian|Hong\s+Kong|Singapore|New\s+Zealand|Mexican|Jamaican|Liberian)"
+    r"\s+dollars?\b|"
+    r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|"
+    r"fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|"
+    r"eighty|ninety|hundred|thousand|million)\b[\w\s,-]{0,40}"
+    r"\b(?:dollars?|cents?|bucks|USD|(?:a|per|each)\s+month|monthly)\b",
+    re.IGNORECASE,
+)
+# A currency code other than USD written beside a figure ("NZD 673", "673.00 SGD"). Case-sensitive,
+# and matched with line and excerpt ids masked, so "For 3" and "NET_30PCT" are not codes.
+FOREIGN_CODE = re.compile(
+    r"\b(?!USD\b|CFR\b|USC\b)[A-Z]{3}\s?[-\u2212]?\$?\d|\d\s?(?!USD\b|CFR\b|USC\b)[A-Z]{3}\b"
 )
 NOTE_NUMBER = re.compile(r"\b\d+\b(?!%)")
 # Any talk of eligibility reads as a determination; the model is told not to use these words.
@@ -304,7 +358,7 @@ def verify(text: str, seen: _Seen, tool_calls: int) -> AskResponse:
     for excerpt_id in EXCERPT_ID.findall(text):
         if excerpt_id not in seen.excerpts:
             return unverified(f"{excerpt_id} is not in the calculator's output")
-    if UNCHECKABLE_AMOUNT.search(text):
+    if UNCHECKABLE_AMOUNT.search(text) or FOREIGN_CODE.search(_IDS.sub(" ", text)):
         return unverified("it states an amount that is not in dollars and cents figures")
     for paragraph in text.splitlines():
         cited: set[int] = set()
@@ -342,19 +396,22 @@ def verify(text: str, seen: _Seen, tool_calls: int) -> AskResponse:
 
 
 def _amounts(paragraph: str) -> list[tuple[str, int | None]]:
-    """Every amount stated in a paragraph, in cents; None when it is not dollars and cents."""
-    found: dict[int, tuple[str, int | None]] = {}
-    for pattern in AMOUNTS:
-        for match in pattern.finditer(paragraph):
-            decimals = match.group(3) or ""
-            cents = None
-            if len(decimals) <= 2:
-                whole = int(match.group(2).replace(",", ""))
-                cents = whole * 100 + int(decimals.ljust(2, "0"))
-                if match.group(1):
-                    cents = -cents
-            found.setdefault(match.start(2), (match.group(0).strip(), cents))
-    return [found[start] for start in sorted(found)]
+    """Every amount stated in a paragraph, in cents; None when it is not dollars and cents.
+
+    Every figure counts as an amount except those `NOT_MONEY` exempts (see above).
+    """
+    masked = _IDS.sub(lambda m: " " * len(m.group(0)), paragraph)
+    masked = NOT_MONEY.sub(lambda m: " " * len(m.group(0)), masked)
+    found: list[tuple[str, int | None]] = []
+    for match in AMOUNT.finditer(masked):
+        sign, whole, decimals, scale = match.groups()
+        cents: int | None = None
+        if len(decimals or "") <= 2 and not scale:
+            cents = int(whole.replace(",", "")) * 100 + int((decimals or "").ljust(2, "0"))
+            if sign:
+                cents = -cents
+        found.append((match.group(0).strip(), cents))
+    return found
 
 
 def ask(
