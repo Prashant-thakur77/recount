@@ -4,7 +4,7 @@ SHELL := /bin/bash
 UV ?= uv
 PY := $(UV) run --frozen
 
-.PHONY: help setup lint test verify compare registry regs-fetch params eval qc-download serve ledger-verify controls
+.PHONY: help setup lint test verify compare web e2e registry regs-fetch params eval qc-download serve ledger-verify controls
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
@@ -12,6 +12,7 @@ help: ## List targets
 setup: ## Install Python and the Node reference engine
 	$(UV) sync --frozen
 	cd reference && npm ci
+	cd web && npm ci
 
 lint: ## Ruff and mypy
 	$(PY) ruff check .
@@ -49,7 +50,13 @@ eval: ## Regenerate evals/results/*.json
 qc-download: ## Download the USDA QC FY2024 file and check its checksum
 	@echo "make qc-download: not implemented yet (T-010)" >&2; exit 2
 
-serve: ## Run the API (and the built UI, if web/dist exists) on http://127.0.0.1:8000
+web: ## Type-check and build the web UI into web/dist
+	cd web && npm run build
+
+e2e: web ## Browser tests: the real API serving the built UI (needs: npx playwright install chromium)
+	cd web && npx playwright test
+
+serve: web ## Build the UI, then run the API serving it on http://127.0.0.1:8000
 	$(PY) uvicorn api.main:app --reload
 
 ledger-verify: ## Re-hash the remedy ledger chain
