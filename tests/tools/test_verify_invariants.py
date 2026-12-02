@@ -101,6 +101,41 @@ def _tree(tmp_path: Path, files: dict[str, str | bytes]) -> Path:
             "    return owed / n\n",
             "division",
         ),
+        (
+            "lookback/x.py",
+            "def f(amounts_cents: list[int], n: int) -> float:\n"
+            "    return sum(c / n for c in amounts_cents)\n",
+            "division",
+        ),
+        (
+            "api/x.py",
+            "def f(amounts_cents: list[int], n: int) -> list[float]:\n"
+            "    return [c / n for c in amounts_cents]\n",
+            "division",
+        ),
+        (
+            "lookback/x.py",
+            "def f(amounts_cents: list[int], n: int) -> None:\n"
+            "    for c in amounts_cents:\n"
+            "        print(c / n)\n",
+            "division",
+        ),
+        (
+            "lookback/x.py",
+            "def f(account_cents: Account, n: int) -> float:\n"
+            "    with account_cents as c:\n"
+            "        return c / n\n",
+            "division",
+        ),
+        (
+            "lookback/x.py",
+            "class Ledger:\n"
+            "    def __init__(self, amount_cents: int) -> None:\n"
+            "        self.balance = amount_cents\n"
+            "    def share(self, n: int) -> float:\n"
+            "        return self.balance / n\n",
+            "division",
+        ),
     ],
 )
 def test_float_money_is_reported(tmp_path: Path, where: str, code: str, what: str) -> None:
@@ -140,6 +175,16 @@ def test_integer_money_and_path_joins_pass(tmp_path: Path) -> None:
         "    return len(units)\n"
         "def share(units: list[dict[str, int]], n: int) -> float:\n"
         "    return outer(units) / n\n",
+        # Only the element of a returned tuple that holds cents is money.
+        "def totals(units: list[dict[str, int]]) -> tuple[int, int]:\n"
+        "    return len(units), sum(u['remedy_cents'] for u in units)\n"
+        "def per_batch(units: list[dict[str, int]], n: int) -> float:\n"
+        "    months, owed = totals(units)\n"
+        "    return months / n + totals(units)[0] / n + owed // n\n",
+        # Assigning cents to an element marks the container, not the index.
+        "def f(rows: list[int], a_cents: int, i: int, n: int) -> float:\n"
+        "    rows[i] = a_cents\n"
+        "    return i / n\n",
     ],
 )
 def test_division_of_values_that_hold_no_cents_passes(tmp_path: Path, code: str) -> None:
