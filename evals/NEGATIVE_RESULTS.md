@@ -41,6 +41,8 @@ From `evals/results/e2.json` (`make e2`, oracle `policyengine-us` 2.157.1, Janua
 - 224 rows differ by $1 because the engine rounds each step to whole dollars and the oracle rounds once; 4 more by $1 because the oracle rounds sub-cent net income to the cent first.
 - 2,405 corpus households are INCONCLUSIVE in the engine and are not compared at all.
 
+The homeless under-payment above, reported as a candidate ticket, was fixed by T-013 (PR #60 engine, PR #63 reference). `evals/results/e2.json` records the run before that fix, and E2's engine model now includes the option.
+
 ## E3: what the mutation eval does not show
 
 From `evals/results/e3.json` (run `e3-r1`, `make e3`). Targets were declared in `evals/TARGETS.md` before the run.
