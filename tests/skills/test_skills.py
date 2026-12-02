@@ -213,3 +213,13 @@ def test_the_optional_size_6_note_may_be_absent(tmp_path: Path) -> None:
     del data["standard_deduction"]["applies_from_size_6"]
     (tmp_path / "fy2024.json").write_text(json.dumps(data), "utf-8")
     assert "The last size listed applies to every larger unit" in fy_tables.render(tmp_path)
+
+
+def test_a_year_file_whose_contents_name_another_year_is_refused(tmp_path: Path) -> None:
+    params = ROOT / "engine" / "params"
+    for name in ("fy2027.json", "fy2024.json", "regulatory.json"):
+        (tmp_path / name).write_text((params / name).read_text(encoding="utf-8"), "utf-8")
+    # a new year copied from the last one, its fiscal_year left unchanged
+    (tmp_path / "fy2028.json").write_text((params / "fy2027.json").read_text("utf-8"), "utf-8")
+    with pytest.raises(ValueError, match=r"fy2028\.json"):
+        fy_tables.render(tmp_path)

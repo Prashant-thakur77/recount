@@ -225,7 +225,11 @@ def render(params_dir: Path = PARAMS) -> str:
         "",
     ]
     for year in fiscal_years(params_dir):
-        lines += _year(_load(params_dir / f"fy{year}.json"))
+        data = _load(params_dir / f"fy{year}.json")
+        # the engine refuses a file whose fiscal_year differs from its name; so does this page
+        if data.get("fiscal_year") != year:
+            raise ValueError(f"fy{year}.json says fiscal_year {data.get('fiscal_year')!r}")
+        lines += _year(data)
     lines += _regulatory(_load(params_dir / "regulatory.json"))
     return "\n".join(lines).rstrip("\n") + "\n"
 
@@ -235,7 +239,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check", action="store_true", help="fail if the file is out of date")
     parser.add_argument("--out", type=Path, default=OUT)
     args = parser.parse_args(argv)
-    text = render()
+    try:
+        text = render()
+    except ValueError as error:
+        print(f"cannot generate the tables: {error}")
+        return 1
     if args.check:
         current = args.out.read_text(encoding="utf-8") if args.out.is_file() else ""
         if current != text:

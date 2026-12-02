@@ -17,6 +17,10 @@ Any change touching `engine/`, `reference/` or `engine/params/`. Run it on the f
 - **Fiscal year(s)** the change touches (`--fiscal-year 2027`). Any changed `engine/params/fy<YEAR>.json` is added automatically. Recorded as `fiscal_years_changed` (`null` when neither is known).
 - **Base**: the branch the pull request targets (`--base origin/main`, or `TICKET=T-034 BASE=<ref> make golden`). The changed files, untracked new files included, are listed against it, and those under a guarded path (`engine/`, `reference/`, `lookback/`, `api/auth/`, `.github/workflows/`, `evals/answer_keys/`) are listed as `guarded_files`. Without a base they are recorded as `null` (unknown); a base that cannot be resolved, or that is not a plain git ref, fails the check.
 
+A change that touches both `engine/` and `reference/` against that base is a stop-and-ask (AGENTS.md rule 4: the two engines never change in the same pull request). Give the pull request's own target as the base, not an older branch further down the stack.
+
+Pass `--fiscal-year` for every year whose results the change can move. Engine code (not a parameter file) moves every year it calculates: name them all, and run the `qc-fidelity` skill for FY2024.
+
 What each fiscal year gets: every `engine/params/fy*.json` is schema-validated (`fiscal_years_with_parameters`), but only the years some golden household or corpus record calculates (`fiscal_years_calculated`; today FY2027 only) are covered by the golden and engine-vs-reference steps. A changed year that nothing calculates is a stop-and-ask: add sourced golden cases, and run the `qc-fidelity` skill for FY2024.
 
 ## Run it
