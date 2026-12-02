@@ -120,6 +120,39 @@ def test_integer_money_and_path_joins_pass(tmp_path: Path) -> None:
     assert check_no_float_money(root) == []
 
 
+@pytest.mark.parametrize(
+    "code",
+    [
+        # Arithmetic with a number does not make a name money.
+        "def f(rows: list[int], batches: int) -> float:\n"
+        "    count = len(rows) + 1\n"
+        "    return count / batches\n",
+        # Money in one function does not make the same name money in another.
+        "def g(a_cents: int) -> int:\n"
+        "    value = a_cents * 2\n"
+        "    return value // 3\n"
+        "def h(value: int, n: int) -> float:\n"
+        "    return value / n\n",
+        # A nested helper that returns cents does not make the outer function money.
+        "def outer(units: list[dict[str, int]]) -> int:\n"
+        "    def inner() -> int:\n"
+        "        return sum(u['remedy_cents'] for u in units)\n"
+        "    return len(units)\n"
+        "def share(units: list[dict[str, int]], n: int) -> float:\n"
+        "    return outer(units) / n\n",
+    ],
+)
+def test_division_of_values_that_hold_no_cents_passes(tmp_path: Path, code: str) -> None:
+    root = _tree(tmp_path, {"lookback/x.py": code})
+    assert check_no_float_money(root) == []
+
+
+def test_money_in_a_default_argument_is_reported(tmp_path: Path) -> None:
+    code = "def f(total_cents: int, share: float = TOTAL_CENTS / N) -> None: ...\n"
+    root = _tree(tmp_path, {"api/x.py": code})
+    assert len(check_no_float_money(root)) == 1
+
+
 def test_there_is_no_exemption_marker(tmp_path: Path) -> None:
     root = _tree(tmp_path, {"lookback/x.py": "P = 0.6  # not money: a probability\n"})
     assert len(check_no_float_money(root)) == 1
