@@ -83,3 +83,44 @@ test("Who else: every month is shown, gaps and differing amounts included", asyn
   await expect(row).toContainText("Jun 2024: $3.00");
   await expect(row).toContainText("Oct 2023: $1.00");
 });
+
+test("Who else: a household page from another version of the run is not certified", async ({ page }) => {
+  await page.route("**/api/lookbacks/A-001/households*", (route) =>
+    route.fulfill({
+      json: {
+        total: 1,
+        offset: 0,
+        limit: 50,
+        checks: { remedies_csv_sha256: true, totals_equal_summary: true },
+        error: null,
+        run: "f".repeat(64), // a run replaced between the two requests
+        items: [{ unit_id: "U-NEW", appellant: false, months: [], remedy_cents: 0 }],
+      },
+    }),
+  );
+  await page.goto("/#/who-else");
+  await expect(page.locator('[data-unit="U-NEW"]')).toBeVisible();
+  const integrity = page.getByTestId("integrity");
+  await expect(integrity).toHaveAttribute("role", "alert");
+  await expect(integrity).toContainText("different versions of the run");
+  await expect(integrity).not.toContainText("Checked on load");
+});
+
+test("Caseworker queue: a disagreement without engine outcomes is an error, not a crash", async ({ page }) => {
+  await page.route("**/api/lookbacks/A-001/queue", (route) =>
+    route.fulfill({
+      json: {
+        overpaid: [],
+        inconclusive: [],
+        disagreements: [{ record: "U7/2024-02", issued_cents: 100 }],
+        action: "No action is available here.",
+        error: null,
+      },
+    }),
+  );
+  await page.goto("/#/caseworker");
+  const queue = page.getByTestId("queue");
+  await expect(queue.getByRole("heading", { name: "Caseworker queue" })).toBeVisible();
+  await expect(queue.getByRole("row", { name: /U7\/2024-02/ })).toContainText("missing");
+  await expect(page.getByTestId("queue-error")).toContainText("missing an engine outcome");
+});
