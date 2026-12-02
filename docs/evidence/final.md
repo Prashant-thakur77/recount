@@ -34,7 +34,7 @@ What it doesn't do: it isn't an eligibility determination system or legal advice
 
 ## Before posting, you need to:
 
-1. Merge the stacks to `main` in order (PR #3 first, as a merge commit), after resolving or listing each PR's open Qodo findings, and add `benefit-delta` and `repro-first` as required checks on `main`.
+1. Merge the stacks to `main` as merge commits: each pull request into its own base, from the top of each stack down, then PR #3 into `main` (one CI run on the whole tree, which `main`'s protection requires). The side stacks were chained so these merges have no conflicts. #68 stays open (needs-human). Then add `benefit-delta` and `repro-first` as required checks on `main`.
 2. After #60 and #63 are merged: record the merge on the A-022 appeal (`Appeal.move("<your login>", "merged", evidence={"prs": [60, 63], "merged_by": "<your login>"})`), then run `make lookback-proposed APPEAL=A-022 RELEASES="engine-v0.2.0 engine-v0.3.0" FIXED=engine-v0.3.0`, and fill the bracket in the A-022 line.
 3. Optional: have another person follow the README from a clean checkout too; the three runs so far were fresh agent sessions on one machine where uv's Python and Playwright's Chromium were already cached.
 4. Upload `video/out/recount.mp4` (built by `bash video/build.sh`, PR #75) to YouTube with `video/out/DESCRIPTION.md` and `video/out/recount.srt`, and add its link. The README, this post, the Day 15 post and the video state the same numbers (`figures.py --check`).
