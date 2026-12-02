@@ -31,6 +31,10 @@ def test_golden_household(case: dict[str, Any]) -> None:
     expected = case["expected"]
     assert result.status == Status(expected["status"]), result.inconclusive_reasons
     assert result.allotment_cents == expected["allotment_cents"]
+    # 7 CFR 273.9(d)(6)(i): the higher allotment verified actual costs would give, else None.
+    assert result.if_costs_verified_allotment_cents == expected.get(
+        "if_costs_verified_allotment_cents"
+    )
     if "net_income_cents" in expected:
         net = next(line for line in result.lines if line.id == "SNAP.NET_INCOME")
         assert net.amount_cents == expected["net_income_cents"]

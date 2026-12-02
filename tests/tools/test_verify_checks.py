@@ -201,6 +201,9 @@ def test_missing_agents_file_is_reported(tmp_path: Path) -> None:
 def test_cli_exit_code_reflects_violations(tmp_path: Path) -> None:
     clean = tmp_path / "clean"
     shutil.copytree(REPO_ROOT / "regs", clean / "regs")
+    # params-sources needs the parameter files and the source documents they cite.
+    shutil.copytree(REPO_ROOT / "engine" / "params", clean / "engine" / "params")
+    shutil.copytree(REPO_ROOT / "data" / "sources", clean / "data" / "sources")
     clean = _git_repo(clean, {"AGENTS.md": _agents_md()})
     dirty = _git_repo(tmp_path / "dirty", {"AGENTS.md": "nothing here\n"})
     assert main(["--root", str(clean)]) == 0

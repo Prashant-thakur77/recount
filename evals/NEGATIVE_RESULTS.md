@@ -30,6 +30,16 @@ What the engine does not reproduce, from `evals/results/e1.json` (E1, USDA SNAP 
 
 - E1 compares the engine with USDA's *constructed* benefit, which applies USDA's own conventions (whole dollars, rounding the earned deduction down). It does not show either one is what each State actually issued: `RAWBEN` differs from `FSBEN` in many units, and that is the QC error-rate story, not an engine check.
 
+## E3: what the mutation eval does not show
+
+From `evals/results/e3.json` (run `e3-r1`, `make e3`). Targets were declared in `evals/TARGETS.md` before the run.
+
+- **B3 (fiscal-year rollover) was not run: INCOMPLETE.** The mutant needs last year's (FY2023) parameter table with a cited source. The repository has only FY2024 and FY2027 tables, the FY2023 COLA memo could not be downloaded from this environment (USDA and FNS returned HTTP 403), and AGENTS.md rule 3 forbids typing values from memory. B3 has no answer key and no result.
+- **Only 3 of the 7 classes that ran under-pay anyone (B1, B4, B6).** B2, B5, B7 and B8, as SPEC 5.4 words them, only ever raise a benefit, so they produce no remedies by design; their precision and recall are n/a, and E3 only checks that each of their over-paid rows reached the caseworker queue with no action. The remedy side of the lookback is therefore tested on three bug classes, not seven.
+- **Recall of 1.0 is close to guaranteed by the set-up, so it is weak evidence.** The answer key and the lookback use the same two engines as the truth (the TypeScript reference, and the Python engine at `engine-v0.2.0`, identical to the working tree's engine), and the as-of date puts every history month inside the restoration window. The key's code is independent of the lookback's, but its source of truth is not. E3 shows the replay, classification, envelope and ledger lose no row; it does not show that the correct engine is correct (E1 and E2 test that).
+- **72 determinations per class are not scored.** The engine returns INCONCLUSIVE for them (the child support exclusion is not modelled), so neither the key nor the lookback can say whether the mutant harmed those households.
+- **B5 barely touches the caseload:** 106 rows in 11 households, because few QC units take the homeless shelter deduction and report shelter costs.
+
 ## E6: an LLM alone did better than expected
 
 From `evals/results/e6.json` (200 QC FY2024 units, seed 302024; the LLM had no tools and no parameter tables). The expectations were declared in `evals/TARGETS.md` in the commit that added the prompt, before any model call.
