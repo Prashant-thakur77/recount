@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import importlib
+import json
+from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from recount_engine import Household, Options, calculate
+from recount_engine.params import PARAMS_DIR, load
 
 from api.fixtures import golden_cases
 from api.main import app
+from api.routes import health
 
 client = TestClient(app)
 
@@ -20,6 +25,72 @@ def test_health_reports_loaded_data() -> None:
     assert 2027 in body["fiscal_years"]
     assert body["registry_entries"] >= 50
     assert body["engine_version"]
+
+
+def test_health_lists_only_fiscal_years_the_engine_can_use(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A parameter file that is malformed or declares another year is not a usable fiscal year."""
+    good = json.loads((PARAMS_DIR / "fy2027.json").read_text(encoding="utf-8"))
+    (tmp_path / "fy2027.json").write_text(json.dumps(good), encoding="utf-8")
+    (tmp_path / "fy2030.json").write_text(json.dumps(good), encoding="utf-8")  # declares 2027
+    (tmp_path / "fy2031.json").write_text("{", encoding="utf-8")  # not JSON
+    missing_table = {key: value for key, value in good.items() if key != "max_allotment"}
+    missing_table["fiscal_year"] = 2032
+    (tmp_path / "fy2032.json").write_text(json.dumps(missing_table), encoding="utf-8")
+    monkeypatch.setattr(health, "PARAMS_DIR", tmp_path)
+    # recount_engine exports the calculate function under the module's name, so import it by path.
+    calculate_module = importlib.import_module("recount_engine.calculate")
+    monkeypatch.setattr(calculate_module, "load", lambda year: load(year, tmp_path))
+
+    body = client.get("/api/health").json()
+    assert body["fiscal_years"] == [2027]
+    assert body["unusable_fiscal_years"] == [2030, 2031, 2032]
+    assert body["status"] == "degraded"
+
+
+def _value_paths(params: dict[str, Any]) -> list[tuple[str, ...]]:
+    """Every per-area or per-household-type value the engine can read from a parameter file."""
+    paths: list[tuple[str, ...]] = []
+    for kind in ("gross_130_percent", "net_100_percent"):
+        areas = params["income_limits"][kind]["areas"]
+        paths += [("income_limits", kind, "areas", area) for area in areas]
+    paths += [("max_allotment", area) for area in params["max_allotment"]]
+    for table in (
+        "minimum_benefit",
+        "standard_deduction",
+        "excess_shelter_cap",
+        "homeless_shelter_deduction",
+    ):
+        paths += [(table, "areas", area) for area in params[table]["areas"]]
+    paths += [("asset_limits", key) for key in ("general", "elderly_or_disabled_member")]
+    return paths
+
+
+def test_health_finds_a_missing_value_in_any_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each value the engine reads, removed in turn, makes its fiscal year unusable."""
+    good = json.loads((PARAMS_DIR / "fy2027.json").read_text(encoding="utf-8"))
+    (tmp_path / "fy2027.json").write_text(json.dumps(good), encoding="utf-8")
+    broken: dict[int, tuple[str, ...]] = {}
+    for year, path in enumerate(_value_paths(good), start=2040):
+        data = json.loads(json.dumps(good))
+        data["fiscal_year"] = year
+        node = data
+        for key in path[:-1]:
+            node = node[key]
+        del node[path[-1]]
+        (tmp_path / f"fy{year}.json").write_text(json.dumps(data), encoding="utf-8")
+        broken[year] = path
+    monkeypatch.setattr(health, "PARAMS_DIR", tmp_path)
+    calculate_module = importlib.import_module("recount_engine.calculate")
+    monkeypatch.setattr(calculate_module, "load", lambda year: load(year, tmp_path))
+
+    body = client.get("/api/health").json()
+    assert body["fiscal_years"] == [2027]
+    missed = {year: broken[year] for year in broken if year not in body["unusable_fiscal_years"]}
+    assert missed == {}
 
 
 def test_demo_fixture_returns_exact_cents() -> None:
@@ -90,7 +161,11 @@ def _routes(routes: list[Any]) -> list[tuple[str, set[str]]]:
 
 
 def test_no_route_changes_data() -> None:
-    """AGENTS.md rule 6: the only non-GET route is the pure calculation."""
+    """AGENTS.md rule 6: the only non-GET routes are the pure calculation and Ask Recount.
+
+    T-033 added POST /api/ask deliberately: it runs the same calculation, asks an LLM to explain
+    it and returns a checked answer. It stores nothing and changes nothing.
+    """
     routes = _routes(list(app.routes))
     assert ("/api/calc", {"POST"}) in routes
     writes = {
@@ -99,4 +174,34 @@ def test_no_route_changes_data() -> None:
         for method in methods
         if method not in {"GET", "HEAD", "OPTIONS"}
     }
-    assert writes == {("/api/calc", "POST")}
+    assert writes == {("/api/calc", "POST"), ("/api/ask", "POST")}
+
+
+def test_calc_takes_verified_shelter_costs_and_returns_the_unverified_note() -> None:
+    """T-013, 7 CFR 273.9(d)(6)(i): golden G19 and G20 through the API."""
+    household = {
+        "fiscal_year": 2027,
+        "unit_size": 1,
+        "earned_income_cents": 80000,
+        "shelter_costs_cents": 60000,
+        "homeless_shelter_deduction": True,
+        "assets_cents": 0,
+    }
+    unverified = client.post("/api/calc", json={"household": household}).json()
+    assert unverified["allotment_cents"] == 24000
+    assert unverified["if_costs_verified_allotment_cents"] == 29500
+    option = next(x for x in unverified["lines"] if x["id"] == "SNAP.HOMELESS_ACTUAL_COSTS_OPTION")
+    assert option["excerpt_id"] == "REG-273.9-d-6-i"
+    verified = client.post(
+        "/api/calc", json={"household": {**household, "shelter_costs_verified": True}}
+    ).json()
+    assert verified["allotment_cents"] == 29500
+    assert verified["if_costs_verified_allotment_cents"] is None
+    bad = {**household, "shelter_costs_verified": "yes"}
+    assert client.post("/api/calc", json={"household": bad}).status_code == 422
+
+
+def test_fixtures_carry_shelter_cost_verification_only_when_stated() -> None:
+    fixtures = {f["id"]: f for f in client.get("/api/demo/fixtures").json()}
+    assert fixtures["G19-homeless-higher-verified-costs"]["household"]["shelter_costs_verified"]
+    assert "shelter_costs_verified" not in fixtures["G06-homeless-deduction"]["household"]

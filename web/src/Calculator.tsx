@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+import { Ask } from "./Ask";
 import { calculate, fetchFixtures, type Fixture, type Household, type Line, type Options, type Result } from "./api";
 import { centsToInput, formatCents, parseDollars } from "./money";
 
@@ -33,17 +34,24 @@ const MONEY: Array<[MoneyField, string, string]> = [
 ];
 
 interface Form {
+  fiscalYear: number;
   area: string;
   unit_size: string;
   elderly: string;
   money: Record<MoneyField, string>;
   homeless: boolean;
+  costsVerified: boolean;
   categorical: "unknown" | "yes" | "no";
   rounding: Options["net_30pct_rounding"];
   childSupport: "unknown" | "deduction" | "exclusion";
+  program: Household["program"];
+  utilities: Household["utilities"];
+  initialMonth: boolean;
+  incomeRounding: Options["income_rounding"];
 }
 
 const EMPTY: Form = {
+  fiscalYear: 2027,
   area: "contiguous",
   unit_size: "3",
   elderly: "0",
@@ -57,9 +65,14 @@ const EMPTY: Form = {
     assets_cents: "0",
   },
   homeless: false,
+  costsVerified: false,
   categorical: "unknown",
   rounding: "round_30pct_up",
   childSupport: "unknown",
+  program: "regular",
+  utilities: "actual",
+  initialMonth: false,
+  incomeRounding: "whole_dollars",
 };
 
 function fromFixture(f: Fixture): Form {
@@ -71,15 +84,22 @@ function fromFixture(f: Fixture): Form {
   }
   if (h.assets_cents === 0) money.assets_cents = "0";
   if (h.assets_cents === undefined || h.assets_cents === null) money.assets_cents = "";
+  // Every fact the fixture carries comes through, so it is calculated as the household it is.
   return {
+    fiscalYear: h.fiscal_year,
     area: h.area ?? "contiguous",
     unit_size: String(h.unit_size),
     elderly: String(h.elderly_or_disabled_members ?? 0),
     money,
     homeless: h.homeless_shelter_deduction ?? false,
+    costsVerified: h.shelter_costs_verified ?? false,
     categorical: h.categorically_eligible === true ? "yes" : h.categorically_eligible === false ? "no" : "unknown",
     rounding: f.options.net_30pct_rounding ?? "round_30pct_up",
     childSupport: f.options.child_support ?? "unknown",
+    program: h.program ?? "regular",
+    utilities: h.utilities ?? "actual",
+    initialMonth: h.initial_month ?? false,
+    incomeRounding: f.options.income_rounding ?? "whole_dollars",
   };
 }
 
@@ -102,7 +122,7 @@ function toRequest(form: Form): { household: Household; options: Options } | str
   }
   return {
     household: {
-      fiscal_year: 2027,
+      fiscal_year: form.fiscalYear,
       area: form.area,
       unit_size: size,
       elderly_or_disabled_members: elderly,
@@ -113,10 +133,16 @@ function toRequest(form: Form): { household: Household; options: Options } | str
       medical_expenses_cents: cents.medical_expenses_cents ?? 0,
       shelter_costs_cents: cents.shelter_costs_cents ?? 0,
       homeless_shelter_deduction: form.homeless,
+      // Only a homeless household has the choice (7 CFR 273.9(d)(6)(i)); otherwise unstated.
+      ...(form.homeless ? { shelter_costs_verified: form.costsVerified } : {}),
       assets_cents: cents.assets_cents ?? null,
       categorically_eligible: form.categorical === "unknown" ? null : form.categorical === "yes",
+      program: form.program,
+      utilities: form.utilities,
+      initial_month: form.initialMonth,
     },
     options: {
+      income_rounding: form.incomeRounding,
       net_30pct_rounding: form.rounding,
       child_support: form.childSupport === "unknown" ? null : form.childSupport,
     },
@@ -144,14 +170,20 @@ export function Calculator() {
   const [form, setForm] = useState<Form>(EMPTY);
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Kept apart from `error`, which belongs to the inputs: editing a household must not hide that
+  // the demo households failed to load.
+  const [fixturesError, setFixturesError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const latest = useRef(0);
 
-  useEffect(() => {
+  function loadFixtures() {
+    setFixturesError(null);
     fetchFixtures()
       .then(setFixtures)
-      .catch((e: Error) => setError(`Could not load demo households: ${e.message}`));
-  }, []);
+      .catch((e: Error) => setFixturesError(`Could not load demo households: ${e.message}`));
+  }
+
+  useEffect(loadFixtures, []);
 
   async function run(next: Form) {
     // Each run gets a number; only the newest one may show its outcome, so a slow earlier
@@ -193,14 +225,25 @@ export function Calculator() {
     void run(form);
   }
 
-  const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
+  const set = <K extends keyof Form>(key: K, value: Form[K]) => {
+    // A result belongs to the inputs it was worked out from. Any edit retires the run in flight
+    // (its ticket is no longer the newest) and clears the answer and message on screen.
+    latest.current += 1;
+    setBusy(false);
+    setResult(null);
+    setError(null);
+    setForm((f) => ({ ...f, [key]: value }));
+  };
   const id = (name: string) => `${uid}-${name}`;
 
   return (
     <div className="calculator">
       <section className="panel form-panel" aria-labelledby={id("form-title")}>
         <h1 id={id("form-title")}>Calculate a SNAP allotment</h1>
-        <p className="lede">Fiscal year 2027 (1 October 2026 to 30 September 2027). Amounts are per month.</p>
+        <p className="lede">
+          Fiscal year {form.fiscalYear} (1 October {form.fiscalYear - 1} to 30 September {form.fiscalYear}). Amounts are
+          per month.
+        </p>
 
         <Field id={id("fixture")} label="Start from a demo household" hint="Constructed examples with worked answers.">
           <select
@@ -217,6 +260,14 @@ export function Calculator() {
             ))}
           </select>
         </Field>
+        {fixturesError ? (
+          <div className="error" role="alert">
+            <p>{fixturesError}</p>
+            <button type="button" onClick={loadFixtures}>
+              Load demo households again
+            </button>
+          </div>
+        ) : null}
 
         <form onSubmit={submit} noValidate>
           <fieldset>
@@ -275,6 +326,24 @@ export function Calculator() {
               />
               <label htmlFor={id("homeless")}>Homeless household taking the homeless shelter deduction</label>
             </div>
+            {form.homeless ? (
+              <>
+                <div className="check">
+                  <input
+                    type="checkbox"
+                    id={id("verified")}
+                    checked={form.costsVerified}
+                    aria-describedby={`${id("verified")}-hint`}
+                    onChange={(e) => set("costsVerified", e.target.checked)}
+                  />
+                  <label htmlFor={id("verified")}>Shelter costs are verified</label>
+                </div>
+                <p className="hint" id={`${id("verified")}-hint`}>
+                  A homeless household may claim its actual shelter costs instead of the homeless shelter deduction if
+                  they are higher and verified (7 CFR 273.9(d)(6)(i)).
+                </p>
+              </>
+            ) : null}
           </fieldset>
 
           <fieldset>
@@ -312,6 +381,46 @@ export function Calculator() {
                   <option value="round_allotment_down">Round the allotment down ((A)(2))</option>
                 </select>
               </Field>
+              <Field id={id("income-round")} label="Rounding of income">
+                <select
+                  id={id("income-round")}
+                  value={form.incomeRounding}
+                  onChange={(e) => set("incomeRounding", e.target.value as Options["income_rounding"])}
+                >
+                  <option value="whole_dollars">Whole dollars (273.10(e)(1)(ii)(A))</option>
+                  <option value="state_tanf_procedure">The State's TANF procedure ((B))</option>
+                </select>
+              </Field>
+              <Field id={id("program")} label="Program">
+                <select
+                  id={id("program")}
+                  value={form.program}
+                  onChange={(e) => set("program", e.target.value as Household["program"])}
+                >
+                  <option value="regular">Regular SNAP</option>
+                  <option value="mfip">Minnesota Family Investment Program</option>
+                  <option value="ssi_cap">SSI Combined Application Project</option>
+                </select>
+              </Field>
+              <Field id={id("utilities")} label="Utility costs">
+                <select
+                  id={id("utilities")}
+                  value={form.utilities}
+                  onChange={(e) => set("utilities", e.target.value as Household["utilities"])}
+                >
+                  <option value="actual">Actual costs, included in shelter costs</option>
+                  <option value="state_sua">The State standard utility allowance</option>
+                </select>
+              </Field>
+            </div>
+            <div className="check">
+              <input
+                type="checkbox"
+                id={id("initial")}
+                checked={form.initialMonth}
+                onChange={(e) => set("initialMonth", e.target.checked)}
+              />
+              <label htmlFor={id("initial")}>This is the household's initial month (benefits are prorated)</label>
             </div>
           </fieldset>
 
@@ -330,6 +439,8 @@ export function Calculator() {
         ) : null}
         {result ? <ResultView result={result} /> : <p className="empty">Choose a demo household or enter one, then Calculate.</p>}
       </section>
+
+      <Ask request={toRequest(form)} />
     </div>
   );
 }
@@ -352,6 +463,13 @@ function ResultView({ result }: { result: Result }) {
           {result.allotment_cents !== null ? <span className="per"> / month</span> : null}
         </p>
       </div>
+      {result.if_costs_verified_allotment_cents !== null ? (
+        <p className="if-verified" data-testid="if-verified">
+          If the shelter costs are verified, the household can claim them instead of the homeless shelter deduction
+          (7 CFR 273.9(d)(6)(i)): {formatCents(result.if_costs_verified_allotment_cents)} / month. This amount is not
+          paid until the costs are verified.
+        </p>
+      ) : null}
       {reasons.length > 0 ? (
         <ul className="reasons">
           {reasons.map((r) => (

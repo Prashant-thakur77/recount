@@ -1,0 +1,41 @@
+{
+  "mutant": "B7",
+  "title": "Minimum benefit applied to units of 3 or more",
+  "buggy_release": "mutant B7 on engine-v0.2.0",
+  "fixed_release": "engine-v0.2.0",
+  "appeal": null,
+  "determinations": 531372,
+  "window": {
+    "anchor_date": "2024-10-15",
+    "rule": "REG-273.17-b",
+    "months": 12
+  },
+  "outside_window": 0,
+  "classes": {
+    "UNCHANGED": 530667,
+    "OVERPAID": 633,
+    "INCONCLUSIVE": 72
+  },
+  "remedy_rows": 0,
+  "households_with_remedies": 0,
+  "remedy_total_cents": 0,
+  "caseworker_queue_rows": 633,
+  "disagreement_rows": 0,
+  "envelope_refusals": 0,
+  "negative_remedies": 0,
+  "adverse_actions": 0,
+  "remedies_csv_sha256": "9b213831d68a3c4de64e86fbfaa690294bd0b1a18b6d9884f267d05075b49207",
+  "issued_history_rows_sha256": "e977e6d3ad79aba496cc507cb7cf55d503f6465abff0cdfaf4472c7f1c48046f",
+  "review_files_sha256": {
+    "caseworker-queue.json": "39fb4b1f0db6f0db1487537d648e9efee84a38bc5def703de5f3694d6fef27fd",
+    "inconclusive.json": "e76ce8302c4183ac8e9864296b4ecbc75a16d7146c98923cc69b5f33461144e1",
+    "disagreements.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+  },
+  "ledger": {
+    "entries": 1340,
+    "head_hash": "814e7b4d20e209ff9f3b0255e90a6d8ab76bf93d5b97dbed70792e08eac7959f",
+    "sha256": "adcb413eb2ef854e76307ee451f2f59650599d503251bf3316e42fcd73df32a1",
+    "verified": true,
+    "kept_at": "data/lookback/e3/e3-r1/B7/ledger.jsonl"
+  }
+}

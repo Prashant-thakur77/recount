@@ -1,0 +1,76 @@
+{
+  "appeal": "A-022",
+  "timeline": "simulated: FY2024 issuance, lookback as of 2024-10-15",
+  "buggy_release": "engine-v0.2.0",
+  "fixed_release": "engine-v0.3.0",
+  "seed": 20240930,
+  "history_sha256": "683edba2fb6862fe162b565f47b0cb334d1003e0c19126627da2ddf46a1713f7",
+  "issued_history_rows_sha256": "11613e3f09da87eb9d5072009c6dac59c40440187a6a66e192dee388c710ddb3",
+  "determinations": 531380,
+  "qc_determinations": 531372,
+  "appellant_determinations": 8,
+  "units": 44282,
+  "window": [
+    "2023-10",
+    "2023-11",
+    "2023-12",
+    "2024-01",
+    "2024-02",
+    "2024-03",
+    "2024-04",
+    "2024-05",
+    "2024-06",
+    "2024-07",
+    "2024-08",
+    "2024-09",
+    "2024-10"
+  ],
+  "windows": {
+    "appellant": {
+      "anchor_date": "2024-09-03",
+      "rule": "REG-273.17-a-1",
+      "months": 12
+    },
+    "other_households": {
+      "anchor_date": "2024-10-15",
+      "rule": "REG-273.17-b",
+      "months": 12
+    }
+  },
+  "outside_window": 0,
+  "classes": {
+    "UNCHANGED": 531300,
+    "INCONCLUSIVE": 72,
+    "UNDERPAID": 8
+  },
+  "households_underpaid": 1,
+  "remedy_rows": 8,
+  "remedy_total_cents": 48000,
+  "appellant": {
+    "remedy_rows": 8,
+    "remedy_total_cents": 48000
+  },
+  "other_households": {
+    "households_underpaid": 0,
+    "remedy_rows": 0,
+    "remedy_total_cents": 0
+  },
+  "caseworker_queue_rows": 0,
+  "disagreement_rows": 0,
+  "verification_queue_rows": 0,
+  "adverse_actions": 0,
+  "envelope_refusals": 0,
+  "remedies_csv_sha256": "fdff28c6663b150b3c0f8b9f3b6e16fae7e29aead19accb15a45ff96f3841e60",
+  "review_files_sha256": {
+    "caseworker-queue.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "inconclusive.json": "e76ce8302c4183ac8e9864296b4ecbc75a16d7146c98923cc69b5f33461144e1",
+    "disagreements.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "needs-verification.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+  },
+  "stage": "preview",
+  "appeal_state_at_run": "guard",
+  "ledger_head": {
+    "seq": 90,
+    "hash": "71304b24449c62363b01ac5cff0d65bebbf7fde0aafafeaa7053a426a94ceaa4"
+  }
+}

@@ -1,0 +1,35 @@
+A retiree wins a food benefit appeal. The agency had paid $216 a month, not $217.
+The judge orders it to pay back $7. Case closed.
+Recount works a benefit out to the cent, and every line quotes the regulation it applies.
+The rule says round once. The old code rounded twice, and lost a dollar.
+Usually, that's where it ends. The same bug keeps under-paying everyone else, and almost nobody appeals.
+We measured it. Fixing only the 3 people who appealed reached 3 of 13,358 under-paid households.
+And lost benefits can be restored for 12 months at most. Every month of waiting is money gone for good.
+Recount turns a single appeal win into a fix for everyone. It is a software factory, and Qodo checks every step.
+The decision becomes a ticket, with numbered acceptance criteria.
+The factory's agent writes the failing test first, and pushes it alone. CI turns red: a dollar short.
+Then the fix. Qodo reviews it before the pull request exists, and again on the pull request.
+Qodo catches real holes. Here, one merged pull request could unlock remedies while the other half of the fix was still open. Fixed, with a test.
+A second engine, written separately in TypeScript, must agree to the cent. On 10,138 households, it does.
+The agent cannot merge. When it tried to mark the appeal merged, the state machine refused, and wrote the refusal to a hash-chained ledger.
+Only a person merges, and GitHub must confirm who.
+Then the question nobody asks: who else?
+Recount replays over half a million past monthly payments, with the fixed engine and the second engine side by side.
+4,203 other households were under-paid by the same bug. $30,526, proposed back to them, each inside its 12-month window.
+This run is a preview on simulated payment history. Remedies are proposed only after a person merges the fix.
+And it only pays out. Nothing in Recount can lower a benefit, create a debt or close a case. Unclear cases go to a caseworker, untouched.
+Why not just ask a chat model? On 200 real cases it matched USDA 87% of the time, and missed by up to $365.
+Recount matched 96%, and never missed by more than $3.
+Against USDA's own calculations for 44,275 households, Recount matches to the cent 96.37% of the time.
+Its first run missed the target, at 91.72%. That miss is published, and it is how this bug was found.
+And on bugs we planted ourselves, the lookback found every under-paid household: 13,358 of 13,358.
+Under the hood: the factory runner works one ticket at a time, with git, GitHub and Qodo behind a guard that refuses merges.
+Then Qodo reviews, locally and on every pull request. CI checks benefit changes and red before green.
+The lookback runs each tagged engine release on USDA's public quality-control records, and every step lands on the ledger.
+The app is FastAPI and React, on AWS Lambda.
+What makes it different?
+A winning appeal becomes a failing test.
+Two engines agree to the cent.
+The lookback finds everyone, and only ever pays out.
+Every step is on a ledger, checked by Qodo.
+Recount. One win, and everyone is found. Try it live.

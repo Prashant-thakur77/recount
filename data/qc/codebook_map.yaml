@@ -5,6 +5,11 @@
 #
 # A test checks that every name below is a column of the CSV and that its title appears on the
 # cited page. The plan's variable names were hints; these are the codebook's.
+#
+# `roles` is how E1 (evals/e1_qc_fidelity.py) finds its columns: it reads this file and looks up
+# each column by role, so a name changed here changes what E1 reads. A role that is an engine
+# line ID (SNAP.*) is the QC value that line is compared with when a mismatch is diagnosed.
+# Value codes (for example CAT_ELIG 1 to 3) are described in `use` and applied in E1.
 
 source:
   codebook: data/sources/usda/FY-2024-Tech-Doc.pdf
@@ -12,48 +17,48 @@ source:
   data_file: qc_pub_fy2024.csv
 
 variables:
-  HHLDNO: {origin: C, page: 76, title: SNAP HOUSEHOLD IDENTIFICATION NUMBER, use: record id}
-  STATE: {origin: R, page: 81, title: FIPS CODE FOR STATE OR TERRITORY,
+  HHLDNO: {origin: C, page: 76, roles: [record_id], title: SNAP HOUSEHOLD IDENTIFICATION NUMBER, use: record id}
+  STATE: {origin: R, page: 81, roles: [state], title: FIPS CODE FOR STATE OR TERRITORY,
           use: "area: 2 Alaska (tier matched from BENMAX), 15 Hawaii, 66 Guam, 78 Virgin Islands, else contiguous"}
-  FYWGT: {origin: C, page: 80, title: WEIGHT USED FOR FULL-YEAR CALCULATIONS, use: weighted rates}
+  FYWGT: {origin: C, page: 80, roles: [weight], title: WEIGHT USED FOR FULL-YEAR CALCULATIONS, use: weighted rates}
   STATUS: {origin: R, page: 78, title: STATUS OF CASE ERROR FINDINGS, use: reported only}
 
-  FSUSIZE: {origin: C, page: 80, title: CONSTRUCTED CERTIFIED UNIT SIZE, use: unit_size}
-  FSNELDER: {origin: C, page: 80, title: NUMBER OF ELDERLY INDIVIDUALS IN UNIT,
+  FSUSIZE: {origin: C, page: 80, roles: [unit_size], title: CONSTRUCTED CERTIFIED UNIT SIZE, use: unit_size}
+  FSNELDER: {origin: C, page: 80, roles: [elderly_members], title: NUMBER OF ELDERLY INDIVIDUALS IN UNIT,
              use: "elderly_or_disabled_members = FSNELDER + FSNDIS (capped at unit size)"}
-  FSNDIS: {origin: C, page: 79, title: NUMBER OF INDIVIDUALS AGES 59 AND YOUNGER WITH A DISABILITY IN UNIT,
+  FSNDIS: {origin: C, page: 79, roles: [disabled_members], title: NUMBER OF INDIVIDUALS AGES 59 AND YOUNGER WITH A DISABILITY IN UNIT,
            use: elderly_or_disabled_members}
 
-  FSEARN: {origin: C, page: 83, title: COUNTABLE UNIT EARNED INCOME, use: earned_income_cents}
-  FSUNEARN: {origin: C, page: 85, title: COUNTABLE UNIT UNEARNED INCOME, use: unearned_income_cents}
-  FSDEPDED: {origin: R, page: 88, title: REPORTED DEPENDENT CARE DEDUCTION, use: dependent_care_cents}
-  FSCSDED: {origin: C, page: 88, title: CHILD SUPPORT PAYMENT DEDUCTION,
+  FSEARN: {origin: C, page: 83, roles: [earned_income], title: COUNTABLE UNIT EARNED INCOME, use: earned_income_cents}
+  FSUNEARN: {origin: C, page: 85, roles: [unearned_income], title: COUNTABLE UNIT UNEARNED INCOME, use: unearned_income_cents}
+  FSDEPDED: {origin: R, page: 88, roles: [dependent_care], title: REPORTED DEPENDENT CARE DEDUCTION, use: dependent_care_cents}
+  FSCSDED: {origin: C, page: 88, roles: [child_support_deduction], title: CHILD SUPPORT PAYMENT DEDUCTION,
             use: "child_support_paid_cents, with the State option 'deduction'"}
-  EXCL_FSCSDED: {origin: C, page: 88, title: CHILD SUPPORT EXCLUDED FROM GROSS INCOME,
+  EXCL_FSCSDED: {origin: C, page: 88, roles: [child_support_excluded], title: CHILD SUPPORT EXCLUDED FROM GROSS INCOME,
                  use: "above 0 means the State excludes child support; the engine returns INCONCLUSIVE"}
-  FSMEDEXP: {origin: R, page: 89, title: REPORTED MEDICAL EXPENSES,
+  FSMEDEXP: {origin: R, page: 89, roles: [medical_expenses_over_35], title: REPORTED MEDICAL EXPENSES,
              use: "the codebook defines it as allowable expenses in excess of $35, so medical_expenses_cents = FSMEDEXP + 35 when FSMEDEXP > 0"}
-  FSSLTEXP: {origin: C, page: 89, title: CALCULATED SHELTER EXPENSES,
+  FSSLTEXP: {origin: C, page: 89, roles: [shelter_costs], title: CALCULATED SHELTER EXPENSES,
              use: "shelter_costs_cents (rent plus the utility amount, including any State utility allowance already applied)"}
-  HOMEDED: {origin: R, page: 89, title: INDICATOR OF HOMELESSNESS,
+  HOMEDED: {origin: R, page: 89, roles: [homeless_indicator], title: INDICATOR OF HOMELESSNESS,
             use: "3 = receiving the standard homeless shelter deduction -> homeless_shelter_deduction"}
-  FSASSET: {origin: C, page: 86, title: TOTAL COUNTABLE ASSETS UNDER STATE RULES, use: assets_cents}
-  CAT_ELIG: {origin: C, page: 76, title: INDICATOR OF CATEGORICAL ELIGIBILITY STATUS,
-             use: "1, 2 or 3 = categorically eligible; 0 = not"}
+  FSASSET: {origin: C, page: 86, roles: [assets], title: TOTAL COUNTABLE ASSETS UNDER STATE RULES, use: "assets_cents; blank or . = unknown (None)"}
+  CAT_ELIG: {origin: C, page: 76, roles: [categorical_eligibility], title: INDICATOR OF CATEGORICAL ELIGIBILITY STATUS,
+             use: "1, 2 or 3 = categorically eligible; 0 = not; blank or . = unknown (None), never a denial"}
 
-  MN_FIP: {origin: C, page: 77, title: INDICATOR OF MFIP PARTICIPATION,
+  MN_FIP: {origin: C, page: 77, roles: [mfip], title: INDICATOR OF MFIP PARTICIPATION,
            use: "1 = excluded (Minnesota's own benefit formula)"}
-  SSI_CAP: {origin: C, page: 77, title: INDICATOR OF SSI-CAP PARTICIPATION,
+  SSI_CAP: {origin: C, page: 77, roles: [ssi_cap], title: INDICATOR OF SSI-CAP PARTICIPATION,
             use: "2 or 3 = excluded (standard SSI-CAP benefit); 1 and 4 are computed with the federal formula"}
 
-  FSBEN: {origin: C, page: 91, title: FINAL CALCULATED BENEFIT, use: "USDA's calculated benefit: the value E1 compares against"}
-  BENMAX: {origin: C, page: 91, title: MAXIMUM BENEFIT AMOUNT, use: "Alaska tier lookup; mismatch diagnosis"}
-  FSGRINC: {origin: C, page: 83, title: FINAL GROSS COUNTABLE UNIT INCOME, use: mismatch diagnosis}
-  FSERNDED: {origin: C, page: 88, title: CALCULATED EARNED INCOME DEDUCTION, use: mismatch diagnosis}
-  FSSTDDED: {origin: C, page: 89, title: STANDARD DEDUCTION, use: mismatch diagnosis}
-  FSMEDDED: {origin: C, page: 88, title: CALCULATED MEDICAL EXPENSE DEDUCTION,
+  FSBEN: {origin: C, page: 91, roles: [benefit], title: FINAL CALCULATED BENEFIT, use: "USDA's calculated benefit: the value E1 compares against"}
+  BENMAX: {origin: C, page: 91, roles: [max_benefit, SNAP.MAX_ALLOTMENT], title: MAXIMUM BENEFIT AMOUNT, use: "Alaska tier lookup; mismatch diagnosis"}
+  FSGRINC: {origin: C, page: 83, roles: [SNAP.GROSS_INCOME], title: FINAL GROSS COUNTABLE UNIT INCOME, use: mismatch diagnosis}
+  FSERNDED: {origin: C, page: 88, roles: [SNAP.EARNED_DED], title: CALCULATED EARNED INCOME DEDUCTION, use: mismatch diagnosis}
+  FSSTDDED: {origin: C, page: 89, roles: [SNAP.STD_DED], title: STANDARD DEDUCTION, use: mismatch diagnosis}
+  FSMEDDED: {origin: C, page: 88, roles: [SNAP.MEDICAL_DED], title: CALCULATED MEDICAL EXPENSE DEDUCTION,
              use: "mismatch diagnosis; differs from FSMEDEXP in standard medical deduction States (Table F.4)"}
-  FSSLTDED: {origin: C, page: 89, title: CALCULATED EXCESS SHELTER EXPENSE DEDUCTION, use: mismatch diagnosis}
-  HOMELESS_DED: {origin: C, page: 90, title: AMOUNT OF HOMELESS HOUSEHOLD SHELTER DEDUCTION,
+  FSSLTDED: {origin: C, page: 89, roles: [SNAP.SHELTER_DED], title: CALCULATED EXCESS SHELTER EXPENSE DEDUCTION, use: mismatch diagnosis}
+  HOMELESS_DED: {origin: C, page: 90, roles: [SNAP.HOMELESS_DED], title: AMOUNT OF HOMELESS HOUSEHOLD SHELTER DEDUCTION,
                  use: "mismatch diagnosis (QC records $180 for the $179.66 deduction, Table F.3 note a)"}
-  FSNETINC: {origin: C, page: 84, title: FINAL NET COUNTABLE UNIT INCOME, use: mismatch diagnosis}
+  FSNETINC: {origin: C, page: 84, roles: [SNAP.NET_INCOME], title: FINAL NET COUNTABLE UNIT INCOME, use: mismatch diagnosis}
