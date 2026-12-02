@@ -124,3 +124,14 @@ test("Caseworker queue: a disagreement without engine outcomes is an error, not 
   await expect(queue.getByRole("row", { name: /U7\/2024-02/ })).toContainText("missing");
   await expect(page.getByTestId("queue-error")).toContainText("missing an engine outcome");
 });
+
+test("Who else: figures are not certified when the households fail to load", async ({ page }) => {
+  await page.route("**/api/lookbacks/A-001/households*", (route) =>
+    route.fulfill({ status: 500, json: { detail: "A-001: lookback.json is damaged" } }),
+  );
+  await page.goto("/#/who-else");
+  const integrity = page.getByTestId("integrity");
+  await expect(integrity).toHaveAttribute("role", "alert");
+  await expect(integrity).toContainText("the households could not be loaded");
+  await expect(integrity).not.toContainText("Checked on load");
+});

@@ -269,6 +269,7 @@ def test_one_damaged_summary_does_not_hide_the_other_runs(runs: Path, damage: st
         {"window": "2024-03"},
         {"window": [202403]},
         {"ledger_head": None},
+        {"ledger_head": {"seq": 12}},
         {"determinations": None},
         {"adverse_actions": True},
     ],
