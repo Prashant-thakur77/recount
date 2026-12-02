@@ -16,6 +16,10 @@ test("Who else: the totals equal lookback.json", async ({ page }) => {
   await expect(page.getByTestId("integrity")).toContainText("Checked on load");
   if (summary.stage === "preview") {
     await expect(page.getByTestId("preview")).toContainText("nothing here is proposed");
+    // A preview never labels an amount as proposed.
+    await expect(page.getByTestId("remedy-column")).toHaveText("Would be proposed (preview)");
+  } else {
+    await expect(page.getByTestId("remedy-column")).toHaveText("Proposed");
   }
   await expect(page.getByTestId("other-households")).toHaveText(
     summary.other_households.households_underpaid.toLocaleString("en-US"),

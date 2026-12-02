@@ -148,7 +148,7 @@ export function WhoElse() {
       ) : null}
       {!summary && !failure ? <p className="empty">Loading the published lookback…</p> : null}
       {summary && combined ? <Overview summary={summary} checks={combined} /> : null}
-      {page ? <HouseholdTable page={page} onPage={setOffset} /> : null}
+      {page ? <HouseholdTable page={page} onPage={setOffset} preview={summary?.stage === "preview"} /> : null}
     </section>
   );
 }
@@ -268,7 +268,15 @@ function PerMonth({ h }: { h: UnderpaidHousehold }) {
   );
 }
 
-function HouseholdTable({ page, onPage }: { page: HouseholdPage; onPage: (offset: number) => void }) {
+function HouseholdTable({
+  page,
+  onPage,
+  preview,
+}: {
+  page: HouseholdPage;
+  onPage: (offset: number) => void;
+  preview: boolean;
+}) {
   const caption = useId();
   const from = page.total === 0 ? 0 : page.offset + 1;
   const to = Math.min(page.offset + page.limit, page.total);
@@ -285,8 +293,8 @@ function HouseholdTable({ page, onPage }: { page: HouseholdPage; onPage: (offset
             <th scope="col" className="num">
               Per month
             </th>
-            <th scope="col" className="num">
-              Proposed
+            <th scope="col" className="num" data-testid="remedy-column">
+              {preview ? "Would be proposed (preview)" : "Proposed"}
             </th>
           </tr>
         </thead>

@@ -59,3 +59,13 @@ Local Qodo review, loop 1: 2 findings.
 | informational: preview runs still ledger remedy proposals | **Fixed.** Preview rows are ledgered as `remedy-preview`; the tile reads "Would be proposed for them (preview)". Both lookbacks were rerun: the numbers are unchanged; the new anchors are A-001 `8f84748b…` (61,140 entries) and A-022 `71304b24…` (90 entries). |
 
 Local Qodo review of these fixes, loop 1 (2 new findings, both fixed): a later `fix` move could shrink the set of pull requests to merge, so `fix_prs()` is now the union of every `fix` move (it can grow, never shrink; test `test_a_later_fix_move_can_add_a_pull_request_but_never_drop_one`); and a `prs` list with a non-integer crashed the move or the gate, so it is now refused and ledgered (tests with `[24, "27"]` and `[24, True]`, and `test_a_hand_written_merge_with_malformed_prs_is_refused_not_a_crash`). The two findings it carried over were the earlier stale ones: the old wording of line 21, and the compressed ledger, which is committed but excluded from the review.
+
+## Qodo PR review of `a3a370f` (3 open)
+
+| Finding | Outcome |
+|---|---|
+| Any old comment can stand in for remedy approval | **Fixed.** A `closed` move's approval must be a comment, or an approving review, written by the actor on the appeal's own issue or one of its fix pull requests, and it must contain the line `approve remedies <sha256>` naming the remedies file the `remedy-proposed` move recorded. Another comment by the same person, an approval of a different file, one posted elsewhere, a review that only comments, or a proposal with no remedies hash are all refused and ledgered. Tests: `test_a_remedy_approval_must_name_the_proposed_remedies` (6 cases), `test_an_approval_of_exactly_the_proposed_remedies_closes_the_appeal`, `test_a_proposal_without_a_remedies_hash_cannot_be_approved`. |
+| Preview households still appear proposed | **Fixed.** In a preview the household table's amount column reads "Would be proposed (preview)"; the e2e test checks the column against the run's stage. |
+| A-022 stops at guard, so no remedy is proposed yet | Unchanged, by design: only a person can merge #60 and #63 (see above for the two commands that follow). |
+
+To close the appeal after the remedies are proposed, a person comments on issue #67 (or approves #60 or #63) with the line `approve remedies <remedies_csv_sha256 from the remedy-proposed move>`, then records `Appeal.move("<login>", "closed", evidence={"approved_by": "<login>", "approval_url": "<link to that comment or review>"})`.

@@ -21,7 +21,25 @@ MERGE: dict[str, object] = {"prs": [24, 27], "merged_by": "owner"}
 # What GitHub would answer: 24 and 27 were merged by owner, 25 by someone else; the approval
 # comment was written by owner.
 GITHUB_MERGES = {"24": "owner", "27": "owner", "25": "someone-else"}
-GITHUB_APPROVALS = {APPROVAL: "owner"}
+SHA = "ab" * 32  # the remedies file the remedy-proposed move records
+PROPOSAL: dict[str, object] = {"remedies_csv_sha256": SHA}
+ISSUE = "https://github.com/Prashant-thakur77/recount/issues/40"
+
+
+def _said(login: str, body: str, on: int = 40, state: str | None = None) -> dict[str, object]:
+    return {"login": login, "body": body, "on": on, "state": state}
+
+
+C = "https://github.com/Prashant-thakur77/recount/issues/40#issuecomment-"
+GITHUB_APPROVALS = {
+    APPROVAL: _said("owner", f"Checked the run.\napprove remedies {SHA}\n"),
+    f"{C}2": _said("owner", "Thanks, looks good"),  # the person's own comment, not an approval
+    f"{C}3": _said("owner", f"approve remedies {'cd' * 32}"),  # approves another file
+    f"{C}4": _said("owner", f"approve remedies {SHA}", on=41),  # on another issue
+    f"{C}5": _said("someone-else", f"approve remedies {SHA}"),  # written by someone else
+    f"{PULL}27#pullrequestreview-6": _said("owner", f"approve remedies {SHA}", 27, "COMMENTED"),
+    f"{PULL}27#pullrequestreview-7": _said("owner", f"approve remedies {SHA}", 27, "APPROVED"),
+}
 
 HAPPY = ["triage", "reproduce", "fix", "review", "guard", "merged", "lookback",
          "remedy-proposed", "closed"]  # fmt: skip
@@ -34,9 +52,9 @@ def appeal(tmp_path: Path) -> Appeal:
         Ledger(tmp_path / "ledger.jsonl"),
         people=frozenset({"owner"}),
         merged_by=GITHUB_MERGES.get,
-        approval_author=GITHUB_APPROVALS.get,
+        approval=GITHUB_APPROVALS.get,
     )
-    a.open("advocate", {"issue": 1})
+    a.open("advocate", {"issue": ISSUE})
     return a
 
 
@@ -44,6 +62,7 @@ def test_the_full_path_is_allowed_and_recorded(appeal: Appeal) -> None:
     evidence: dict[str, dict[str, object]] = {
         "fix": FIX,
         "merged": MERGE,
+        "remedy-proposed": PROPOSAL,
         "closed": {"approved_by": "owner", "approval_url": APPROVAL},
     }
     for state in HAPPY:
@@ -224,15 +243,45 @@ def test_confirm_merged_needs_the_appeal_at_merged(appeal: Appeal) -> None:
         appeal.confirm_merged()
 
 
-def test_a_remedy_approval_must_be_a_real_comment_by_the_actor(appeal: Appeal) -> None:
+def _proposed(appeal: Appeal, proposal: dict[str, object] = PROPOSAL) -> None:
     _merged(appeal)
     appeal.move("agent", "lookback", evidence={})
-    appeal.move("agent", "remedy-proposed", evidence={})
-    forged = "https://github.com/Prashant-thakur77/recount/issues/40#issuecomment-2"
-    with pytest.raises(IllegalTransition, match="GitHub records None"):
-        appeal.move("owner", "closed", evidence={"approved_by": "owner", "approval_url": forged})
-    appeal.move("owner", "closed", evidence={"approved_by": "owner", "approval_url": APPROVAL})
+    appeal.move("agent", "remedy-proposed", evidence=proposal)
+
+
+@pytest.mark.parametrize(
+    ("url", "why"),
+    [
+        (f"{C}9", "GitHub records None"),  # no such comment
+        (f"{C}2", "does not contain the line"),  # any other comment by the same person
+        (f"{C}3", "does not contain the line"),  # approves a different remedies file
+        (f"{C}4", "is on #41"),  # posted somewhere else
+        (f"{C}5", "GitHub records 'someone-else'"),
+        (f"{PULL}27#pullrequestreview-6", "not an approval"),  # a review that only comments
+    ],
+)
+def test_a_remedy_approval_must_name_the_proposed_remedies(
+    appeal: Appeal, url: str, why: str
+) -> None:
+    _proposed(appeal)
+    with pytest.raises(IllegalTransition, match=why):
+        appeal.move("owner", "closed", evidence={"approved_by": "owner", "approval_url": url})
+    assert appeal.state == "remedy-proposed"
+
+
+@pytest.mark.parametrize("url", [APPROVAL, f"{PULL}27#pullrequestreview-7"])
+def test_an_approval_of_exactly_the_proposed_remedies_closes_the_appeal(
+    appeal: Appeal, url: str
+) -> None:
+    _proposed(appeal)
+    appeal.move("owner", "closed", evidence={"approved_by": "owner", "approval_url": url})
     assert appeal.state == "closed"
+
+
+def test_a_proposal_without_a_remedies_hash_cannot_be_approved(appeal: Appeal) -> None:
+    _proposed(appeal, proposal={})
+    with pytest.raises(IllegalTransition, match="no remedies file hash"):
+        appeal.move("owner", "closed", evidence={"approved_by": "owner", "approval_url": APPROVAL})
 
 
 def test_an_unreachable_github_refuses_the_move(tmp_path: Path) -> None:
@@ -258,6 +307,6 @@ def test_an_unreachable_github_refuses_the_move(tmp_path: Path) -> None:
     ],
 )
 def test_approval_urls_outside_this_repository_are_not_looked_up(url: str) -> None:
-    from lookback.state_machine import github_approval_author
+    from lookback.state_machine import github_approval
 
-    assert github_approval_author(url) is None
+    assert github_approval(url) is None

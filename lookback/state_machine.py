@@ -77,17 +77,31 @@ def github_merged_by(pr: str) -> str | None:
     return login
 
 
-def github_approval_author(url: str) -> str | None:
-    """The author of the comment or review the approval URL points to, in this repository."""
+# What GitHub says about an approval link: who wrote it, its text, the issue or pull request it
+# is on, and (for a review) its state.
+Approval = dict[str, Any]
+ApprovalLookup = Callable[[str], Approval | None]
+ISSUE_URL = re.compile(rf"^https://github\.com/{re.escape(REPO)}/issues/(?P<number>\d+)$")
+
+
+def github_approval(url: str) -> Approval | None:
+    """The comment or review the approval URL points to, in this repository, or None."""
     match = APPROVAL_URL.match(url)
     if not match or match["repo"] != REPO:
         return None
     if match["comment"]:
         data = _gh_json(f"repos/{REPO}/issues/comments/{match['comment']}")
+        on, state = int(str(data.get("issue_url", "/0")).rsplit("/", 1)[1]), None
     else:
         data = _gh_json(f"repos/{REPO}/pulls/{match['number']}/reviews/{match['review']}")
-    login: str | None = (data.get("user") or {}).get("login")
-    return login
+        on, state = int(match["number"]), data.get("state")
+    login = (data.get("user") or {}).get("login")
+    return {"login": login, "body": str(data.get("body") or ""), "on": on, "state": state}
+
+
+def approval_line(remedies_sha256: str) -> re.Pattern[str]:
+    """The line a person writes to approve exactly the proposed remedies file."""
+    return re.compile(rf"(?im)^\s*approve remedies {re.escape(remedies_sha256)}\s*$")
 
 
 def is_agent_name(actor: str) -> bool:
@@ -125,7 +139,7 @@ class Appeal:
         ledger: Ledger,
         people: frozenset[str] = frozenset(),
         merged_by: Verifier = github_merged_by,
-        approval_author: Verifier = github_approval_author,
+        approval: ApprovalLookup = github_approval,
     ) -> None:
         agents = sorted(p for p in people if is_agent_name(p))
         if agents:
@@ -133,7 +147,7 @@ class Appeal:
         self.appeal_id = appeal_id
         self.ledger = ledger
         self._merged_by = merged_by
-        self._approval_author = approval_author
+        self._approval = approval
         self.people = people
 
     def _transitions(self) -> list[dict[str, Any]]:
@@ -233,15 +247,55 @@ class Appeal:
                 if why is not None:
                     self._refuse(actor, to, why)
             else:
-                try:
-                    confirmed = self._approval_author(str(evidence["approval_url"]))
-                except (LookupError, OSError, ValueError, subprocess.SubprocessError) as exc:
-                    self._refuse(actor, to, f"GitHub could not confirm it: {exc}")
-                if confirmed != actor:
-                    self._refuse(actor, to, f"GitHub records {confirmed!r}, not {actor!r}")
+                why = self._approval_problem(actor, str(evidence["approval_url"]))
+                if why is not None:
+                    self._refuse(actor, to, why)
         self.ledger.append(actor, "appeal-transition", {
             "appeal": self.appeal_id, "from": current, "to": to, "evidence": evidence,
         })  # fmt: skip
+
+    def appeal_issue(self) -> int | None:
+        """The appeal's own GitHub issue, from its intake."""
+        for entry in self._transitions():
+            if entry["payload"]["to"] == "intake":
+                issue = (entry["payload"].get("details") or {}).get("issue")
+                match = ISSUE_URL.match(issue) if isinstance(issue, str) else None
+                return int(match["number"]) if match else None
+        return None
+
+    def _approval_problem(self, actor: str, url: str) -> str | None:
+        """Why the link is not this person's approval of exactly the proposed remedies, or None.
+
+        It must be a comment or an approving review by the actor, on the appeal's issue or one of
+        its fix pull requests, with the line `approve remedies <sha256>` naming the remedies file
+        the `remedy-proposed` move recorded. Any other comment by the same person is not enough.
+        """
+        proposals = [e for e in self._transitions() if e["payload"]["to"] == "remedy-proposed"]
+        digest = (
+            (proposals[-1]["payload"].get("evidence") or {}).get("remedies_csv_sha256")
+            if proposals
+            else None
+        )
+        if not isinstance(digest, str) or not digest:
+            return "the remedy-proposed move records no remedies file hash to approve"
+        try:
+            found = self._approval(url)
+        except (LookupError, OSError, ValueError, subprocess.SubprocessError) as exc:
+            return f"GitHub could not confirm it: {exc}"
+        login = found.get("login") if found else None
+        if found is None or login != actor:
+            return f"GitHub records {login!r}, not {actor!r}"
+        if found.get("state") not in (None, "APPROVED"):
+            return f"the review is {found.get('state')!r}, not an approval"
+        targets = {n for n in [self.appeal_issue(), *self.fix_prs()] if n is not None}
+        if found.get("on") not in targets:
+            where = sorted(targets)
+            return (
+                f"the approval is on #{found.get('on')}, not on the appeal's issue or fix {where}"
+            )
+        if not approval_line(digest).search(str(found.get("body", ""))):
+            return f"the approval does not contain the line 'approve remedies {digest}'"
+        return None
 
     def _refuse(self, actor: str, to: str, why: str) -> None:
         self.ledger.append(actor, "appeal-refused", {
