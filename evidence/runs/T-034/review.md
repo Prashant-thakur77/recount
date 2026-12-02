@@ -67,3 +67,9 @@ Separately, `factory/` on `t/29-factory-runner` and `t/30-factory-diagram` was c
 | Failed checks leave no golden evidence: listing the calculated years raised on malformed parameters before `golden.json` was written | remediation recommended | Fixed. The error is recorded as a failure, `fiscal_years_calculated` is `null` (unknown, not empty) and the evidence is written. Test first: `test_a_failure_listing_the_calculated_years_still_writes_the_evidence` |
 
 Checks: `pytest tests/skills` (78 pass), `ruff check`, `ruff format --check`, `mypy tools/skills` pass.
+
+Review of `5e54f05`: both findings above resolved; one new finding.
+
+| Finding | Level | Outcome |
+|---|---|---|
+| A Vitest report (`reference/.vitest/json/output.json`) was committed under `reference/` with the fresh-session rerun | action required | Fixed. The file is removed and `.vitest/` is ignored; the pull request no longer changes anything under `reference/` against its base. |
