@@ -1,0 +1,107 @@
+"""Run the engine exactly as it was at a git tag or commit, in its own process.
+
+    python -m lookback.engine_at engine-v0.1.0 < households.jsonl > results.jsonl
+
+Input lines: {"id", "household", "options"}. Output lines: {"id", "status", "allotment_cents"}.
+The release's engine package, parameters and registry are extracted with `git archive` into a
+cache directory named by the commit, and imported from there in a child process, so two engine
+versions never share a Python process.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+CACHE = ROOT / "data" / "lookback" / "engines"
+EXTRACT = ("engine/recount_engine", "engine/params", "regs/registry.yaml")
+
+_RUNNER = """
+import json, sys
+sys.path.insert(0, sys.argv[1])  # the extracted release comes before anything installed
+import recount_engine
+assert recount_engine.__file__.startswith(sys.argv[1]), recount_engine.__file__
+from recount_engine import Household, Options, calculate
+for line in sys.stdin:
+    if not line.strip():
+        continue
+    record = json.loads(line)
+    result = calculate(Household(**record["household"]), Options(**record.get("options", {})))
+    sys.stdout.write(json.dumps({"id": record["id"], "status": str(result.status.value),
+                                 "allotment_cents": result.allotment_cents,
+                                 "reasons": list(result.inconclusive_reasons)}) + "\\n")
+"""
+
+
+def resolve(ref: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(ROOT), "rev-parse", f"{ref}^{{commit}}"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def extract(ref: str) -> Path:
+    """The engine at `ref`, extracted once into data/lookback/engines/<commit>/."""
+    commit = resolve(ref)
+    target = CACHE / commit
+    if (target / "engine" / "recount_engine" / "__init__.py").exists():
+        return target
+    archive = subprocess.run(
+        ["git", "-C", str(ROOT), "archive", "--format=tar", commit, *EXTRACT],
+        check=True,
+        capture_output=True,
+    ).stdout
+    CACHE.mkdir(parents=True, exist_ok=True)
+    partial = Path(tempfile.mkdtemp(prefix=f".{commit}.", dir=CACHE))  # unique per caller
+    try:
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+            tar.extractall(partial, filter="data")
+        try:
+            partial.rename(target)
+        except OSError:
+            if not (target / "engine" / "recount_engine" / "__init__.py").exists():
+                raise  # a real failure, not another run finishing the same extraction first
+    finally:
+        shutil.rmtree(partial, ignore_errors=True)
+    return target
+
+
+def run(ref: str, records: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Results by record id from the engine at `ref`."""
+    root = extract(ref)
+    payload = "".join(json.dumps(r) + "\n" for r in records)
+    completed = subprocess.run(
+        [sys.executable, "-I", "-c", _RUNNER, str(root / "engine")],
+        input=payload,
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=root,
+    )
+    results = [json.loads(line) for line in completed.stdout.splitlines() if line]
+    return {r["id"]: r for r in results}
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = argv if argv is not None else sys.argv[1:]
+    if len(args) != 1:
+        print("usage: python -m lookback.engine_at <tag-or-commit>", file=sys.stderr)
+        return 2
+    records = [json.loads(line) for line in sys.stdin if line.strip()]
+    for result in run(args[0], records).values():
+        print(json.dumps(result))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
