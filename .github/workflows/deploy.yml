@@ -1,0 +1,109 @@
+name: deploy
+
+# main -> build the image -> push to ECR -> update the Lambda function -> smoke-test the live
+# URL for exact cents. Authentication is GitHub OIDC: the job assumes a role that only `main`
+# of this repository can assume (infra/aws-setup.sh), so no access key is stored anywhere.
+# The values below are repository variables (Settings > Secrets and variables > Actions); the
+# first step fails the run if any is missing, so a push to main never passes without a deploy.
+# If the new release fails, the job restores the image that was live before it and fails.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ${{ vars.AWS_ECR_REPOSITORY }}:${{ github.sha }}
+      FUNCTION: ${{ vars.LAMBDA_FUNCTION }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - name: Check the deploy configuration
+        env:
+          AWS_DEPLOY_ROLE: ${{ vars.AWS_DEPLOY_ROLE }}
+          AWS_ECR_REPOSITORY: ${{ vars.AWS_ECR_REPOSITORY }}
+          LAMBDA_FUNCTION: ${{ vars.LAMBDA_FUNCTION }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+        run: |
+          missing=""
+          for name in AWS_DEPLOY_ROLE AWS_ECR_REPOSITORY LAMBDA_FUNCTION AWS_REGION; do
+            [ -n "${!name:-}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Repository variables not set:$missing (see infra/aws-setup.sh)"
+            exit 1
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          python-version: "3.12"
+      - name: Build and push the image
+        run: |
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+      - name: Record the live image and keep it for a rollback
+        id: live
+        run: |
+          previous=$(aws lambda get-function --function-name "$FUNCTION" \
+            --query Code.ResolvedImageUri --output text)
+          if [ -z "$previous" ] || [ "$previous" = "None" ]; then
+            echo "::error::Could not read the image now live on $FUNCTION"
+            exit 1
+          fi
+          # The keep-rollback tag protects it from the ECR lifecycle rule, however many failed
+          # deploys follow. If it is already gone, nothing could be restored: stop here.
+          repository="${IMAGE%:*}"
+          ./infra/keep-image.sh "${repository#*/}" "imageDigest=${previous#*@}" keep-rollback
+          echo "image=$previous" >> "$GITHUB_OUTPUT"
+      - name: Deploy to Lambda
+        id: deploy
+        run: |
+          aws lambda update-function-code --function-name "$FUNCTION" --image-uri "$IMAGE" >/dev/null
+          aws lambda wait function-updated-v2 --function-name "$FUNCTION"
+          echo "url=$(aws lambda get-function-url-config --function-name "$FUNCTION" \
+            --query FunctionUrl --output text)" >> "$GITHUB_OUTPUT"
+      - name: Smoke test the live URL (exact cents)
+        run: uv run --no-project python -m tools.smoke "${{ steps.deploy.outputs.url }}"
+      - name: Keep the new live image
+        run: |
+          repository="${IMAGE%:*}"
+          ./infra/keep-image.sh "${repository#*/}" "imageTag=${IMAGE##*:}" keep-live
+      - name: Roll back to the previous image after a failed release
+        if: ${{ failure() && steps.live.outputs.image != '' }}
+        env:
+          PREVIOUS: ${{ steps.live.outputs.image }}
+        run: |
+          echo "::error::The release failed; restoring the previous image $PREVIOUS"
+          # A deploy whose waiter gave up may still be updating, and Lambda rejects a new update
+          # until it finishes. Wait for it (up to 10 minutes) rather than race it.
+          status=InProgress
+          for attempt in $(seq 60); do
+            status=$(aws lambda get-function-configuration --function-name "$FUNCTION" \
+              --query LastUpdateStatus --output text)
+            [ "$status" != "InProgress" ] && break
+            sleep 10
+          done
+          if [ "$status" = "InProgress" ]; then
+            echo "::error::$FUNCTION is still updating after 10 minutes; restore $PREVIOUS by hand"
+            exit 1
+          fi
+          aws lambda update-function-code --function-name "$FUNCTION" --image-uri "$PREVIOUS" >/dev/null
+          aws lambda wait function-updated-v2 --function-name "$FUNCTION"
+          url=$(aws lambda get-function-url-config --function-name "$FUNCTION" \
+            --query FunctionUrl --output text)
+          uv run --no-project python -m tools.smoke "$url"
