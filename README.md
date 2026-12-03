@@ -4,6 +4,8 @@ When one family wins a SNAP benefits appeal, Recount turns that win into a faili
 
 **Live:** https://wtj22yx2vawpnirdv65en7apim0nxqiy.lambda-url.us-east-1.on.aws/ (Calculator; API at `/api/*`, OpenAPI at `/docs`)
 
+**How reliable is it?** The [Reliability page](https://wtj22yx2vawpnirdv65en7apim0nxqiy.lambda-url.us-east-1.on.aws/#/reliability) shows every eval result exactly as committed in [`evals/results/`](evals/results/), next to the targets declared before each eval ran, and the [negative results](evals/NEGATIVE_RESULTS.md).
+
 Recount is not an eligibility determination system and not legal advice. All households in the demo are constructed; no real person's data is used.
 
 ## What exists today

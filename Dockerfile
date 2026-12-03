@@ -25,6 +25,8 @@ RUN uv sync --frozen --no-dev
 COPY api api
 COPY data/golden data/golden
 COPY evidence/runs evidence/runs
+COPY evals/results evals/results
+COPY evals/baseline.json evals/NEGATIVE_RESULTS.md evals/
 COPY --from=web /src/web/dist web/dist
 
 RUN useradd --create-home --uid 10001 recount && chown -R recount /app

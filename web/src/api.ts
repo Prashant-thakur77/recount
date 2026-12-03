@@ -185,3 +185,36 @@ export const fetchHouseholds = (appeal: string, offset: number, limit: number): 
 
 export const fetchQueue = (appeal: string): Promise<Queue> =>
   fetch(`/api/lookbacks/${encodeURIComponent(appeal)}/queue`).then((r) => json<Queue>(r));
+
+// Eval results (read-only), served as committed.
+
+export interface Headline {
+  label: string;
+  value: number | string;
+  unit: "rate" | "count" | "cents" | "text";
+  target?: number | string;
+  met?: boolean;
+}
+
+export interface EvalFile {
+  file: string;
+  /** null when the entry was not read (a symbolic link, or an unreadable file). */
+  sha256: string | null;
+  result: unknown;
+  error: string | null;
+  /** The raw file's URL, or null with the reason in download_refused. */
+  download: string | null;
+  download_refused: string | null;
+}
+
+export interface EvalsBody {
+  results: EvalFile[];
+  baseline: Record<string, unknown> | null;
+  /** Why the regression floors cannot be shown (missing or damaged baseline.json). */
+  baseline_error: string | null;
+}
+
+export const fetchEvals = (): Promise<EvalsBody> => fetch("/api/evals").then((r) => json<EvalsBody>(r));
+
+export const fetchNegativeResults = (): Promise<{ file: string; markdown: string }> =>
+  fetch("/api/evals/negative-results").then((r) => json<{ file: string; markdown: string }>(r));
